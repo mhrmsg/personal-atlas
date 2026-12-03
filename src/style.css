@@ -31,6 +31,18 @@
     color 0.6s ease,
     background-color 0.6s ease;
 }
+html[data-realm="celestial"][data-palette="morning"] {
+  --paper: #eaf1ef;
+  --paper-fade: #eaf1efe0;
+  --paper-soft: #eaf1ef55;
+  --paper-tint: #eaf1efcc;
+  --paper-solid: #eaf1eff2;
+  --ink: #2c3b3a;
+  --soft: #677d7b;
+  --muted-copy: #4c6361;
+  --rust: #965a3e;
+  --line: #6b858248;
+}
 html[data-palette="twilight"] {
   --paper: #1d242f;
   --paper-fade: #1d242fe0;
@@ -54,6 +66,11 @@ html[data-palette="blueprint"] {
   --muted-copy: #bfd1df;
   --rust: #eab969;
   --line: #d4e4f238;
+}
+html[data-realm="celestial"][data-palette="morning"] #project-entry {
+  color: var(--ink) !important;
+  background: var(--paper-tint) !important;
+  border-bottom-color: var(--line) !important;
 }
 html[data-palette="twilight"] #project-entry,
 html[data-palette="blueprint"] #project-entry {
@@ -308,8 +325,56 @@ svg {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   padding-top: 8px;
+}
+.realm-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-tint);
+  transition:
+    color 0.3s,
+    border-color 0.3s;
+}
+.realm-button:hover {
+  color: var(--rust);
+  border-color: var(--rust);
+}
+.realm-tag {
+  font-family: var(--serif);
+  font-size: 10px;
+  color: var(--rust);
+}
+.portal-button {
+  order: 6;
+  pointer-events: auto;
+  margin-top: 14px;
+  padding: 8px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: 2.2px;
+  color: var(--rust);
+  border-bottom: 1px solid var(--rust);
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.portal-button:hover {
+  transform: translateY(2px);
+}
+.index-section-label {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--rust);
+  margin: 34px 0 12px;
 }
 .language-button {
   font-family: var(--serif);
@@ -1420,7 +1485,13 @@ html[lang="en"] .index-inner nav em {
     margin-top: 7px;
   }
   .header-right {
-    gap: 12px;
+    gap: 10px;
+  }
+  .realm-button {
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 4px 8px;
+    gap: 4px;
   }
   .language-button {
     font-size: 9px;

@@ -132,6 +132,8 @@ export class InkComposer {
         uTime: { value: 0 },
         uTwilight: { value: 0 },
         uBlueprint: { value: 0 },
+        uCelestial: { value: 0 },
+        uPortal: { value: 0 },
         uResolution: { value: new THREE.Vector2(1, 1) },
         uPaper: { value: new THREE.Color("#f3eed7") },
         uInk: { value: new THREE.Color("#3b4135") },
@@ -147,6 +149,7 @@ export class InkComposer {
       fragmentShader: `varying vec2 vUv;
       uniform sampler2D tData;uniform sampler2D tHighlight;uniform sampler2D tBloom;
       uniform float uEffects;uniform float uTime;uniform float uTwilight;uniform float uBlueprint;
+      uniform float uCelestial;uniform float uPortal;
       uniform vec2 uResolution;uniform vec3 uPaper;uniform vec3 uInk;uniform vec3 uRed;
       uniform float uReveal;uniform float uWash;uniform float uMap;uniform float uTravel;
       uniform vec2 uOrigin;uniform float uReading;
@@ -191,9 +194,11 @@ export class InkComposer {
           : tint<.9  ? vec3(.64,.42,.24)
           : uInk;
 
-        // Base substrates across Morning Parchment, Twilight Dusk, and Cyanotype Blueprint
-        vec3 morningPaper=uPaper*(.988+grain*.018)-vec3(.006)*tooth;
-        vec3 duskPaper=vec3(.115,.142,.188)*(.96+grain*.05)-vec3(.008)*tooth;
+        // Base substrates across Urban Parchment / Celestial Sky-Jade, Twilight Dusk, and Cyanotype Blueprint
+        vec3 skyGrad=mix(vec3(.88,.918,.912),vec3(.765,.842,.842),smoothstep(.12,.96,vUv.y));
+        vec3 celestialPaper=skyGrad*(.99+grain*.014)-vec3(.004)*tooth;
+        vec3 baseDayPaper=mix(uPaper*(.988+grain*.018)-vec3(.006)*tooth,celestialPaper,uCelestial);
+        vec3 duskPaper=mix(vec3(.115,.142,.188),vec3(.095,.135,.185),uCelestial)*(.96+grain*.05)-vec3(.008)*tooth;
         vec3 bluePaper=vec3(.102,.218,.318)*(.97+grain*.045)-vec3(.007)*tooth;
 
         // Subtle architectural drafting grid in Blueprint mode
@@ -202,10 +207,16 @@ export class InkComposer {
         float gridMajor=max(1.-smoothstep(.0,.02,abs(fract(gridUv.x*.25)-.5)),1.-smoothstep(.0,.02,abs(fract(gridUv.y*.25)-.5)));
         bluePaper+=vec3(.05,.09,.12)*(gridMinor*.22+gridMajor*.45);
 
-        vec3 paper=mix(morningPaper,duskPaper,uTwilight);
+        vec3 paper=mix(baseDayPaper,duskPaper,uTwilight);
         paper=mix(paper,bluePaper,uBlueprint);
 
-        vec3 morningInk=mix(pigmentColor,uRed,selected*.38);
+        vec3 baseInk=mix(pigmentColor,mix(pigmentColor,vec3(.14,.24,.25),.52),uCelestial);
+        vec3 morningInk=mix(baseInk,uRed,selected*.38);
+
+        // Luminous white-jade fill strictly on pure jade surfaces (uKind == 4, data.r > .985)
+        if(uCelestial>.01 && uTwilight<.5 && uBlueprint<.5 && occupied>.5 && tint>.95 && data.r>.985){
+          paper=mix(paper,vec3(.975,.98,.968),uCelestial*(1.-uTwilight)*(1.-uBlueprint)*.88);
+        }
         vec3 duskInk=mix(mix(vec3(.78,.76,.68),pigmentColor*1.55,.38),vec3(.95,.65,.38),selected*.55);
         vec3 blueInk=mix(vec3(.91,.89,.81),vec3(.93,.74,.43),selected*.65+step(.001,1.-step(.38,tint))*.32);
 
@@ -244,6 +255,13 @@ export class InkComposer {
         float edgeFade=1.-smoothstep(.44,.79,length((vUv-.5)*vec2(1.12,.98))+fiber*.07);
         float travelWash=clamp(uTravel*(.74+fiber*.26),0.,.92);
         color=mix(paper,color,reveal*mix(edgeFade,1.,uMap)*(1.-travelWash));
+        // Billowing silk-cloud portal veil during cross-realm transition
+        if(uPortal>.001){
+          float mist=cloud(vUv*vec2(4.2,3.4)+vec2(uTime*.18,-uTime*.12));
+          float curtain=smoothstep(1.-uPortal*1.32,1.12-uPortal*1.32,mist*.42+.58-length((vUv-.5)*vec2(.85,.75))*.45);
+          vec3 veilTint=mix(mix(vec3(.95,.965,.955),vec3(.16,.21,.28),uTwilight),vec3(.13,.28,.40),uBlueprint);
+          color=mix(color,veilTint,clamp(curtain,0.,1.));
+        }
         color=mix(color,paper,uWash*.18);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
