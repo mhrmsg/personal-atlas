@@ -11,19 +11,19 @@ export interface WildernessMeta {
 export const wildernessMeta: WildernessMeta = {
   id: "wilderness",
   seal: {
-    zh: "下卷 · 太虚圣境",
-    en: "BEYOND THE CITY · SACRED PROMONTORY",
+    zh: "下卷 · 山海旷野",
+    en: "BEYOND THE CITY · MISTY MEADOW",
   },
   title: {
-    zh: "圣环临渊",
-    en: "Beneath the Divine Halo",
+    zh: "草海逢风",
+    en: "In the Windswept Grass",
   },
   poem: {
-    zh: "万顷金芒迎风伏起，循神道直抵断崖，仰望破云而降的漫天圣辉。",
-    en: "Golden plumes bow across the cliff promontory; step onto the abyssal altar beneath the blazing celestial halo.",
+    zh: "青芒随阵风层层伏起，雾霭微光里，有人立于深草凝望。",
+    en: "Wild stalks bow in rolling waves of mist and warm light, where a quiet gaze meets the wind.",
   },
   hint: {
-    zh: "滚轮或点圣环直抵断崖祭坛 · 移鼠拨草 · 拖拽仰望",
-    en: "SCROLL OR CLICK HALO TO APPROACH · MOVE TO PART GRASS",
+    zh: "滚轮走近凝望 · 移鼠拨草生风（上滚回返城廓）",
+    en: "SCROLL TO STEP CLOSER · MOVE TO PART THE GRASS",
   },
 };

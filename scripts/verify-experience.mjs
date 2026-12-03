@@ -140,6 +140,10 @@ const wilderness = new WildernessStage(4);
 wilderness.update(1.5, 0.016, true, { x: 0.1, y: -0.1 }, 0, 0, 0);
 assert(wilderness.stepWalk(0.25) === true, "Walking forward in wilderness succeeds");
 wilderness.dispose();
+const portraitRgbaUrl = new URL("../public/assets/wilderness/portrait-rgba.webp", import.meta.url);
+const portraitDepthUrl = new URL("../public/assets/wilderness/portrait-depth.webp", import.meta.url);
+assert(fs.existsSync(portraitRgbaUrl) && fs.statSync(portraitRgbaUrl).size > 100000, "Portrait RGBA WebP present");
+assert(fs.existsSync(portraitDepthUrl) && fs.statSync(portraitDepthUrl).size > 500, "Portrait depth WebP present");
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );

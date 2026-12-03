@@ -130,7 +130,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   // =========================================================================
   // Volume II: Full-Window Real-Time 3D Misty Grass Wilderness ("山海旷野")
   // =========================================================================
-  const wilderness = new WildernessStage(renderer.capabilities.maxSamples);
+  const wilderness = new WildernessStage(
+    renderer.capabilities.maxSamples,
+    () => request(),
+  );
 
   // =========================================================================
   // Camera, Interaction & Cross-Realm Mist Portal State
