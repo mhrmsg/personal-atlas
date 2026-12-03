@@ -566,15 +566,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     const blueprintVal = composer.material.uniforms.uBlueprint.value;
 
     if (pigments) {
-      const baseTarget = detail
-        ? 0.58
+      const darkModeBoost = Math.max(twilightVal, blueprintVal);
+      const targetOpacity = detail
+        ? 0.24 + darkModeBoost * 0.28
         : mapMode
-          ? 0.26
+          ? 0.06 + darkModeBoost * 0.26
           : chapter < 0
-            ? 0.38
-            : 0.34;
-      const targetOpacity =
-        baseTarget * (1 + twilightVal * 0.45 + blueprintVal * 0.25);
+            ? 0.14 + darkModeBoost * 0.34
+            : 0.05 + darkModeBoost * 0.32;
       pigments.material.uniforms.uOpacity.value = motion
         ? THREE.MathUtils.lerp(
             pigments.material.uniforms.uOpacity.value,

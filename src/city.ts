@@ -462,35 +462,6 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
     shadow(sx, sz, 0.9, 0.8);
   });
 
-  // Journey Thread: surveyor's terracotta route markers linking 01 -> 02 -> 03 -> 04
-  const journeyCurve = new THREE.CatmullRomCurve3(
-    [
-      new THREE.Vector3(locations[0].x, 0.32, locations[0].z + 6.4),
-      new THREE.Vector3(0, 0.34, 4.5),
-      new THREE.Vector3(locations[1].x, 0.32, locations[1].z + 6.4),
-      new THREE.Vector3(0, 0.34, -22),
-      new THREE.Vector3(locations[2].x, 0.32, locations[2].z + 6.4),
-      new THREE.Vector3(-6, 0.34, 6),
-      new THREE.Vector3(locations[3].x, 0.32, locations[3].z - 6.2),
-    ],
-    false,
-    "catmullrom",
-    0.35,
-  );
-  const dashCount = 96;
-  for (let i = 0; i <= dashCount; i++) {
-    const t = i / dashCount;
-    const pt = journeyCurve.getPointAt(t);
-    const tan = journeyCurve.getTangentAt(t);
-    if (insideStage(pt.x, pt.z, -0.5)) continue;
-    box(
-      [pt.x, pt.y, pt.z],
-      [0.18, 0.035, 0.58],
-      i % 4 === 0 ? warm : clay,
-      Math.atan2(tan.x, tan.z),
-    );
-  }
-
   for (const batch of batches.values()) {
     const mesh = new THREE.InstancedMesh(
       batch.geometry,
@@ -581,20 +552,6 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
     });
   }
 
-  // Luminous messenger orb gliding along the 4-chapter journey curve
-  const pulseGroup = new THREE.Group();
-  const pulseCore = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 10, 8),
-    materials[warm],
-  );
-  const pulseRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.52, 0.035, 6, 24),
-    materials[clay],
-  );
-  pulseRing.rotation.x = Math.PI / 2;
-  pulseGroup.add(pulseCore, pulseRing);
-  root.add(pulseGroup);
-
   function update(time: number) {
     for (let i = 0; i < fleetCount; i++) {
       const ri = i % routes.length,
@@ -627,16 +584,6 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
       boat.group.rotation.y = boat.dir > 0 ? 0 : Math.PI;
       boat.group.rotation.z = Math.sin(time * 1.3 + idx) * 0.025;
     });
-
-    // Update journey thread pulse
-    const jt = (time * 0.045) % 1;
-    const jp = journeyCurve.getPointAt(jt);
-    pulseGroup.position.set(
-      jp.x,
-      jp.y + 0.22 + Math.sin(time * 3) * 0.06,
-      jp.z,
-    );
-    pulseRing.scale.setScalar(0.88 + Math.sin(time * 3.4) * 0.16);
   }
   update(0);
   return {

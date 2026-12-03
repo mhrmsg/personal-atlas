@@ -84,22 +84,22 @@ export const journey = [
       en: "Lasting work rarely arrives in a flash; it is built across ordinary days—unraveling complex systems alone at a desk, then sharpening ideas around a shared table.",
     },
     memory: {
-      zh: "白板前的架构图渐次清晰，立体线框模型在长桌中央缓缓旋转。键盘声错落，马克杯升起微热白雾，墙上的指针不疾不徐地丈量着专注。",
-      en: "Diagrams take form on the board while a wireframe model turns softly above the table. Keys click, steam curls from warm mugs, and the wall clock keeps unhurried time.",
+      zh: "白板前的柱状图表渐次铺展，长桌两侧键盘声错落。摊开的笔记本记录着推演脉络，暖黄台灯与墙上的指针不疾不徐地丈量着专注。",
+      en: "Charts unfold across the whiteboard while keys click around the long table. Open notebooks, warm desk lamps, and an unhurried wall clock frame the focus of the room.",
     },
     objects: {
       zh: [
-        "白板图表与桌面悬浮的立体结构",
-        "长桌讨论、便携电脑与热饮微雾",
+        "白板前的讲解与动态数据图表",
+        "长桌协作、便携电脑与马克杯",
         "原木书架、暖光台灯与步进挂钟",
       ],
       en: [
-        "Whiteboard charts & floating wireframe polyhedron",
-        "Shared table, laptops & rising coffee steam",
+        "Whiteboard briefing & animated bar charts",
+        "Shared table, laptops & ceramic mugs",
         "Open bookshelves, warm desk lamps & wall clock",
       ],
     },
-    action: { zh: "展开推演", en: "UNFOLD THE MODEL" },
+    action: { zh: "演示这组方案", en: "PRESENT THE PLAN" },
     activity: {
       zh: "散落的构想彼此咬合，化作清晰的脉络。",
       en: "Scattered thoughts align into clean architecture.",

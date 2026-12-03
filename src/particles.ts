@@ -228,7 +228,14 @@ export class PigmentParticles {
           .fromBufferAttribute(p, indices ? indices.getX(i + 2) : i + 2)
           .applyMatrix4(object.matrixWorld)
           .sub(origin);
-        area += b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
+        const cross = b.clone().sub(a).cross(c.clone().sub(a));
+        const triArea = cross.length() * 0.5;
+        // Skip flat ground plinths so floor tiles remain clean and speck-free
+        if (triArea > 0.0001) {
+          const ny = Math.abs(cross.y / (triArea * 2));
+          if (ny > 0.9 && a.y < 0.35 && b.y < 0.35 && c.y < 0.35) continue;
+        }
+        area += triArea;
         triangles.push({
           a,
           b,
