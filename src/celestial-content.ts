@@ -16,14 +16,14 @@ export const wildernessMeta: WildernessMeta = {
   },
   title: {
     zh: "草海逢风",
-    en: "In the Windswept Grass",
+    en: "Wind in Her Hair",
   },
   poem: {
-    zh: "青芒随阵风层层伏起，雾霭微光里，有人立于深草凝望。",
-    en: "Wild stalks bow in rolling waves of mist and warm light, where a quiet gaze meets the wind.",
+    zh: "青芒随阵风层层伏起，雾青长衣迎风舒卷，她在深草间轻抚鬓边乱发。",
+    en: "Wild stalks bow in rolling waves; in flowing celadon linen, she gently tucks a wind-blown lock behind her ear.",
   },
   hint: {
-    zh: "滚轮走近凝望 · 移鼠拨草生风（上滚回返城廓）",
-    en: "SCROLL TO STEP CLOSER · MOVE TO PART THE GRASS",
+    zh: "滚轮走近凝望 · 点击人物或拨草唤风轻抚发鬓（上滚回返城廓）",
+    en: "SCROLL TO STEP CLOSER · CLICK OR MOVE TO STIR THE BREEZE",
   },
 };
