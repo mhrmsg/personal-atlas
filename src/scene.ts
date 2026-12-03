@@ -566,14 +566,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     const blueprintVal = composer.material.uniforms.uBlueprint.value;
 
     if (pigments) {
-      const darkModeBoost = Math.max(twilightVal, blueprintVal);
-      const targetOpacity = detail
-        ? 0.24 + darkModeBoost * 0.28
-        : mapMode
-          ? 0.06 + darkModeBoost * 0.26
-          : chapter < 0
-            ? 0.14 + darkModeBoost * 0.34
-            : 0.05 + darkModeBoost * 0.32;
+      // Blueprint stays a pure drafting sheet (0); Twilight gets gentle rooftop fireflies; Parchment stays ultra-clean.
+      const targetOpacity =
+        (1 - blueprintVal) * (twilightVal * 0.55 + (detail ? 0.08 : 0));
       pigments.material.uniforms.uOpacity.value = motion
         ? THREE.MathUtils.lerp(
             pigments.material.uniforms.uOpacity.value,
