@@ -99,9 +99,9 @@ const SHARED_GLSL_WIND = /* glsl */ `
 
     vec2 fromCam = worldXZ - camPos.xz;
     float camDistXZ = length(fromCam);
-    float camFade = smoothstep(0.65, 1.70, camDistXZ);
-    if (camDistXZ < 2.0 && camDistXZ > 0.001) {
-      float push = (1.0 - smoothstep(0.4, 2.0, camDistXZ)) * 0.52;
+    float camFade = smoothstep(0.26, 0.76, camDistXZ);
+    if (camDistXZ < 1.35 && camDistXZ > 0.001) {
+      float push = (1.0 - smoothstep(0.25, 1.35, camDistXZ)) * 0.36;
       disp += (fromCam / camDistXZ) * push * pow(hNorm, 1.2);
     }
 
@@ -254,10 +254,28 @@ function createSeedPlumeGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * Evaluates a single natural human eyelid blink curve (smooth 90ms close -> 105ms full closed lash hold -> 165ms gentle open).
+ */
+function singleBlinkPulse(t: number, start: number, dur = 0.36): number {
+  const local = t - start;
+  if (local <= 0 || local >= dur) return 0;
+  const closeEnd = 0.09;
+  const holdEnd = 0.195;
+  if (local < closeEnd) {
+    return smooth(0, closeEnd, local);
+  }
+  if (local < holdEnd) {
+    return 1.0;
+  }
+  return 1.0 - smooth(holdEnd, dur, local);
+}
+
+/**
  * Full-bleed 100vw x 100vh Authentic Lushfoil Misty Grass Wilderness featuring:
  * - True 3D rigged & animated character (`character.glb`, 34k tris, 2K 360° Albedo)
- * - Dual skeletal animations ('IdleBreeze' + 'TuckHair') gently tucking hair behind her ear
- * - Real 3D sky hemisphere lighting, golden dawn Fresnel rim-light, 3D coat wind & mist
+ * - 4-way skeletal blend ('IdleBreeze', 'TuckHair', 'LeanGaze', 'LeanTuckHair') so as you
+ *   approach with a low grass-level first-person camera, she leans down to look right into your lens
+ * - Sub-pixel anatomical eyelid shader with cute double-blinks ("眨巴眨巴") & wet iris catchlights
  */
 export class WildernessStage {
   scene = new THREE.Scene();
@@ -275,6 +293,7 @@ export class WildernessStage {
     uCursorWorld: { value: THREE.Vector3 };
     uCursorVel: { value: THREE.Vector2 };
     uCursorActive: { value: number };
+    uBlink: { value: number };
   };
 
   private portraitGroup = new THREE.Group();
@@ -282,10 +301,19 @@ export class WildernessStage {
   private characterMixer?: THREE.AnimationMixer;
   private idleAction?: THREE.AnimationAction;
   private tuckAction?: THREE.AnimationAction;
+  private leanAction?: THREE.AnimationAction;
+  private leanTuckAction?: THREE.AnimationAction;
   private tuckDuration = 6.0;
 
   private gestureTimer = 99;
   private nextAutoGestureIn = 1.0;
+
+  // Natural single & cute double-blink ("眨巴眨巴") timers
+  private blinkTimer = 99;
+  private blinkIsDouble = true;
+  private nextBlinkIn = 1.6;
+  private blinkCount = 0;
+  private wasCloseForBlink = false;
 
   private seedParticleGeo: THREE.BufferGeometry;
   private seedParticleBase: Float32Array;
@@ -315,10 +343,11 @@ export class WildernessStage {
     this.sharedUniforms = {
       uTime: { value: 0 },
       uOvercast: { value: 0 },
-      uCamPos: { value: new THREE.Vector3(0, 1.15, 0.55) },
+      uCamPos: { value: new THREE.Vector3(0, 1.0, 0.15) },
       uCursorWorld: { value: new THREE.Vector3(0, -99, 99) },
       uCursorVel: { value: new THREE.Vector2(0, 0) },
       uCursorActive: { value: 0 },
+      uBlink: { value: 0 },
     };
 
     this.buildSkyAndRidges();
@@ -401,8 +430,15 @@ export class WildernessStage {
   triggerHairTuck() {
     if (this.gestureTimer > 5.0) {
       this.gestureTimer = 0;
-      this.nextAutoGestureIn = 8.5 + Math.random() * 3.0;
+      this.nextAutoGestureIn = 8.0 + Math.random() * 2.5;
     }
+  }
+
+  /** Trigger a tender "眨巴眨巴" double-blink! */
+  triggerDoubleBlink(delay = 0.0) {
+    this.blinkTimer = -delay;
+    this.blinkIsDouble = true;
+    this.nextBlinkIn = 2.2 + Math.random() * 1.1;
   }
 
   private buildSkyAndRidges() {
@@ -551,13 +587,13 @@ export class WildernessStage {
       const heroBoost = rand() > 0.92 ? 0.22 : 0.0;
       let height = 0.56 + rand() * 0.46 + clump * 0.16 + heroBoost;
 
-      // Keep foreground sightline grass at knee/shin level (0.34m..0.54m) directly in front of her
-      // so her billowing pale ivory skirt & celadon wind-coat stand tall and clear while foreground
-      // 3D grass naturally veils her lower shins & ankles!
-      if (z > PORTRAIT_Z + 0.05 && Math.abs(dxGirl) < 1.25) {
-        const corridorMix = 1.0 - Math.min(1.0, Math.abs(dxGirl) / 1.25);
-        const shinGrassH = 0.34 + rand() * 0.20;
-        height = THREE.MathUtils.lerp(height, shinGrassH, corridorMix * 0.92);
+      // Keep only a narrow central window (|dxGirl| < 0.40m) low directly in front of her so
+      // tall swaying Lushfoil grass blades & wild oat plumes richly frame the left, right & lower
+      // edges of your low first-person view without blocking her face!
+      if (z > PORTRAIT_Z + 0.05 && z < PORTRAIT_Z + 2.1 && Math.abs(dxGirl) < 0.42) {
+        const corridorMix = 1.0 - Math.min(1.0, Math.abs(dxGirl) / 0.42);
+        const lowGrassH = 0.24 + rand() * 0.14;
+        height = THREE.MathUtils.lerp(height, lowGrassH, corridorMix * 0.96);
       }
 
       const yaw = (rand() * 2 - 1) * Math.PI;
@@ -743,7 +779,8 @@ export class WildernessStage {
       const patchDensity = Math.sin(x * 0.62 - z * 0.44 + 0.8) * 0.5 + 0.5;
       if (rand() > 0.30 + patchDensity * 0.70) continue;
 
-      if (z > PORTRAIT_Z - 1.35 && Math.abs(x - PORTRAIT_X) < 1.15) continue;
+      if (z > PORTRAIT_Z - 1.35 && z < PORTRAIT_Z + 0.45 && Math.abs(x - PORTRAIT_X) < 0.92) continue;
+      if (z >= PORTRAIT_Z + 0.45 && z < PORTRAIT_Z + 2.2 && Math.abs(x - PORTRAIT_X) < 0.46) continue;
 
       const y = hillHeight(x, z);
       const height = 0.76 + rand() * 0.42;
@@ -884,10 +921,10 @@ export class WildernessStage {
     this.portraitGroup.rotation.y = -0.16;
 
     this.portraitHitMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.36, 1.72, 12),
+      new THREE.CylinderGeometry(0.46, 0.42, 1.74, 12),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    this.portraitHitMesh.position.set(0, 0.86, 0);
+    this.portraitHitMesh.position.set(0, 0.86, 0.14);
     this.portraitHitMesh.userData.kind = "portrait";
     this.portraitGroup.add(this.portraitHitMesh);
     this.scene.add(this.portraitGroup);
@@ -895,7 +932,7 @@ export class WildernessStage {
     if (typeof document !== "undefined") {
       const gltfLoader = new GLTFLoader();
       gltfLoader.load(
-        "./assets/wilderness/character.glb",
+        "./assets/wilderness/character.glb?v=fpv4",
         (gltf) => {
           const root = gltf.scene;
           const sharedUniforms = this.sharedUniforms;
@@ -927,6 +964,7 @@ export class WildernessStage {
               shader.uniforms.uTime = sharedUniforms.uTime;
               shader.uniforms.uOvercast = sharedUniforms.uOvercast;
               shader.uniforms.uCamPos = sharedUniforms.uCamPos;
+              shader.uniforms.uBlink = sharedUniforms.uBlink;
 
               shader.vertexShader = shader.vertexShader
                 .replace(
@@ -937,6 +975,14 @@ export class WildernessStage {
                   varying vec3 vCharWorldPos;
                   varying vec3 vCharWorldNormal;
                   varying float vLocalHeight;
+                  varying vec3 vBindPos;
+                  `,
+                )
+                .replace(
+                  "#include <begin_vertex>",
+                  /* glsl */ `
+                  #include <begin_vertex>
+                  vBindPos = position;
                   `,
                 )
                 .replace(
@@ -971,10 +1017,67 @@ export class WildernessStage {
                   #include <common>
                   uniform float uOvercast;
                   uniform vec3 uCamPos;
+                  uniform float uBlink;
                   varying vec3 vCharWorldPos;
                   varying vec3 vCharWorldNormal;
                   varying float vLocalHeight;
+                  varying vec3 vBindPos;
                   ${SHARED_GLSL_MIST}
+
+                  // Sub-pixel anatomical eyelid blink + living corneal iris catchlight ("眨巴眨巴")!
+                  // Uses exact bind-pose coordinates so eyes stay 100% locked when she bows forward & tilts her head!
+                  vec3 applyEyeBlinkAndCatchlight(vec3 baseCol, vec3 bindP, float blinkAmt) {
+                    if (bindP.z < 0.02 || bindP.y < 1.49 || bindP.y > 1.61 || abs(bindP.x - 0.012) > 0.085) {
+                      return baseCol;
+                    }
+                    float projU = 0.141276 + ((bindP.x + 0.465326) / 0.956340) * 0.716797;
+                    float projV = 0.016113 + (bindP.y / 1.680000) * 0.924317;
+                    float px = projU * 1536.0;
+                    float py = (1.0 - projV) * 2048.0;
+
+                    // Pick closer eye center in 1536x2048 reference space: Right Eye (728.0, 261.0) or Left Eye (806.5, 261.0)
+                    float cx = px < 767.25 ? 728.0 : 806.5;
+                    float cy = 261.0;
+                    float nx = (px - cx) / 20.5;
+                    if (abs(nx) > 1.06) return baseCol;
+
+                    float horizMask = smoothstep(1.05, 0.76, abs(nx));
+                    float upperOpenY = cy - 8.4 * (1.0 - 0.62 * nx * nx);
+                    float lowerOpenY = cy + 6.8 * (1.0 - 0.68 * nx * nx);
+
+                    vec3 col = baseCol;
+
+                    // 1. Living wet sky-catchlight glint on her sea-green irises when eyes are open!
+                    float dCatch = length(vec2(px - (cx + 2.3), py - (cy - 2.0)));
+                    float catchMask = smoothstep(2.1, 0.45, dCatch) * (1.0 - smoothstep(0.12, 0.42, blinkAmt));
+                    col += vec3(0.25, 0.26, 0.27) * catchMask;
+
+                    if (blinkAmt <= 0.002) return col;
+
+                    // 2. Smoothly descending porcelain upper eyelid covering 100% of iris + lower lash at full blink!
+                    float lidMarginY = mix(upperOpenY - 1.4, lowerOpenY + 1.8, blinkAmt);
+
+                    if (py >= upperOpenY - 2.8 && py <= lowerOpenY + 3.0) {
+                      float coverAlpha = smoothstep(lidMarginY + 1.15, lidMarginY - 1.05, py)
+                                       * smoothstep(upperOpenY - 2.8, upperOpenY - 0.3, py)
+                                       * horizMask
+                                       * smoothstep(0.01, 0.10, blinkAmt);
+
+                      // Warm porcelain upper-eyelid skin matched to her real face skin + subtle 3D dome & crease
+                      vec3 lidSkin = vec3(0.735, 0.618, 0.562) * (1.03 - 0.08 * nx * nx);
+                      float creaseShadow = 1.0 - 0.12 * exp(-pow((py - upperOpenY) / 2.4, 2.0));
+                      lidSkin *= creaseShadow;
+                      col = mix(col, lidSkin, coverAlpha);
+
+                      // Expressive curved copper-auburn upper eyelash crescent tracing the moving lid margin!
+                      float lashDist = abs(py - lidMarginY);
+                      float lashAlpha = exp(-pow(lashDist / 1.55, 2.0))
+                                      * horizMask
+                                      * smoothstep(0.04, 0.20, blinkAmt) * 0.88;
+                      col = mix(col, vec3(0.24, 0.145, 0.10), lashAlpha);
+                    }
+                    return col;
+                  }
                   `,
                 )
                 .replace(
@@ -983,21 +1086,23 @@ export class WildernessStage {
                   vec3 N = normalize(vCharWorldNormal);
                   vec3 V = normalize(uCamPos - vCharWorldPos);
 
+                  vec3 animatedAlbedo = applyEyeBlinkAndCatchlight(diffuseColor.rgb, vBindPos, uBlink);
+
                   // 1. Soft 3D Overcast Sky Hemisphere + Olive-Grass Ground Bounce
                   float hemi = N.y * 0.5 + 0.5;
-                  vec3 skyBounce = mix(vec3(0.75, 0.79, 0.78), vec3(0.99, 1.00, 1.00), hemi);
+                  vec3 skyBounce = mix(vec3(0.76, 0.80, 0.79), vec3(0.99, 1.00, 1.00), hemi);
 
-                  // 2. Soft Wrapped Key Light from Upper-Right Misty Dawn Sky
-                  vec3 keyDir = normalize(vec3(0.34, 0.48, 0.81));
-                  float keyWrap = clamp(dot(N, keyDir) * 0.50 + 0.50, 0.0, 1.0);
-                  vec3 litCol = diffuseColor.rgb * skyBounce * mix(0.84, 1.05, keyWrap);
+                  // 2. Soft Wrapped Key Light (also gently illuminates her face when bowed forward looking down at you!)
+                  vec3 keyDir = normalize(vec3(0.30, 0.36, 0.88));
+                  float keyWrap = clamp(dot(N, keyDir) * 0.46 + 0.54, 0.0, 1.0);
+                  vec3 litCol = animatedAlbedo * skyBounce * mix(0.86, 1.05, keyWrap);
 
-                  // 3. True 3D Golden Dawn Rim-Light along her 3D Copper Hair, Shoulders & Sleeve!
-                  vec3 rimSunDir = normalize(vec3(0.52, 0.36, -0.77));
-                  float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.8);
-                  float sunSide = clamp(dot(N, rimSunDir) * 0.5 + 0.5, 0.0, 1.0);
-                  vec3 dawnRim = vec3(0.22, 0.155, 0.085) * fresnel * (0.35 + 0.65 * sunSide) * (1.0 - uOvercast * 0.68);
-                  litCol += dawnRim * smoothstep(0.32, 1.15, vLocalHeight);
+                  // 3. Crisp Backlit-Only Golden Dawn Rim-Light along her 3D Copper Hair & Backlit Shoulder!
+                  vec3 rimSunDir = normalize(vec3(0.52, 0.38, -0.76));
+                  float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.2);
+                  float sunSide = smoothstep(0.05, 0.65, dot(N, rimSunDir));
+                  vec3 dawnRim = vec3(0.22, 0.155, 0.085) * fresnel * sunSide * (1.0 - uOvercast * 0.68);
+                  litCol += dawnRim * smoothstep(0.45, 1.25, vLocalHeight);
 
                   // 4. Grass-Root Ambient Occlusion & Overcast Mood Harmonization
                   litCol *= mix(0.52, 1.0, smoothstep(0.02, 0.40, vLocalHeight));
@@ -1015,7 +1120,7 @@ export class WildernessStage {
 
           this.portraitGroup.add(root);
 
-          // Set up Skeletal AnimationMixer for 'IdleBreeze' + 'TuckHair'
+          // Set up 4-way Skeletal AnimationMixer ('IdleBreeze', 'TuckHair', 'LeanGaze', 'LeanTuckHair')
           const mixer = new THREE.AnimationMixer(root);
           this.characterMixer = mixer;
           const idleClip = THREE.AnimationClip.findByName(
@@ -1026,11 +1131,25 @@ export class WildernessStage {
             gltf.animations,
             "TuckHair",
           );
+          const leanClip = THREE.AnimationClip.findByName(
+            gltf.animations,
+            "LeanGaze",
+          );
+          const leanTuckClip = THREE.AnimationClip.findByName(
+            gltf.animations,
+            "LeanTuckHair",
+          );
 
           if (idleClip) {
             this.idleAction = mixer.clipAction(idleClip);
             this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
             this.idleAction.play();
+          }
+          if (leanClip) {
+            this.leanAction = mixer.clipAction(leanClip);
+            this.leanAction.setLoop(THREE.LoopRepeat, Infinity);
+            this.leanAction.setEffectiveWeight(0);
+            this.leanAction.play();
           }
           if (tuckClip) {
             this.tuckDuration = tuckClip.duration;
@@ -1039,6 +1158,13 @@ export class WildernessStage {
             this.tuckAction.paused = true;
             this.tuckAction.setEffectiveWeight(0);
             this.tuckAction.play();
+          }
+          if (leanTuckClip) {
+            this.leanTuckAction = mixer.clipAction(leanTuckClip);
+            this.leanTuckAction.setLoop(THREE.LoopRepeat, Infinity);
+            this.leanTuckAction.paused = true;
+            this.leanTuckAction.setEffectiveWeight(0);
+            this.leanTuckAction.play();
           }
 
           mixer.update(0.016);
@@ -1142,7 +1268,9 @@ export class WildernessStage {
   toggleApproachHalo(): boolean {
     const approaching = this.targetWalk < 0.65;
     this.targetWalk = approaching ? 1.0 : 0.0;
-    if (approaching) this.triggerHairTuck();
+    if (approaching) {
+      this.triggerDoubleBlink(0.45);
+    }
     return approaching;
   }
 
@@ -1152,8 +1280,8 @@ export class WildernessStage {
     }
     const prev = this.targetWalk;
     this.targetWalk = THREE.MathUtils.clamp(this.targetWalk + delta, 0, 1);
-    if (prev < 0.45 && this.targetWalk >= 0.45) {
-      this.triggerHairTuck();
+    if (prev < 0.55 && this.targetWalk >= 0.55) {
+      this.triggerDoubleBlink(0.35);
     }
     return true;
   }
@@ -1163,6 +1291,7 @@ export class WildernessStage {
     this.targetWalk = 0;
     this.gestureTimer = 99;
     this.nextAutoGestureIn = 1.1;
+    this.wasCloseForBlink = false;
   }
 
   onPointerMove(ndc: THREE.Vector2): boolean {
@@ -1228,8 +1357,14 @@ export class WildernessStage {
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObject(this.portraitHitMesh);
     if (!hits.length) return false;
-    this.triggerHairTuck();
-    this.targetWalk = this.targetWalk < 0.7 ? 1.0 : 0.0;
+    if (this.targetWalk < 0.7) {
+      this.targetWalk = 1.0;
+      this.triggerDoubleBlink(0.45);
+    } else {
+      // In close-up first-person view, clicking her prompts an intimate double-blink & gentle hair-tuck!
+      this.triggerDoubleBlink(0.02);
+      this.triggerHairTuck();
+    }
     return true;
   }
 
@@ -1267,6 +1402,7 @@ export class WildernessStage {
     return (
       Math.abs(this.walkProgress - this.targetWalk) > 0.001 ||
       this.gestureTimer < this.tuckDuration + 0.1 ||
+      this.blinkTimer < 0.65 ||
       Math.abs(
         this.sharedUniforms.uOvercast.value - (this.overcastMode ? 1 : 0),
       ) > 0.002
@@ -1286,7 +1422,7 @@ export class WildernessStage {
     this.postMaterial.uniforms.uTime.value = time;
     this.postMaterial.uniforms.uEnterVeil.value = enterVeil;
 
-    const damp = motion ? 1 - Math.exp(-dt * 3.2) : 1;
+    const damp = motion ? 1 - Math.exp(-dt * 2.8) : 1;
     this.walkProgress = THREE.MathUtils.lerp(
       this.walkProgress,
       this.targetWalk,
@@ -1298,7 +1434,45 @@ export class WildernessStage {
       motion ? 1 - Math.exp(-dt * 2.5) : 1,
     );
 
-    // Advance 3D Skeletal AnimationMixer ('IdleBreeze' + cross-faded 'TuckHair')
+    const wp = smooth(0, 1, this.walkProgress);
+    const leanBlend = smooth(0.10, 0.92, wp);
+
+    // Trigger signature "眨巴眨巴" double-blink right as she leans down to meet your low camera!
+    const isCloseNow = wp > 0.62;
+    if (isCloseNow && !this.wasCloseForBlink) {
+      this.triggerDoubleBlink(0.12);
+    }
+    this.wasCloseForBlink = isCloseNow;
+
+    // Advance natural single & cute double-blink ("眨巴眨巴") choreography
+    if (motion) {
+      const blinkSeqDur = this.blinkIsDouble ? 0.84 : 0.38;
+      if (this.blinkTimer < blinkSeqDur) {
+        this.blinkTimer += dt;
+      } else {
+        this.nextBlinkIn -= dt;
+        if (this.nextBlinkIn <= 0) {
+          this.blinkTimer = 0;
+          this.blinkCount++;
+          // In close-up first-person gaze, she frequently does cute "眨巴眨巴" double-blinks!
+          this.blinkIsDouble = isCloseNow
+            ? this.blinkCount % 2 === 0
+            : this.blinkCount % 3 === 0;
+          this.nextBlinkIn = isCloseNow
+            ? 1.9 + Math.random() * 0.9
+            : 3.0 + Math.random() * 1.2;
+        }
+      }
+      let bVal = singleBlinkPulse(this.blinkTimer, 0.0, 0.36);
+      if (this.blinkIsDouble) {
+        bVal = Math.max(bVal, singleBlinkPulse(this.blinkTimer, 0.44, 0.38));
+      }
+      this.sharedUniforms.uBlink.value = bVal;
+    } else {
+      this.sharedUniforms.uBlink.value = 0.0;
+    }
+
+    // Advance 4-way 3D Skeletal AnimationMixer ('IdleBreeze' / 'TuckHair' <-> 'LeanGaze' / 'LeanTuckHair')
     if (motion) {
       if (this.gestureTimer < this.tuckDuration + 0.2) {
         this.gestureTimer += dt;
@@ -1311,7 +1485,7 @@ export class WildernessStage {
       if (this.characterMixer) {
         const tuckActive =
           this.gestureTimer >= 0 && this.gestureTimer < this.tuckDuration;
-        const w = tuckActive
+        const tuckW = tuckActive
           ? smooth(0.0, 0.55, this.gestureTimer) *
             (1.0 -
               smooth(
@@ -1320,24 +1494,33 @@ export class WildernessStage {
                 this.gestureTimer,
               ))
           : 0.0;
+
+        const clampedTime = Math.min(
+          Math.max(0, this.gestureTimer),
+          this.tuckDuration - 0.02,
+        );
+
         if (this.idleAction) {
-          this.idleAction.setEffectiveWeight(1.0 - w);
+          this.idleAction.setEffectiveWeight((1.0 - leanBlend) * (1.0 - tuckW));
         }
         if (this.tuckAction) {
-          this.tuckAction.time = Math.min(
-            Math.max(0, this.gestureTimer),
-            this.tuckDuration - 0.02,
-          );
-          this.tuckAction.setEffectiveWeight(w);
+          this.tuckAction.time = clampedTime;
+          this.tuckAction.setEffectiveWeight((1.0 - leanBlend) * tuckW);
+        }
+        if (this.leanAction) {
+          this.leanAction.setEffectiveWeight(leanBlend * (1.0 - tuckW));
+        }
+        if (this.leanTuckAction) {
+          this.leanTuckAction.time = clampedTime;
+          this.leanTuckAction.setEffectiveWeight(leanBlend * tuckW);
         }
         this.characterMixer.update(Math.min(dt, 0.05));
       }
     } else if (this.characterMixer) {
-      if (this.idleAction) this.idleAction.setEffectiveWeight(0);
-      if (this.tuckAction) {
-        this.tuckAction.time = 2.2;
-        this.tuckAction.setEffectiveWeight(1);
-      }
+      if (this.idleAction) this.idleAction.setEffectiveWeight(1.0 - leanBlend);
+      if (this.leanAction) this.leanAction.setEffectiveWeight(leanBlend);
+      if (this.tuckAction) this.tuckAction.setEffectiveWeight(0);
+      if (this.leanTuckAction) this.leanTuckAction.setEffectiveWeight(0);
       this.characterMixer.update(0);
     }
 
@@ -1345,17 +1528,19 @@ export class WildernessStage {
     this.sharedUniforms.uCursorVel.value.copy(this.smoothedCursorVel);
 
     // =========================================================================
-    // True 3D Orbital + Approach Camera Glide:
-    // - walkProgress = 0: Full-Body Meadow Vista (5.75m away)
-    // - walkProgress = 1: 3D Half-Body Portrait Close-Up (2.05m away)
-    // - Horizontal drag orbits smoothly around the true 3D character!
+    // First-Person Low-Grass Camera ("靠近的时候镜头低下 + 她低下身子看向镜头的第一人称感觉"):
+    // - wp = 0: Nestled in the swaying grass sea (5.35m away, camY = +0.88m)
+    // - wp = 1: Camera drops LOW right down inside the swaying grass (1.64m away, camY = +0.57m),
+    //   surrounded by peripheral Lushfoil grass & horizon while she crouches/leans down to gaze into your eyes!
     // =========================================================================
-    const wp = smooth(0, 1, this.walkProgress);
-    const baseDist = THREE.MathUtils.lerp(5.75, 2.05, wp);
+    this.portraitGroup.rotation.y = THREE.MathUtils.lerp(-0.14, 0.0, leanBlend);
+
+    const baseDist = THREE.MathUtils.lerp(5.35, 1.54, wp);
     const orbitAngle =
-      THREE.MathUtils.clamp(dragYaw, -0.55, 0.55) * 0.85 +
-      pointer.x * THREE.MathUtils.lerp(0.09, 0.14, wp) +
-      (motion ? Math.sin(time * 0.34) * 0.012 : 0);
+      THREE.MathUtils.clamp(dragYaw, -0.55, 0.55) *
+        THREE.MathUtils.lerp(0.85, 0.45, wp) +
+      pointer.x * THREE.MathUtils.lerp(0.09, 0.07, wp) +
+      (motion ? Math.sin(time * 0.34) * 0.010 : 0);
 
     const camX = PORTRAIT_X + Math.sin(orbitAngle) * baseDist;
     const camZ = PORTRAIT_Z + Math.cos(orbitAngle) * baseDist;
@@ -1363,11 +1548,11 @@ export class WildernessStage {
     const girlGroundY = hillHeight(PORTRAIT_X, PORTRAIT_Z);
     const camGroundY = hillHeight(camX, camZ);
     const camY =
-      THREE.MathUtils.lerp(camGroundY + 1.05, girlGroundY + 1.38, wp) +
-      pointer.y * 0.08 +
-      (motion ? Math.cos(time * 0.29) * 0.01 : 0);
+      THREE.MathUtils.lerp(camGroundY + 0.88, girlGroundY + 0.68, wp) +
+      pointer.y * THREE.MathUtils.lerp(0.07, 0.035, wp) +
+      (motion ? Math.cos(time * 0.42) * 0.007 : 0);
 
-    const targetFov = THREE.MathUtils.lerp(35, 36.5, wp);
+    const targetFov = THREE.MathUtils.lerp(35, 42, wp);
     if (Math.abs(this.camera.fov - targetFov) > 0.02) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
@@ -1377,13 +1562,14 @@ export class WildernessStage {
     this.sharedUniforms.uCamPos.value.copy(this.camera.position);
 
     const lookX =
-      PORTRAIT_X + pointer.x * THREE.MathUtils.lerp(0.28, 0.06, wp);
+      PORTRAIT_X + pointer.x * THREE.MathUtils.lerp(0.24, 0.04, wp);
     const lookY =
       girlGroundY +
-      THREE.MathUtils.lerp(1.00, 1.35, wp) +
-      pointer.y * 0.12 -
-      THREE.MathUtils.clamp(dragPitch, -2.5, 2.5) * 0.11;
-    this.camera.lookAt(lookX, lookY, PORTRAIT_Z);
+      THREE.MathUtils.lerp(1.00, 1.01, wp) +
+      pointer.y * THREE.MathUtils.lerp(0.11, 0.045, wp) -
+      THREE.MathUtils.clamp(dragPitch, -2.5, 2.5) * 0.08;
+    const lookZ = PORTRAIT_Z + leanBlend * 0.38;
+    this.camera.lookAt(lookX, lookY, lookZ);
     this.camera.updateMatrixWorld(true);
 
     if (motion) {
