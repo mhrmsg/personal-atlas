@@ -1,0 +1,44 @@
+[
+  {
+    "id": "42",
+    "name": "腾讯云",
+    "label": "TENCENT CLOUD",
+    "address": "42.192.112.223",
+    "description": "文件、记录与日常工具，在这里汇合。"
+  },
+  {
+    "id": "154",
+    "name": "美西",
+    "label": "WEST COAST",
+    "address": "154.17.226.98",
+    "description": "连接模型，也连接分散的工具。"
+  },
+  {
+    "id": "162",
+    "name": "荷兰",
+    "label": "NETHERLANDS",
+    "address": "162.211.228.40",
+    "description": "个人主页与模型服务的另一处落点。"
+  },
+  {
+    "id": "47",
+    "name": "日本",
+    "label": "JAPAN",
+    "address": "47.74.0.28",
+    "description": "一处安静运行的网络节点。"
+  },
+  {
+    "id": "129",
+    "name": "新加坡",
+    "label": "SINGAPORE",
+    "address": "129.221.130.114",
+    "description": "这一站留在幕后，运行网络服务与远程实验，暂未开放网页。"
+  },
+  {
+    "id": "cloudflare",
+    "name": "Cloudflare",
+    "label": "EDGE CLOUD",
+    "address": "Workers · 云端服务",
+    "description": "把日常通信，留在自己的云端空间。"
+  }
+]

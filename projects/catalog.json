@@ -1,0 +1,289 @@
+[
+  {
+    "id": "sublink",
+    "name": "节点转换",
+    "kind": "NETWORK / 实用工具",
+    "description": "把分散的节点与订阅，整理成顺手可用的连接。",
+    "tags": [
+      "订阅转换",
+      "节点聚合"
+    ],
+    "url": "https://sub.mhrmsg.com/",
+    "address": "sub.mhrmsg.com",
+    "previewLabel": "SUBLINK WORKER",
+    "server": "154"
+  },
+  {
+    "id": "newapi",
+    "name": "New API",
+    "kind": "AI / 模型网关",
+    "description": "统一连接不同的 AI 模型，让日常使用与接口管理更简单。",
+    "tags": [
+      "模型接口",
+      "用量管理"
+    ],
+    "url": "https://api.mhrmsg.com/",
+    "address": "api.mhrmsg.com",
+    "previewLabel": "NEW API",
+    "server": "162"
+  },
+  {
+    "id": "cpa",
+    "name": "CPA",
+    "kind": "WORKSPACE / 管理工具",
+    "description": "CLI Proxy API 的管理入口。把配置与日常管理，放在一个地方。",
+    "tags": [
+      "API 管理",
+      "控制面板"
+    ],
+    "url": "https://cpa.mhrmsg.com/management.html",
+    "address": "cpa.mhrmsg.com",
+    "previewLabel": "CPA · PRIMARY",
+    "server": "154"
+  },
+  {
+    "id": "cloudmail",
+    "name": "Cloud Mail",
+    "kind": "MAIL / 邮箱服务",
+    "description": "一个独立的云端邮箱，把日常收信与邮件管理放在自己的空间。",
+    "tags": [
+      "908155169.xyz",
+      "云端邮箱"
+    ],
+    "url": "https://mail.908155169.xyz/",
+    "address": "mail.908155169.xyz",
+    "previewLabel": "CLOUD MAIL",
+    "server": "cloudflare"
+  },
+  {
+    "id": "openlist-tencent",
+    "name": "OpenList",
+    "kind": "FILES / 文件空间",
+    "description": "统一查看与整理文件的独立入口。",
+    "tags": [
+      "腾讯云",
+      "端口 5244"
+    ],
+    "url": "http://42.192.112.223:5244/",
+    "address": "42.192.112.223:5244",
+    "previewLabel": "OPENLIST",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/openlist-tencent.eadcfc7b85.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "filecodebox-tencent",
+    "name": "文件快递柜",
+    "kind": "SHARE / 文件传递",
+    "description": "FileCodeBox，让文件的临时分享与领取更方便。",
+    "tags": [
+      "腾讯云",
+      "端口 12345"
+    ],
+    "url": "http://42.192.112.223:12345/",
+    "address": "42.192.112.223:12345",
+    "previewLabel": "FILECODEBOX",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/filecodebox-tencent.65f4491fee.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "komari-tencent",
+    "name": "Komari",
+    "kind": "MONITOR / 运行状态",
+    "description": "云端服务的监控入口，集中查看运行状态。",
+    "tags": [
+      "腾讯云",
+      "端口 25774"
+    ],
+    "url": "http://42.192.112.223:25774/",
+    "address": "42.192.112.223:25774",
+    "previewLabel": "KOMARI",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/komari-tencent.695c6af0b7.webp",
+      "date": "2026-11-27",
+      "width": 452,
+      "height": 317,
+      "label": "登录界面局部"
+    }
+  },
+  {
+    "id": "sublink-tencent",
+    "name": "节点转换 · 腾讯云",
+    "kind": "NETWORK / 实用工具",
+    "description": "独立部署的 Sublink Worker 订阅转换工具。",
+    "tags": [
+      "腾讯云",
+      "端口 8787"
+    ],
+    "url": "http://42.192.112.223:8787/",
+    "address": "42.192.112.223:8787",
+    "previewLabel": "SUBLINK · TENCENT",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/sublink-tencent.4c3308c899.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "tieba-tencent",
+    "name": "贴吧云签到",
+    "kind": "AUTOMATION / 日常工具",
+    "description": "贴吧签到任务的独立管理入口。",
+    "tags": [
+      "腾讯云",
+      "端口 7070"
+    ],
+    "url": "http://42.192.112.223:7070/",
+    "address": "42.192.112.223:7070",
+    "previewLabel": "TIEBA CLOUD SIGN",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/tieba-tencent.9a7b27c4ba.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "star-tencent",
+    "name": "星星存折",
+    "kind": "LIFE / 日常记录",
+    "description": "一个独立的小应用，留住日常的点滴积累。",
+    "tags": [
+      "腾讯云",
+      "端口 8009"
+    ],
+    "url": "http://42.192.112.223:8009/",
+    "address": "42.192.112.223:8009",
+    "previewLabel": "STAR",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/star-tencent.0b0b0a1bbc.webp",
+      "date": "2026-11-27",
+      "width": 360,
+      "height": 250,
+      "label": "界面局部"
+    }
+  },
+  {
+    "id": "deeplx-tencent",
+    "name": "DeepLX",
+    "kind": "API / 翻译服务",
+    "description": "独立运行的翻译 API；入口返回服务信息，供应用接入。",
+    "tags": [
+      "腾讯云",
+      "端口 1188"
+    ],
+    "url": "http://42.192.112.223:1188/",
+    "address": "42.192.112.223:1188",
+    "previewLabel": "DEEPLX API",
+    "server": "42",
+    "snapshot": {
+      "src": "/assets/project-previews/deeplx-tencent.5bcbece915.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 158,
+      "label": "接口响应截图"
+    }
+  },
+  {
+    "id": "sub2api",
+    "name": "Sub2API",
+    "kind": "AI / 另一种连接",
+    "description": "独立运行的 AI API 网关，与 New API 分开管理。",
+    "tags": [
+      "154 节点",
+      "端口 8080"
+    ],
+    "url": "http://154.17.226.98:8080/",
+    "address": "154.17.226.98:8080",
+    "previewLabel": "SUB2API",
+    "server": "154",
+    "snapshot": {
+      "src": "/assets/project-previews/sub2api.0960a5405c.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "sui-jp",
+    "name": "S-UI · 日本",
+    "kind": "NETWORK / 服务管理",
+    "description": "日本节点的网络服务管理面板。",
+    "tags": [
+      "47 节点",
+      "端口 2095"
+    ],
+    "url": "http://47.74.0.28:2095/app/",
+    "address": "47.74.0.28:2095",
+    "previewLabel": "S-UI · JP",
+    "server": "47",
+    "snapshot": {
+      "src": "/assets/project-previews/sui-jp.c7b712f15d.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "sui-us",
+    "name": "S-UI · 美西",
+    "kind": "NETWORK / 服务管理",
+    "description": "美西节点的网络服务管理面板。",
+    "tags": [
+      "154 节点",
+      "端口 2095"
+    ],
+    "url": "http://154.17.226.98:2095/app/",
+    "address": "154.17.226.98:2095",
+    "previewLabel": "S-UI · US",
+    "server": "154",
+    "snapshot": {
+      "src": "/assets/project-previews/sui-us.6879b723ad.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  },
+  {
+    "id": "sui-nl",
+    "name": "S-UI · 荷兰",
+    "kind": "NETWORK / 服务管理",
+    "description": "荷兰节点的网络服务管理面板。",
+    "tags": [
+      "162 节点",
+      "端口 2095"
+    ],
+    "url": "http://162.211.228.40:2095/app/",
+    "address": "162.211.228.40:2095",
+    "previewLabel": "S-UI · NL",
+    "server": "162",
+    "snapshot": {
+      "src": "/assets/project-previews/sui-nl.6879b723ad.webp",
+      "date": "2026-11-27",
+      "width": 1120,
+      "height": 630,
+      "label": "页面截图"
+    }
+  }
+]

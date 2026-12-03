@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2efdf" />
+    <meta
+      name="description"
+      content="MHR — A Life’s Journey. 求学、工作、协作与创作，一段留在手绘城市里的人生旅途。"
+    />
+    <meta property="og:title" content="MHR — A Life’s Journey" />
+    <meta
+      property="og:description"
+      content="学院、科技园、办公街区与创意片场，在一座手绘城市中探索人生旅途。"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>MHR — A Life’s Journey</title>
+    <style>
+      /* This entry must survive failure of every external stylesheet and script. */
+      #project-entry {
+        position: fixed;
+        top: 78px;
+        left: 4.7%;
+        z-index: 40;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 32px;
+        padding: 0 3px;
+        color: #656650;
+        background: #f3eed7d9;
+        font:
+          11px/1.5 Georgia,
+          "Songti SC",
+          serif;
+        letter-spacing: 1.5px;
+        text-decoration: none;
+        border-bottom: 1px solid #8c8c6e55;
+      }
+      #project-entry:hover {
+        color: #a75e47;
+      }
+      #project-entry:focus-visible {
+        outline: 2px solid #a75e47;
+        outline-offset: 4px;
+      }
+      @media (max-width: 700px) {
+        #project-entry {
+          top: 66px;
+          left: 7%;
+          font-size: 10px;
+        }
+      }
+      @media (max-height: 600px) and (min-width: 701px) {
+        #project-entry {
+          top: 59px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a id="project-entry" href="./projects/" aria-label="打开项目导航"
+      >项目 <span aria-hidden="true">↗</span></a
+    >
+    <div id="app"></div>
+    <noscript
+      ><main style="padding: 3rem; font-family: serif">
+        <h1>MHR</h1>
+        <p>A Life’s Journey</p>
+        <p>
+          这是一个关于毕业、工作、会议与短视频创作的个人主页。请启用 JavaScript
+          以浏览人生旅途和交互地图。
+        </p>
+      </main></noscript
+    >
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

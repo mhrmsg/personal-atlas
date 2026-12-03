@@ -1,0 +1,26 @@
+{
+  "name": "personal-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node scripts/generate-projects.mjs && tsc --noEmit && vite build",
+    "projects:generate": "node scripts/generate-projects.mjs",
+    "check:city": "node scripts/verify-city.mjs",
+    "check:experience": "node scripts/verify-experience.mjs",
+    "check:projects": "node scripts/verify-projects.mjs",
+    "check:previews": "node scripts/verify-preview-retention.mjs",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.0",
+    "@fontsource/noto-serif-sc": "^5.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.183.1",
+    "typescript": "^5.9.3",
+    "vite": "8.4.0"
+  }
+}
