@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { smooth } from "./motion";
 
 /** Deterministic PRNG so the Lushfoil meadow flora settles identically every visit. */
@@ -253,39 +254,10 @@ function createSeedPlumeGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Computes the organic 3-phase hair-tuck choreography from local gesture timer [0 .. 5.4s]:
- * - tuckLift [0..1]: smooth elbow elevation from collarbone lapel to right temple
- * - strokeSlide [0..1]: gentle downward caress along temple curls while fingertips touch hair
- * - hairGather [0..1]: synchronized inward smoothing & calming of wind-blown temple curls
- */
-function evaluateHairTuckGesture(timer: number): {
-  lift: number;
-  stroke: number;
-  gather: number;
-} {
-  if (timer <= 0 || timer >= 5.4) {
-    return { lift: 0, stroke: 0, gather: 0 };
-  }
-  // Phase 1 (0.0 -> 1.65s): Smooth S-curve lift to temple
-  const liftUp = smooth(0.0, 1.65, timer);
-  // Phase 3 (3.35 -> 5.40s): Graceful float back down to chest lapel
-  const releaseDown = 1.0 - smooth(3.35, 5.4, timer);
-  const lift = liftUp * releaseDown;
-
-  // Phase 2 (1.45 -> 3.55s): Fingertips gently stroke downward along the ear/temple
-  const stroke = smooth(1.45, 3.25, timer) * (1.0 - smooth(3.45, 5.1, timer));
-
-  // Temple curls gather smoothly behind the ear as fingers brush past, lingering slightly before breeze returns
-  const gather = smooth(1.35, 2.55, timer) * (1.0 - smooth(3.85, 5.35, timer));
-  return { lift, stroke, gather };
-}
-
-/**
  * Full-bleed 100vw x 100vh Authentic Lushfoil Misty Grass Wilderness featuring:
- * - Full-body young woman in a billowing pale ivory & misty-celadon wind-coat/gown
- * - Calibrated 2-joint (elbow + wrist) 2.5D skeletal rig gently tucking her wind-blown hair
- *   behind her temple, synchronized with head micro-tilt & temple-curl response
- * - Large-amplitude 3D cloth-wave billowing on her coat wings, waist ribbon & linen skirt
+ * - True 3D rigged & animated character (`character.glb`, 34k tris, 2K 360° Albedo)
+ * - Dual skeletal animations ('IdleBreeze' + 'TuckHair') gently tucking hair behind her ear
+ * - Real 3D sky hemisphere lighting, golden dawn Fresnel rim-light, 3D coat wind & mist
  */
 export class WildernessStage {
   scene = new THREE.Scene();
@@ -306,13 +278,14 @@ export class WildernessStage {
   };
 
   private portraitGroup = new THREE.Group();
-  private portraitMat!: THREE.ShaderMaterial;
   private portraitHitMesh!: THREE.Mesh;
-  private portraitTex?: THREE.Texture;
-  private portraitDepthTex?: THREE.Texture;
+  private characterMixer?: THREE.AnimationMixer;
+  private idleAction?: THREE.AnimationAction;
+  private tuckAction?: THREE.AnimationAction;
+  private tuckDuration = 6.0;
 
   private gestureTimer = 99;
-  private nextAutoGestureIn = 1.1;
+  private nextAutoGestureIn = 1.0;
 
   private seedParticleGeo: THREE.BufferGeometry;
   private seedParticleBase: Float32Array;
@@ -895,207 +868,184 @@ export class WildernessStage {
   }
 
   /**
-   * Builds the Unified Full-Body 2.5D Figure in Pale Ivory & Misty-Celadon Gown:
-   * - Single unified photographic figure with sleek natural long copper-auburn hair and
-   *   anatomically natural right hand gently brushing a hair lock beside her temple (ZERO pasted severed arm!)
-   * - Smooth 128x224 3D vertex bone-skinning micro-caress on her hand, forearm & head tilt
-   * - Large-amplitude 3D vertex cloth-wave billowing on her waist-sash & coat hem (ZERO sawtooth UV edge distortion!)
+   * Loads the Rigged & Animated True 3D Character (`character.glb`) built in Hunyuan3D-2.1 + Blender 5.3:
+   * - Real 34k-triangle 3D mesh with 2K 360° Albedo preserving her exact original face, freckles & sea-green eyes
+   * - 16-joint glTF skeleton with 'IdleBreeze' + 'TuckHair' Actions driven by THREE.AnimationMixer
+   * - Custom 3D Skinned Lushfoil Lighting + Dawn Fresnel Rim-Light + Real-Time 3D Coat Wind + Wilderness Mist
    */
   private buildFullBodyRiggedFigure() {
     const baseGroundY = hillHeight(PORTRAIT_X, PORTRAIT_Z);
-    const meshH = 2.02;
-    const meshW = meshH * (1152 / 2048); // exact 9:16 aspect ratio (1.136m x 2.02m, 1.70m standing height)
     this.portraitGroup.position.set(
       PORTRAIT_X,
-      baseGroundY + 0.94,
+      baseGroundY - 0.03,
       PORTRAIT_Z,
     );
+    // Subtle natural 3/4 meadow poise (-9 deg) so her 3D sculptural volume reads effortlessly
+    this.portraitGroup.rotation.y = -0.16;
 
-    const placeholderRGBA = new THREE.DataTexture(
-      new Uint8Array([0, 0, 0, 0]),
-      1,
-      1,
+    this.portraitHitMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.36, 1.72, 12),
+      new THREE.MeshBasicMaterial({ visible: false }),
     );
-    placeholderRGBA.needsUpdate = true;
-    const placeholderDepth = new THREE.DataTexture(
-      new Uint8Array([0, 0, 0, 255]),
-      1,
-      1,
-    );
-    placeholderDepth.needsUpdate = true;
+    this.portraitHitMesh.position.set(0, 0.86, 0);
+    this.portraitHitMesh.userData.kind = "portrait";
+    this.portraitGroup.add(this.portraitHitMesh);
+    this.scene.add(this.portraitGroup);
 
     if (typeof document !== "undefined") {
-      const loader = new THREE.TextureLoader();
-      this.portraitTex = loader.load(
-        "./assets/wilderness/portrait-rgba.webp",
-        () => {
-          this.portraitMat.uniforms.uLoaded.value = 1;
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.load(
+        "./assets/wilderness/character.glb",
+        (gltf) => {
+          const root = gltf.scene;
+          const sharedUniforms = this.sharedUniforms;
+
+          root.traverse((child) => {
+            if (!(child instanceof THREE.Mesh)) return;
+            child.frustumCulled = false;
+            child.renderOrder = 1;
+
+            const origMat = Array.isArray(child.material)
+              ? child.material[0]
+              : child.material;
+            const albedoMap: THREE.Texture | null =
+              (origMat && "map" in origMat
+                ? (origMat as THREE.MeshStandardMaterial).map
+                : null) ?? null;
+
+            if (albedoMap) {
+              albedoMap.colorSpace = THREE.NoColorSpace;
+              albedoMap.anisotropy = 4;
+            }
+
+            const charMat = new THREE.MeshBasicMaterial({
+              map: albedoMap,
+              toneMapped: false,
+            });
+
+            charMat.onBeforeCompile = (shader) => {
+              shader.uniforms.uTime = sharedUniforms.uTime;
+              shader.uniforms.uOvercast = sharedUniforms.uOvercast;
+              shader.uniforms.uCamPos = sharedUniforms.uCamPos;
+
+              shader.vertexShader = shader.vertexShader
+                .replace(
+                  "#include <common>",
+                  /* glsl */ `
+                  #include <common>
+                  uniform float uTime;
+                  varying vec3 vCharWorldPos;
+                  varying vec3 vCharWorldNormal;
+                  varying float vLocalHeight;
+                  `,
+                )
+                .replace(
+                  "#include <skinning_vertex>",
+                  /* glsl */ `
+                  #include <skinning_vertex>
+                  vLocalHeight = transformed.y;
+                  // Real-time 3D cloth wind billowing along her open celadon coat & linen skirt hem!
+                  float coatZone = smoothstep(0.95, 0.24, transformed.y) * smoothstep(0.10, 0.22, transformed.y);
+                  float outerEdge = smoothstep(0.05, 0.19, abs(transformed.x));
+                  float gust = 0.55 + 0.45 * sin(uTime * 1.48 + 1.2);
+                  float clothRipple = sin(transformed.y * 7.5 + transformed.x * 9.0 + uTime * 2.85) * 0.65
+                                    + cos(transformed.y * 12.0 - transformed.x * 6.0 + uTime * 3.9) * 0.35;
+                  float amp = coatZone * (0.35 + 0.85 * outerEdge) * (0.55 + 0.45 * gust);
+                  transformed.x -= (0.45 + 0.55 * sin(uTime * 2.1 + transformed.y * 4.0)) * amp * 0.036;
+                  transformed.z += clothRipple * amp * 0.026;
+
+                  vec4 charWp = modelMatrix * vec4(transformed, 1.0);
+                  vCharWorldPos = charWp.xyz;
+                  #ifdef USE_SKINNING
+                    vCharWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+                  #else
+                    vCharWorldNormal = normalize(mat3(modelMatrix) * normal);
+                  #endif
+                  `,
+                );
+
+              shader.fragmentShader = shader.fragmentShader
+                .replace(
+                  "#include <common>",
+                  /* glsl */ `
+                  #include <common>
+                  uniform float uOvercast;
+                  uniform vec3 uCamPos;
+                  varying vec3 vCharWorldPos;
+                  varying vec3 vCharWorldNormal;
+                  varying float vLocalHeight;
+                  ${SHARED_GLSL_MIST}
+                  `,
+                )
+                .replace(
+                  "vec3 outgoingLight = reflectedLight.indirectDiffuse;",
+                  /* glsl */ `
+                  vec3 N = normalize(vCharWorldNormal);
+                  vec3 V = normalize(uCamPos - vCharWorldPos);
+
+                  // 1. Soft 3D Overcast Sky Hemisphere + Olive-Grass Ground Bounce
+                  float hemi = N.y * 0.5 + 0.5;
+                  vec3 skyBounce = mix(vec3(0.75, 0.79, 0.78), vec3(0.99, 1.00, 1.00), hemi);
+
+                  // 2. Soft Wrapped Key Light from Upper-Right Misty Dawn Sky
+                  vec3 keyDir = normalize(vec3(0.34, 0.48, 0.81));
+                  float keyWrap = clamp(dot(N, keyDir) * 0.50 + 0.50, 0.0, 1.0);
+                  vec3 litCol = diffuseColor.rgb * skyBounce * mix(0.84, 1.05, keyWrap);
+
+                  // 3. True 3D Golden Dawn Rim-Light along her 3D Copper Hair, Shoulders & Sleeve!
+                  vec3 rimSunDir = normalize(vec3(0.52, 0.36, -0.77));
+                  float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.8);
+                  float sunSide = clamp(dot(N, rimSunDir) * 0.5 + 0.5, 0.0, 1.0);
+                  vec3 dawnRim = vec3(0.22, 0.155, 0.085) * fresnel * (0.35 + 0.65 * sunSide) * (1.0 - uOvercast * 0.68);
+                  litCol += dawnRim * smoothstep(0.32, 1.15, vLocalHeight);
+
+                  // 4. Grass-Root Ambient Occlusion & Overcast Mood Harmonization
+                  litCol *= mix(0.52, 1.0, smoothstep(0.02, 0.40, vLocalHeight));
+                  litCol = mix(litCol, litCol * vec3(0.90, 0.94, 0.97), uOvercast * 0.45);
+
+                  // 5. Exact Lushfoil Atmospheric Mist Integration
+                  vec3 outgoingLight = applyWildernessMist(litCol, vCharWorldPos, uCamPos, uOvercast);
+                  `,
+                )
+                .replace("#include <colorspace_fragment>", "");
+            };
+
+            child.material = charMat;
+          });
+
+          this.portraitGroup.add(root);
+
+          // Set up Skeletal AnimationMixer for 'IdleBreeze' + 'TuckHair'
+          const mixer = new THREE.AnimationMixer(root);
+          this.characterMixer = mixer;
+          const idleClip = THREE.AnimationClip.findByName(
+            gltf.animations,
+            "IdleBreeze",
+          );
+          const tuckClip = THREE.AnimationClip.findByName(
+            gltf.animations,
+            "TuckHair",
+          );
+
+          if (idleClip) {
+            this.idleAction = mixer.clipAction(idleClip);
+            this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
+            this.idleAction.play();
+          }
+          if (tuckClip) {
+            this.tuckDuration = tuckClip.duration;
+            this.tuckAction = mixer.clipAction(tuckClip);
+            this.tuckAction.setLoop(THREE.LoopRepeat, Infinity);
+            this.tuckAction.paused = true;
+            this.tuckAction.setEffectiveWeight(0);
+            this.tuckAction.play();
+          }
+
+          mixer.update(0.016);
           this.onAssetLoaded?.();
         },
       );
-      this.portraitTex.colorSpace = THREE.NoColorSpace;
-      this.portraitTex.minFilter = THREE.LinearFilter;
-      this.portraitTex.magFilter = THREE.LinearFilter;
-      this.portraitTex.generateMipmaps = false;
-
-      this.portraitDepthTex = loader.load(
-        "./assets/wilderness/portrait-depth.webp",
-        () => this.onAssetLoaded?.(),
-      );
-      this.portraitDepthTex.colorSpace = THREE.NoColorSpace;
-      this.portraitDepthTex.minFilter = THREE.LinearFilter;
-      this.portraitDepthTex.magFilter = THREE.LinearFilter;
-      this.portraitDepthTex.generateMipmaps = false;
     }
-
-    const reliefGeo = new THREE.PlaneGeometry(meshW, meshH, 128, 224);
-
-    this.portraitMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      uniforms: {
-        tPortrait: { value: this.portraitTex ?? placeholderRGBA },
-        tDepth: { value: this.portraitDepthTex ?? placeholderDepth },
-        uLoaded: { value: 0 },
-        uTime: this.sharedUniforms.uTime,
-        uOvercast: this.sharedUniforms.uOvercast,
-        uTuckLift: { value: 0 },
-        uTuckStroke: { value: 0 },
-        uHairGather: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        uniform sampler2D tDepth;
-        uniform float uTime;
-        uniform float uTuckLift;
-        uniform float uTuckStroke;
-        uniform float uHairGather;
-        varying vec2 vUv;
-        varying float vClothWave;
-        varying float vHairSun;
-
-        void main() {
-          vUv = uv;
-          float topY = 1.0 - uv.y; // 0 = top margin, 0.132 = crown, 0.975 = shoes
-          float d = texture2D(tDepth, uv).r;
-          vec3 p = position;
-
-          // 1. Smooth 2.5D cylindrical & facial relief
-          p.z += d * 0.105;
-
-          // Protect her face oval from shear so facial features stay 100% undistorted
-          vec2 faceRel = (vec2(uv.x, topY) - vec2(0.518, 0.212)) / vec2(0.072, 0.064);
-          float outsideFace = smoothstep(0.75, 1.25, length(faceRel));
-
-          // Protect her resting left hand at (x=0.66, topY=0.59) from skirt billowing
-          vec2 leftHandRel = (vec2(uv.x, topY) - vec2(0.665, 0.595)) / vec2(0.065, 0.060);
-          float outsideLeftHand = smoothstep(0.70, 1.25, length(leftHandRel));
-
-          // 2. Seamless 3D Bone-Skinning Micro-Motion for her Unified Right Hand & Forearm Caressing Hair!
-          //    Her raised right hand & bent forearm sit naturally at uv.x in [0.31..0.45], topY in [0.21..0.42].
-          vec2 handRel = (vec2(uv.x, topY) - vec2(0.388, 0.278)) / vec2(0.078, 0.088);
-          float handWeight = exp(-dot(handRel, handRel) * 1.45) * outsideFace;
-          vec2 forearmRel = (vec2(uv.x, topY) - vec2(0.368, 0.365)) / vec2(0.075, 0.085);
-          float armWeight = clamp(handWeight + exp(-dot(forearmRel, forearmRel) * 1.55) * 0.65 * outsideFace, 0.0, 1.0);
-
-          // Continuous gentle breathing + 3-phase hair-caress glide (zero seams, <5% smooth strain!)
-          float calmBreath = sin(uTime * 1.35);
-          float caressInward = (uTuckLift * 0.011 + calmBreath * 0.0022) * armWeight;
-          float caressVert   = (uTuckLift * 0.010 - uTuckStroke * 0.014 + cos(uTime * 1.35) * 0.0020) * handWeight;
-          float caressDepth  = (uTuckLift * 0.016 + uTuckStroke * 0.006) * handWeight;
-
-          p.x += caressInward;
-          p.y += caressVert;
-          p.z += caressDepth;
-
-          // Subtle tender head/upper-body lean & living breath synchronized with her hair-tuck caress
-          float headLeanZone = smoothstep(0.42, 0.14, topY);
-          p.x -= headLeanZone * (uTuckLift * 0.008 - sin(uTime * 0.95) * 0.0025);
-          p.y += calmBreath * 0.0028 * smoothstep(0.88, 0.22, topY);
-
-          // Smooth breeze sway on her long copper hair locks draping over her shoulders (topY in 0.24..0.41)
-          float hairDrape = smoothstep(0.18, 0.28, topY) * (1.0 - smoothstep(0.36, 0.44, topY)) * outsideFace;
-          float hairCalm = 1.0 - uHairGather * 0.55 * (1.0 - smoothstep(0.40, 0.52, uv.x));
-          p.x -= sin(uTime * 2.15 + topY * 6.0) * 0.0045 * hairDrape * hairCalm;
-          vHairSun = hairDrape * uHairGather * (1.0 - smoothstep(0.40, 0.52, uv.x));
-
-          // 3. Large-Amplitude Smooth 3D Vertex Wind-Billowing on Flying Waist-Sash & Misty-Celadon Coat!
-          //    Low spatial frequencies (4.5..8.5) in 3D vertex space give sweeping wind motion while keeping
-          //    every silhouette edge 100.0% razor-smooth and anti-aliased!
-          float gust = 0.55 + 0.45 * sin(uTime * 1.48 + 1.2);
-          float sashZone = (1.0 - smoothstep(0.34, 0.48, uv.x))
-                         * smoothstep(0.43, 0.50, topY)
-                         * (1.0 - smoothstep(0.60, 0.68, topY));
-          float skirtZone = smoothstep(0.44, 0.88, topY)
-                          * (1.0 - smoothstep(0.88, 0.96, topY))
-                          * outsideLeftHand;
-          float leftWingBoost = 0.38 + 0.92 * (1.0 - smoothstep(0.12, 0.52, uv.x));
-          float billowAmp = max(sashZone * 1.35, skirtZone * leftWingBoost);
-
-          float wave1 = sin(uv.x * 5.2 + topY * 4.4 + uTime * 2.45);
-          float wave2 = cos(uv.x * 8.4 - topY * 6.0 + uTime * 3.35);
-          float clothWave = (wave1 * 0.70 + wave2 * 0.30) * billowAmp * (0.55 + 0.45 * gust);
-          vClothWave = clothWave;
-
-          p.z += clothWave * 0.082;
-          p.x -= (0.45 + 0.55 * wave1) * billowAmp * 0.036 * (0.52 + 0.48 * gust);
-          p.y += wave2 * sashZone * 0.012 * (0.5 + 0.5 * gust);
-
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv;
-        varying float vClothWave;
-        varying float vHairSun;
-        uniform sampler2D tPortrait;
-        uniform float uLoaded;
-        uniform float uTime;
-        uniform float uOvercast;
-
-        void main() {
-          if (uLoaded < 0.5) discard;
-
-          // Sample clean Guided-Filter RGBA directly with ZERO silhouette UV distortion (zero sawtooth edges!)
-          vec4 baseSample = texture2D(tPortrait, vUv);
-          if (baseSample.a < 0.018) discard;
-
-          // Subtle interior-only fabric & hair silk sheen (strictly gated to 100% opaque interior a > 0.96)
-          float strictlyInterior = smoothstep(0.94, 0.995, baseSample.a);
-          float topY = 1.0 - vUv.y;
-          float interiorFoldZone = strictlyInterior * smoothstep(0.45, 0.82, topY) * (1.0 - smoothstep(0.85, 0.93, topY));
-          vec2 microUv = vUv + vec2(
-            sin(topY * 12.0 + vUv.x * 7.0 + uTime * 2.6) * 0.0028 * interiorFoldZone,
-            0.0
-          );
-          vec3 col = mix(baseSample.rgb, texture2D(tPortrait, microUv).rgb, interiorFoldZone);
-
-          // Natural 3D cloth-wave light & fold shadow modulation + warm dawn sheen on brushed hair lock!
-          col *= 1.0 + vClothWave * 0.18;
-          col += vec3(0.048, 0.030, 0.010) * vHairSun * (1.0 - uOvercast * 0.6);
-
-          // Harmonize softly with meadow mist mood & nestle ankles into dark 3D grass root shadow
-          col = mix(col, col * vec3(0.91, 0.95, 0.97), uOvercast * 0.48);
-          float grassRootAO = mix(0.62, 1.0, smoothstep(0.03, 0.17, vUv.y));
-          col *= grassRootAO;
-
-          gl_FragColor = vec4(col, baseSample.a);
-        }
-      `,
-    });
-
-    const portraitMesh = new THREE.Mesh(reliefGeo, this.portraitMat);
-    portraitMesh.renderOrder = 2;
-    this.portraitGroup.add(portraitMesh);
-
-    this.portraitHitMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 1.85),
-      new THREE.MeshBasicMaterial({ visible: false }),
-    );
-    this.portraitHitMesh.userData.kind = "portrait";
-    this.portraitGroup.add(this.portraitHitMesh);
-
-    this.scene.add(this.portraitGroup);
   }
 
   private buildWindParticles() {
@@ -1316,7 +1266,7 @@ export class WildernessStage {
   get isSettling(): boolean {
     return (
       Math.abs(this.walkProgress - this.targetWalk) > 0.001 ||
-      this.gestureTimer < 5.45 ||
+      this.gestureTimer < this.tuckDuration + 0.1 ||
       Math.abs(
         this.sharedUniforms.uOvercast.value - (this.overcastMode ? 1 : 0),
       ) > 0.002
@@ -1348,9 +1298,9 @@ export class WildernessStage {
       motion ? 1 - Math.exp(-dt * 2.5) : 1,
     );
 
-    // Advance natural hair-tuck choreography
+    // Advance 3D Skeletal AnimationMixer ('IdleBreeze' + cross-faded 'TuckHair')
     if (motion) {
-      if (this.gestureTimer < 6.0) {
+      if (this.gestureTimer < this.tuckDuration + 0.2) {
         this.gestureTimer += dt;
       } else {
         this.nextAutoGestureIn -= dt;
@@ -1358,37 +1308,62 @@ export class WildernessStage {
           this.triggerHairTuck();
         }
       }
-      const g = evaluateHairTuckGesture(this.gestureTimer);
-      this.portraitMat.uniforms.uTuckLift.value = g.lift;
-      this.portraitMat.uniforms.uTuckStroke.value = g.stroke;
-      this.portraitMat.uniforms.uHairGather.value = g.gather;
-    } else {
-      this.portraitMat.uniforms.uTuckLift.value = 0.85;
-      this.portraitMat.uniforms.uTuckStroke.value = 0.3;
-      this.portraitMat.uniforms.uHairGather.value = 0.85;
+      if (this.characterMixer) {
+        const tuckActive =
+          this.gestureTimer >= 0 && this.gestureTimer < this.tuckDuration;
+        const w = tuckActive
+          ? smooth(0.0, 0.55, this.gestureTimer) *
+            (1.0 -
+              smooth(
+                this.tuckDuration - 0.65,
+                this.tuckDuration,
+                this.gestureTimer,
+              ))
+          : 0.0;
+        if (this.idleAction) {
+          this.idleAction.setEffectiveWeight(1.0 - w);
+        }
+        if (this.tuckAction) {
+          this.tuckAction.time = Math.min(
+            Math.max(0, this.gestureTimer),
+            this.tuckDuration - 0.02,
+          );
+          this.tuckAction.setEffectiveWeight(w);
+        }
+        this.characterMixer.update(Math.min(dt, 0.05));
+      }
+    } else if (this.characterMixer) {
+      if (this.idleAction) this.idleAction.setEffectiveWeight(0);
+      if (this.tuckAction) {
+        this.tuckAction.time = 2.2;
+        this.tuckAction.setEffectiveWeight(1);
+      }
+      this.characterMixer.update(0);
     }
 
     this.smoothedCursorVel.multiplyScalar(Math.exp(-dt * 8.0));
     this.sharedUniforms.uCursorVel.value.copy(this.smoothedCursorVel);
 
     // =========================================================================
-    // Camera Glide:
-    // - walkProgress = 0: Full-Body Meadow Vista (z = +0.55, 5.75m away, framing
-    //   her entire billowing celadon gown from sunlit crown to grass-veiled calves)
-    // - walkProgress = 1: Half-Body Intimate Close-Up (z = -2.85, 2.35m away,
-    //   watching her delicate fingertips brush her sunlit temple curls up close!)
+    // True 3D Orbital + Approach Camera Glide:
+    // - walkProgress = 0: Full-Body Meadow Vista (5.75m away)
+    // - walkProgress = 1: 3D Half-Body Portrait Close-Up (2.05m away)
+    // - Horizontal drag orbits smoothly around the true 3D character!
     // =========================================================================
     const wp = smooth(0, 1, this.walkProgress);
-    const camZ = THREE.MathUtils.lerp(0.55, -2.85, wp);
-    const lateralArc =
-      (pointer.x * 0.28 + THREE.MathUtils.clamp(dragYaw, -0.22, 0.22) * 1.4) *
-      THREE.MathUtils.lerp(1.0, 0.52, wp);
-    const camX = lateralArc + (motion ? Math.sin(time * 0.34) * 0.025 : 0);
+    const baseDist = THREE.MathUtils.lerp(5.75, 2.05, wp);
+    const orbitAngle =
+      THREE.MathUtils.clamp(dragYaw, -0.55, 0.55) * 0.85 +
+      pointer.x * THREE.MathUtils.lerp(0.09, 0.14, wp) +
+      (motion ? Math.sin(time * 0.34) * 0.012 : 0);
+
+    const camX = PORTRAIT_X + Math.sin(orbitAngle) * baseDist;
+    const camZ = PORTRAIT_Z + Math.cos(orbitAngle) * baseDist;
 
     const girlGroundY = hillHeight(PORTRAIT_X, PORTRAIT_Z);
     const camGroundY = hillHeight(camX, camZ);
     const camY =
-      THREE.MathUtils.lerp(camGroundY + 1.05, girlGroundY + 1.42, wp) +
+      THREE.MathUtils.lerp(camGroundY + 1.05, girlGroundY + 1.38, wp) +
       pointer.y * 0.08 +
       (motion ? Math.cos(time * 0.29) * 0.01 : 0);
 
@@ -1401,19 +1376,12 @@ export class WildernessStage {
     this.camera.position.set(camX, camY, camZ);
     this.sharedUniforms.uCamPos.value.copy(this.camera.position);
 
-    this.portraitGroup.rotation.y = THREE.MathUtils.clamp(
-      (camX - PORTRAIT_X) * 0.08,
-      -0.12,
-      0.12,
-    );
-
     const lookX =
-      THREE.MathUtils.lerp(0.02, 0.0, wp) +
-      pointer.x * THREE.MathUtils.lerp(0.42, 0.12, wp);
+      PORTRAIT_X + pointer.x * THREE.MathUtils.lerp(0.28, 0.06, wp);
     const lookY =
       girlGroundY +
-      THREE.MathUtils.lerp(1.06, 1.42, wp) +
-      pointer.y * 0.14 -
+      THREE.MathUtils.lerp(1.00, 1.35, wp) +
+      pointer.y * 0.12 -
       THREE.MathUtils.clamp(dragPitch, -2.5, 2.5) * 0.11;
     this.camera.lookAt(lookX, lookY, PORTRAIT_Z);
     this.camera.updateMatrixWorld(true);
@@ -1491,14 +1459,16 @@ export class WildernessStage {
 
   dispose() {
     this.msaaTarget?.dispose();
-    this.portraitTex?.dispose();
-    this.portraitDepthTex?.dispose();
+    this.characterMixer?.stopAllAction();
     this.postMaterial.dispose();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();
-        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-        else o.material.dispose();
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if ("map" in m && m.map instanceof THREE.Texture) m.map.dispose();
+          m.dispose();
+        }
       }
     });
   }

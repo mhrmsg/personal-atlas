@@ -130,6 +130,10 @@ assert(wildernessMeta.title.zh.length > 0 && wildernessMeta.title.en.length > 0)
 const wildernessSource = read("wilderness.ts")
   .replace('from "three"', `from "${import.meta.resolve("three")}"`)
   .replace(
+    'from "three/addons/loaders/GLTFLoader.js"',
+    `from "${import.meta.resolve("three/addons/loaders/GLTFLoader.js")}"`,
+  )
+  .replace(
     'from "three/addons/utils/BufferGeometryUtils.js"',
     `from "${import.meta.resolve("three/addons/utils/BufferGeometryUtils.js")}"`,
   )
@@ -140,10 +144,8 @@ const wilderness = new WildernessStage(4);
 wilderness.update(1.5, 0.016, true, { x: 0.1, y: -0.1 }, 0, 0, 0);
 assert(wilderness.stepWalk(0.25) === true, "Walking forward in wilderness succeeds");
 wilderness.dispose();
-const portraitRgbaUrl = new URL("../public/assets/wilderness/portrait-rgba.webp", import.meta.url);
-const portraitDepthUrl = new URL("../public/assets/wilderness/portrait-depth.webp", import.meta.url);
-assert(fs.existsSync(portraitRgbaUrl) && fs.statSync(portraitRgbaUrl).size > 100000, "Full-body RGBA WebP present");
-assert(fs.existsSync(portraitDepthUrl) && fs.statSync(portraitDepthUrl).size > 500, "Portrait depth WebP present");
+const characterGlbUrl = new URL("../public/assets/wilderness/character.glb", import.meta.url);
+assert(fs.existsSync(characterGlbUrl) && fs.statSync(characterGlbUrl).size > 500000, "Rigged 3D character GLB present");
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );
