@@ -105,10 +105,11 @@ function render() {
         </div>
       </header>
 
-      <!-- Volume II: Ultra-Minimal Full-Bleed Misty Wilderness Overlay (no 1,2,3,4 bar, 100vw x 100vh unobstructed) -->
-      <section class="palace-hud" aria-label="${t("山海旷野全屏实景", "Misty Wilderness Fullscreen Stage")}">
+      <!-- Volume II: Ultra-Minimal Full-Bleed Sacred Halo Wilderness Overlay (no 1,2,3,4 bar, 100vw x 100vh unobstructed) -->
+      <section class="palace-hud" aria-label="${t("太虚圣境全屏实景", "Sacred Promontory Fullscreen Stage")}">
         <div class="palace-top-right">
-          <button class="palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("☼ 霁光", "☼ SUNBREAK") : t("◌ 晨雾", "◌ MIST")}</button>
+          <button class="palace-approach" type="button" aria-pressed="false">${t("✦ 走近圣环", "✦ APPROACH HALO")}</button>
+          <button class="palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("◌ 苍穹", "◌ AZURE DAWN") : t("✦ 圣辉", "✦ DIVINE GOLD")}</button>
           <button class="palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "RETURN TO CITY")}</button>
           <button class="palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
         </div>
@@ -233,6 +234,15 @@ function render() {
           if (realm === "city") {
             q(".coordinates").textContent =
               `X ${x.toFixed(1)} · Z ${z.toFixed(1)}`;
+          } else {
+            const nearAltar = z < -16;
+            const approachBtn = document.querySelector<HTMLButtonElement>(".palace-approach");
+            if (approachBtn && approachBtn.getAttribute("aria-pressed") !== String(nearAltar)) {
+              approachBtn.setAttribute("aria-pressed", String(nearAltar));
+              approachBtn.textContent = nearAltar
+                ? t("↺ 远眺草海", "↺ MEADOW VISTA")
+                : t("✦ 走近圣环", "✦ APPROACH HALO");
+            }
           }
           const travelling = progress < 0.62;
           q(".experience").classList.toggle("is-travelling", travelling);
@@ -483,6 +493,15 @@ function bind() {
   q(".portal-button").addEventListener("click", () =>
     switchRealm("celestial", 0),
   );
+  q(".palace-approach").addEventListener("click", () => {
+    if (!world) return;
+    const approaching = world.toggleApproachHalo();
+    const btn = q<HTMLButtonElement>(".palace-approach");
+    btn.setAttribute("aria-pressed", String(approaching));
+    btn.textContent = approaching
+      ? t("↺ 远眺草海", "↺ MEADOW VISTA")
+      : t("✦ 走近圣环", "✦ APPROACH HALO");
+  });
   q(".palace-mood").addEventListener("click", () => {
     wildernessSunbreak = world
       ? world.toggleWildernessMood()
@@ -490,8 +509,8 @@ function bind() {
     const btn = q<HTMLButtonElement>(".palace-mood");
     btn.setAttribute("aria-pressed", String(wildernessSunbreak));
     btn.textContent = wildernessSunbreak
-      ? t("☼ 霁光", "☼ SUNBREAK")
-      : t("◌ 晨雾", "◌ MIST");
+      ? t("◌ 苍穹", "◌ AZURE DAWN")
+      : t("✦ 圣辉", "✦ DIVINE GOLD");
   });
   q(".palace-return").addEventListener("click", () => switchRealm("city", 3));
   q(".map-button").addEventListener("click", () => {

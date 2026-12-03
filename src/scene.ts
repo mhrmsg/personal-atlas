@@ -519,7 +519,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (detail) return;
     if (realm === "celestial") {
       if (portalProgress < 0.82) return;
-      const step = THREE.MathUtils.clamp(e.deltaY * 0.0011, -0.22, 0.22);
+      const step = THREE.MathUtils.clamp(e.deltaY * 0.0022, -0.28, 0.28);
       if (Math.abs(step) < 0.002) return;
       if (!wilderness.stepWalk(step)) {
         const now = performance.now();
@@ -887,9 +887,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     select,
     setRealm,
     toggleWildernessMood() {
-      const sunbreak = wilderness.toggleMood();
+      const dawn = wilderness.toggleMood();
       request();
-      return sunbreak;
+      return dawn;
+    },
+    toggleApproachHalo() {
+      const approaching = wilderness.toggleApproachHalo();
+      request();
+      return approaching;
+    },
+    getWildernessWalk() {
+      return wilderness.walkProgress;
     },
     stepWilderness(delta: number) {
       const stayed = wilderness.stepWalk(delta);

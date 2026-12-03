@@ -379,6 +379,21 @@ svg {
     opacity 0.8s ease 0.2s,
     visibility 0.8s ease;
 }
+.palace-hud::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 155px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(8, 10, 14, 0.56) 0%,
+    rgba(8, 10, 14, 0.20) 58%,
+    transparent 100%
+  );
+}
 .experience[data-realm="celestial"] .palace-hud {
   opacity: 1;
   visibility: visible;
@@ -392,30 +407,34 @@ svg {
   gap: 10px;
   pointer-events: auto;
 }
+.palace-approach,
 .palace-mood,
 .palace-return,
 .palace-lang {
   padding: 7px 15px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(22, 28, 21, 0.38);
-  color: rgba(246, 248, 244, 0.95);
+  background: rgba(16, 22, 28, 0.42);
+  color: rgba(248, 246, 240, 0.95);
   backdrop-filter: blur(10px);
   font-size: 11px;
   letter-spacing: 2px;
   transition:
     background 0.25s ease,
-    border-color 0.25s ease;
+    border-color 0.25s ease,
+    color 0.25s ease;
 }
+.palace-approach:hover,
 .palace-mood:hover,
 .palace-return:hover,
 .palace-lang:hover {
-  background: rgba(22, 28, 21, 0.62);
-  border-color: rgba(255, 255, 255, 0.58);
+  background: rgba(16, 22, 28, 0.68);
+  border-color: rgba(248, 214, 150, 0.68);
 }
-.palace-mood[aria-pressed="true"] {
-  border-color: rgba(238, 206, 146, 0.68);
-  color: #f9ebc8;
+.palace-approach[aria-pressed="true"],
+.palace-mood[aria-pressed="false"] {
+  border-color: rgba(246, 208, 138, 0.62);
+  color: #fbedcc;
 }
 .palace-inscription {
   position: absolute;
@@ -1614,10 +1633,11 @@ html[lang="en"] .index-inner nav em {
     right: 18px;
     gap: 6px;
   }
+  .palace-approach,
   .palace-mood,
   .palace-return,
   .palace-lang {
-    padding: 5px 11px;
+    padding: 5px 10px;
     font-size: 10px;
     letter-spacing: 1px;
   }

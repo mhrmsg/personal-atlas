@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { smooth } from "./motion";
 
-/** Deterministic PRNG so the meadow flora and landmarks settle identically every visit. */
+/** Deterministic PRNG for reproducible meadow flora, obelisks, and golden embers. */
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -14,64 +14,103 @@ function mulberry32(seed: number) {
   };
 }
 
-/** Gentle S-curve hidden footpath winding up the misty meadow. */
+/** Gentle ceremonial S-curve path leading straight to the cliff-edge altar at (0, -29.5). */
 export function trailCenterX(z: number): number {
-  return Math.sin(z * 0.11 + 0.35) * 1.15 - 0.35;
+  const toAltar = smooth(-30, -18, z);
+  return Math.sin(z * 0.12 + 0.3) * 1.10 * toAltar;
 }
 
-/** Shared rolling alpine hillside elevation matching the Lushfoil diagonal ridge silhouette. */
+/** Sweeping alpine promontory rising gently toward the dramatic cliff brink at z = -32.2. */
 export function hillHeight(x: number, z: number): number {
-  const mainSlope = -z * 0.064;
-  const rightRise = x * 0.036;
+  const cliffDrop = z < -32.4 ? -Math.pow(-z - 32.4, 1.48) * 1.05 : 0.0;
+  const gentleRise = Math.min(2.0, Math.max(-0.3, -z * 0.056));
+  const valleyDish = Math.min(2.2, (x * x) * 0.0042);
   const undulation =
-    Math.sin(x * 0.085 + z * 0.065) * 0.34 +
-    Math.cos(x * 0.16 - z * 0.11) * 0.14 +
-    Math.sin(z * 0.21) * 0.06;
-  return mainSlope + rightRise + undulation;
+    Math.sin(x * 0.09 + z * 0.07) * 0.20 +
+    Math.cos(x * 0.17 - z * 0.12) * 0.08;
+  return gentleRise + valleyDish + undulation + cliffDrop;
 }
 
-/** Five delicate wrought-bronze reed-dew lanterns peeking softly among the swaying grass crests. */
-const LANTERN_COORDS: ReadonlyArray<[number, number, number]> = [
-  [1.38, -5.2, 0.88],
-  [-1.52, -9.8, 0.92],
-  [1.18, -15.4, 0.90],
-  [-1.28, -21.8, 0.95],
-  [0.58, -28.5, 0.98],
+const OBELISK_SPECS: ReadonlyArray<[number, number, number, number]> = [
+  [-2.25, -6.8, 2.25, 0.04],
+  [2.35, -11.2, 2.55, -0.05],
+  [-2.55, -16.8, 2.95, 0.03],
+  [2.65, -21.5, 3.25, -0.04],
+  [-3.45, -27.2, 3.95, 0.06],
+  [3.45, -27.2, 3.95, -0.06],
 ];
 
-const SHARED_GLSL_MIST = /* glsl */ `
-  vec3 computeSkyMistColor(vec3 viewDir, float sunbreak) {
-    float h = clamp(viewDir.y * 2.2 + 0.08, 0.0, 1.0);
-    // Calibrated Lushfoil overcast silver-slate mist (#94999b -> #8e9395)
-    vec3 overcastHorizon = vec3(0.584, 0.604, 0.608);
-    vec3 overcastZenith  = vec3(0.542, 0.562, 0.570);
-    vec3 overcast = mix(overcastHorizon, overcastZenith, smoothstep(0.0, 0.85, h));
-
-    // Optional clearing sunbreak ("霁光") warm alpine mist
-    vec3 sunDir = normalize(vec3(-0.12, 0.20, -0.97));
-    float sunGlow = pow(max(0.0, dot(viewDir, sunDir)), 5.0);
-    vec3 clearHorizon = vec3(0.695, 0.685, 0.635) + vec3(0.18, 0.13, 0.06) * sunGlow;
-    vec3 clearZenith  = vec3(0.49, 0.55, 0.59);
-    vec3 clearing = mix(clearHorizon, clearZenith, smoothstep(0.0, 0.9, h));
-
-    return mix(overcast, clearing, sunbreak);
+const SHARED_GLSL_HASH_NOISE = /* glsl */ `
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
   }
 
-  vec3 applyWildernessMist(vec3 col, vec3 worldPos, vec3 camPos, float sunbreak) {
-    vec3 toFrag = worldPos - camPos;
-    float dist = length(toFrag);
-    vec3 viewDir = toFrag / max(dist, 0.0001);
-    vec3 mistCol = computeSkyMistColor(viewDir, sunbreak);
-    float fogFactor = 1.0 - exp(-pow(dist * 0.038, 1.52));
-    float valleyMist = smoothstep(4.5, 24.0, dist) * 0.09;
-    return mix(col, mistCol, clamp(fogFactor + valleyMist, 0.0, 0.975));
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  float fbm4(vec2 p) {
+    float v = 0.0;
+    float a = 0.52;
+    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 4; i++) {
+      v += a * noise2(p);
+      p = rot * p * 2.04 + vec2(13.7, 7.9);
+      a *= 0.48;
+    }
+    return v;
   }
 `;
 
-/**
- * Ultra-fast analytical 3-swell harmonic meadow wind + camera personal bubble
- * (zero per-vertex hash loops -> 60fps locked, silky arcs, zero camera lens clipping).
- */
+const SHARED_GLSL_ATMOS = /* glsl */ `
+  // Rich chiaroscuro linear-HDR sky so the blazing Divine Halo contrasts dramatically against deep storm slate!
+  vec3 computeEpicSkyBase(vec3 dir, vec3 haloDir, float dawnMode) {
+    float up = clamp(dir.y * 1.55 + 0.05, 0.0, 1.0);
+    float toHalo = max(0.0, dot(normalize(dir), haloDir));
+
+    // Mode 0 ("圣辉" Deep Storm Slate & Molten Gold) vs Mode 1 ("苍穹" Deep Celestial Indigo & Silver)
+    vec3 zenithA  = vec3(0.012, 0.020, 0.038);
+    vec3 midSkyA  = vec3(0.032, 0.046, 0.072);
+    vec3 horizonA = vec3(0.095, 0.076, 0.052);
+
+    vec3 zenithB  = vec3(0.018, 0.042, 0.088);
+    vec3 midSkyB  = vec3(0.052, 0.088, 0.145);
+    vec3 horizonB = vec3(0.135, 0.165, 0.205);
+
+    vec3 zenith  = mix(zenithA, zenithB, dawnMode);
+    vec3 midSky  = mix(midSkyA, midSkyB, dawnMode);
+    vec3 horizon = mix(horizonA, horizonB, dawnMode);
+
+    vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.38, up));
+    sky = mix(sky, zenith, smoothstep(0.30, 0.92, up));
+
+    // Controlled warm atmospheric glow near the Halo (below bloom knee so sky stays moody & crisp!)
+    vec3 haloScatterTint = mix(vec3(0.22, 0.14, 0.06), vec3(0.16, 0.20, 0.28), dawnMode);
+    sky += haloScatterTint * pow(toHalo, 4.8) * 0.55;
+    return sky;
+  }
+
+  vec3 applyEpicAerialPerspective(vec3 col, vec3 worldPos, vec3 camPos, vec3 haloPos, float dawnMode) {
+    vec3 toFrag = worldPos - camPos;
+    float dist = length(toFrag);
+    vec3 dir = toFrag / max(dist, 0.0001);
+    vec3 haloDir = normalize(haloPos - camPos);
+
+    vec3 aerial = computeEpicSkyBase(dir, haloDir, dawnMode);
+    float fog = 1.0 - exp(-pow(dist * 0.0115, 1.55));
+    return mix(col, aerial, clamp(fog, 0.0, 0.72));
+  }
+`;
+
 const SHARED_GLSL_WIND = /* glsl */ `
   struct WindSample {
     vec2 offset;
@@ -79,7 +118,7 @@ const SHARED_GLSL_WIND = /* glsl */ `
     float camFade;
   };
 
-  WindSample sampleMeadowWind(
+  WindSample sampleEpicMeadowWind(
     vec2 worldXZ,
     float time,
     float hNorm,
@@ -91,49 +130,46 @@ const SHARED_GLSL_WIND = /* glsl */ `
     vec2 cursorVel,
     float cursorActive
   ) {
-    vec2 windDir = normalize(vec2(0.84, 0.34));
+    // Wind sweeps outward from the Divine Halo canyon across the meadow!
+    vec2 windDir = normalize(vec2(0.52, 0.85));
     vec2 crossDir = vec2(-windDir.y, windDir.x);
 
-    // 3 superposed traveling harmonic swell waves across the hillside
-    float proj1 = dot(worldXZ, windDir) * 0.26 - time * 1.45;
-    float proj2 = dot(worldXZ, vec2(0.62, -0.78)) * 0.34 - time * 1.05;
-    float proj3 = dot(worldXZ, vec2(0.95, 0.12)) * 0.68 - time * 2.35;
+    float p1 = dot(worldXZ, windDir) * 0.24 - time * 1.65;
+    float p2 = dot(worldXZ, vec2(0.82, -0.57)) * 0.31 - time * 1.15;
+    float p3 = dot(worldXZ, vec2(-0.35, 0.93)) * 0.62 - time * 2.45;
 
-    float swell = sin(proj1) * 0.50 + sin(proj2 + sin(proj1 * 0.7)) * 0.32 + sin(proj3) * 0.18;
-    float gust = smoothstep(-0.35, 0.75, swell);
+    float swell = sin(p1) * 0.52 + sin(p2 + sin(p1 * 0.65)) * 0.30 + sin(p3) * 0.18;
+    float gust = smoothstep(-0.32, 0.76, swell);
 
-    float phase = yaw * 3.7 + worldXZ.x * 1.9 + worldXZ.y * 1.4;
-    float flutter = sin(time * 3.8 + phase) * 0.042 * (0.35 + gust * 0.65);
+    float phase = yaw * 3.3 + worldXZ.x * 2.1 + worldXZ.y * 1.7;
+    float flutter = sin(time * 4.2 + phase) * 0.038 * (0.3 + gust * 0.7);
 
-    // Organic 360-degree natural stalk splay so blades crisscross like a wild meadow
-    // instead of combing into parallel lines, while gusts sweep them together!
     vec2 stalkDir = vec2(cos(yaw), sin(yaw));
-    float bendCurve = pow(hNorm, 1.68);
-    float gustPush = (0.10 + gust * 0.44 + flutter) / max(stiffness, 0.6);
+    float bendCurve = pow(hNorm, 1.72);
+    float gustPush = (0.09 + gust * 0.42 + flutter) / max(stiffness, 0.62);
 
-    vec2 disp = stalkDir * (naturalLean * 0.68 * bendCurve)
-              + windDir * ((naturalLean * 0.32 + gustPush) * bendCurve)
-              + crossDir * (cos(time * 1.7 + phase) * 0.035 * bendCurve);
+    vec2 disp = stalkDir * (naturalLean * 0.65 * bendCurve)
+              + windDir * ((naturalLean * 0.25 + gustPush) * bendCurve)
+              + crossDir * (cos(time * 1.8 + phase) * 0.03 * bendCurve);
 
-    // Camera Personal Bubble: gently part and duck stalks right in front of the lens
-    // so NO giant close-up blade ever cuts across the upper sky!
+    // Camera personal clearance so zero blades ever poke near the lens
     vec2 fromCam = worldXZ - camPos.xz;
     float camDistXZ = length(fromCam);
-    float camFade = smoothstep(0.68, 1.75, camDistXZ);
-    if (camDistXZ < 2.1 && camDistXZ > 0.001) {
-      float push = (1.0 - smoothstep(0.4, 2.1, camDistXZ)) * 0.55;
+    float camFade = smoothstep(0.65, 1.85, camDistXZ);
+    if (camDistXZ < 2.2 && camDistXZ > 0.001) {
+      float push = (1.0 - smoothstep(0.4, 2.2, camDistXZ)) * 0.52;
       disp += (fromCam / camDistXZ) * push * pow(hNorm, 1.2);
     }
 
-    // Interactive cursor parting ("移鼠拨草")
+    // Interactive cursor grass-parting wake
     if (cursorActive > 0.001) {
       vec2 away = worldXZ - cursorWorld.xz;
       float d = length(away);
-      float radius = 2.65;
+      float radius = 2.8;
       if (d < radius) {
         float falloff = pow(1.0 - d / radius, 1.8) * cursorActive;
         vec2 pushDir = d > 0.001 ? away / d : windDir;
-        disp += (pushDir * 0.75 + cursorVel * 0.42) * (falloff * 0.65 * pow(hNorm, 1.3));
+        disp += (pushDir * 0.78 + cursorVel * 0.45) * (falloff * 0.68 * pow(hNorm, 1.3));
       }
     }
 
@@ -145,20 +181,20 @@ const SHARED_GLSL_WIND = /* glsl */ `
   }
 `;
 
-/** Builds a smooth 7-segment curved wild grass leaf blade (15 verts, 13 tris) with zero sharp kinks. */
-function createGrassBladeGeometry(): THREE.BufferGeometry {
+/** Builds a fine, slender 7-segment curved grass blade (baseHalfW = 0.0088m -> crisp botanical delicacy). */
+function createFineGrassBladeGeometry(): THREE.BufferGeometry {
   const segs = 7;
   const positions: number[] = [];
   const sideAttr: number[] = [];
   const hAttr: number[] = [];
   const indices: number[] = [];
 
-  const baseHalfW = 0.0155; // realistic 3.1cm lush wild grass leaf ribbon at base
+  const baseHalfW = 0.0088;
   for (let i = 0; i < segs; i++) {
     const t = i / segs;
-    const halfW = baseHalfW * (1.0 - Math.pow(t, 1.28));
-    const archZ = t * t * 0.055;
-    const ribZ = 0.0032 * (1.0 - t * 0.75);
+    const halfW = baseHalfW * (1.0 - Math.pow(t, 1.22));
+    const archZ = Math.pow(t, 1.85) * 0.072;
+    const ribZ = 0.0022 * (1.0 - t * 0.7);
 
     positions.push(-halfW, t, archZ - ribZ);
     sideAttr.push(-1);
@@ -168,186 +204,111 @@ function createGrassBladeGeometry(): THREE.BufferGeometry {
     sideAttr.push(1);
     hAttr.push(t);
   }
-  // Smoothly tapered tip
-  positions.push(0, 1.0, 0.058);
+  positions.push(0, 1.0, 0.078);
   sideAttr.push(0);
   hAttr.push(1.0);
 
   for (let i = 0; i < segs - 1; i++) {
     const b = i * 2;
-    indices.push(b, b + 1, b + 2);
-    indices.push(b + 1, b + 3, b + 2);
-  }
-  const lastRow = (segs - 1) * 2;
-  const tipIdx = segs * 2;
-  indices.push(lastRow, lastRow + 1, tipIdx);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sideAttr, 1));
-  geo.setAttribute("aH", new THREE.Float32BufferAttribute(hAttr, 1));
-  geo.setIndex(indices);
-  return geo;
-}
-
-/** Builds a delicate 3D wild oat / foxtail seed-head panicle ("芒穗", 6 husks on a slender stem). */
-function createSeedPlumeGeometry(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const hAttr: number[] = [];
-  const partAttr: number[] = [];
-  const sideAttr: number[] = [];
-  const indices: number[] = [];
-
-  const stemSegs = 5;
-  const stemHalfW = 0.0042;
-  for (let i = 0; i <= stemSegs; i++) {
-    const t = i / stemSegs;
-    const hw = stemHalfW * (1.0 - t * 0.42);
-    const zCurve = t * t * 0.065;
-    positions.push(-hw, t, zCurve, hw, t, zCurve);
-    hAttr.push(t, t);
-    partAttr.push(0, 0);
-    sideAttr.push(-1, 1);
-  }
-  for (let i = 0; i < stemSegs; i++) {
-    const b = i * 2;
     indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
   }
-  let vCount = (stemSegs + 1) * 2;
-
-  const florets = 7;
-  for (let f = 0; f < florets; f++) {
-    const u = f / (florets - 1);
-    const baseT = 0.72 + u * 0.25;
-    const stemZ = baseT * baseT * 0.065;
-    const angle = f * 2.399963 + 0.5;
-    const splay = (0.011 + (1.0 - Math.abs(u - 0.45)) * 0.012) * (1.0 - u * 0.25);
-    const dx = Math.cos(angle) * splay;
-    const dz = Math.sin(angle) * splay;
-    const len = 0.034 * (1.0 - u * 0.2);
-    const hw = 0.0068 * (1.0 - u * 0.15);
-
-    const px = -Math.sin(angle) * hw;
-    const pz = Math.cos(angle) * hw;
-
-    // Anchor husk base directly on stem spine so florets never look detached
-    const bx = 0,
-      by = baseT,
-      bz = stemZ;
-    const mx = dx * 0.58,
-      my = baseT + len * 0.48,
-      mz = stemZ + dz * 0.58;
-    const tx = dx * 1.05,
-      ty = baseT + len,
-      tz = stemZ + dz * 1.05;
-
-    positions.push(
-      bx,
-      by,
-      bz,
-      mx - px,
-      my,
-      mz - pz,
-      mx + px,
-      my,
-      mz + pz,
-      tx,
-      ty,
-      tz,
-    );
-    hAttr.push(baseT, Math.min(1, my), Math.min(1, my), Math.min(1, ty));
-    partAttr.push(1, 1, 1, 1);
-    sideAttr.push(0, -1, 1, 0.5);
-
-    indices.push(
-      vCount,
-      vCount + 1,
-      vCount + 2,
-      vCount + 1,
-      vCount + 3,
-      vCount + 2,
-    );
-    vCount += 4;
-  }
+  const lastRow = (segs - 1) * 2;
+  indices.push(lastRow, lastRow + 1, segs * 2);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("aH", new THREE.Float32BufferAttribute(hAttr, 1));
-  geo.setAttribute("aPart", new THREE.Float32BufferAttribute(partAttr, 1));
   geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sideAttr, 1));
+  geo.setAttribute("aH", new THREE.Float32BufferAttribute(hAttr, 1));
   geo.setIndex(indices);
   return geo;
 }
 
 /**
- * Builds a sleek, curved wrought-bronze Reed-Dew Lantern ("流萤风灯"):
- * a slender organic arched bronze stem cradling a smooth 24-segment glowing amber dewdrop orb,
- * nestled gracefully *inside* the swaying grass (zero blocky low-poly stone facets!).
+ * Builds the precision outer Celestial Astrolabe Ring with 72 radial degree needles
+ * & 12 cardinal sacred lance finials ("周天星轨刻度神环").
  */
-function createReedLanternGeometries(height: number): {
-  stem: THREE.BufferGeometry;
-  orb: THREE.BufferGeometry;
-} {
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.08, 0),
-    new THREE.Vector3(0.02, height * 0.45, 0.01),
-    new THREE.Vector3(0.08, height * 0.88, 0.04),
-    new THREE.Vector3(0.16, height * 1.02, 0.07),
-    new THREE.Vector3(0.21, height * 0.95, 0.09),
-  ]);
-  const tube = new THREE.TubeGeometry(curve, 20, 0.0085, 8, false);
-  const cap = new THREE.ConeGeometry(0.038, 0.026, 16);
-  cap.translate(0.21, height * 0.935, 0.09);
+function createAstrolabeRingGeometry(radius: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const push = (g: THREE.BufferGeometry) => {
+    parts.push(g.index ? g.toNonIndexed() : g);
+  };
 
-  const stem = mergeGeometries([tube.toNonIndexed(), cap.toNonIndexed()], false);
-  stem.computeVertexNormals();
-  tube.dispose();
-  cap.dispose();
+  // Twin concentric slender architectural rings
+  push(new THREE.TorusGeometry(radius, 0.068, 16, 180));
+  push(new THREE.TorusGeometry(radius + 0.62, 0.036, 12, 180));
 
-  const orb = new THREE.SphereGeometry(0.034, 20, 16);
-  orb.scale(0.88, 1.25, 0.88);
-  orb.translate(0.21, height * 0.89, 0.09);
-  return { stem, orb };
+  // 72 radial degree ticks bridging & extending from the outer astrolabe ring
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    const isMajor = i % 6 === 0;
+    const isMedium = i % 2 === 0;
+    const tickLen = isMajor ? 1.55 : isMedium ? 0.72 : 0.42;
+    const tickThick = isMajor ? 0.042 : 0.020;
+    const rCenter = radius + 0.31 + (isMajor ? 0.38 : 0.0);
+
+    const tick = new THREE.BoxGeometry(tickLen, tickThick, tickThick);
+    tick.rotateZ(a);
+    tick.translate(Math.cos(a) * rCenter, Math.sin(a) * rCenter, 0);
+    push(tick);
+  }
+
+  const merged = mergeGeometries(parts, false);
+  merged.computeVertexNormals();
+  parts.forEach((p) => p.dispose());
+  return merged;
 }
 
 /**
- * Full-bleed 100vw x 100vh Pure Real-Time 3D WebGL Lushfoil Misty Grass Wilderness
- * ("山海旷野") — locked 60fps, 4x MSAA native Retina clarity, interactive grass parting,
- * nestled wrought-bronze reed-dew lanterns, and a distant eroded Celestial Ring in the fog.
+ * Full-bleed 100vw x 100vh Epic HDR Divine Halo & Alpine Promontory Wilderness
+ * ("太虚圣环 · 断崖草海") featuring:
+ * - Colossal 31m-diameter HDR Divine Halo with turbulent solar-flame corona,
+ *   72-tick rotating celestial astrolabe, and 3D gyroscopic sacred gold rings
+ * - True HalfFloat HDR pipeline + Screen-Space Radial Volumetric God-Rays + Multi-Pass Bloom
+ * - 105,000 fine micro-veined grass stalks & backlit silver-gold plumes
+ * - Cliff-edge circular stone observatory altar, 6 golden-rune obsidian obelisks,
+ *   churning golden-lit cloud sea, flanking mountain crags, and 450 rising sacred embers
+ * - Full-journey approach from meadow trailhead right up to the cliff altar beneath the Halo!
  */
 export class WildernessStage {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 130);
+  camera = new THREE.PerspectiveCamera(41, 16 / 9, 0.25, 220);
 
   private msaaTarget?: THREE.WebGLRenderTarget;
-  private postScene = new THREE.Scene();
-  private postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private postMaterial: THREE.ShaderMaterial;
+  private bloomTargetA?: THREE.WebGLRenderTarget;
+  private bloomTargetB?: THREE.WebGLRenderTarget;
+
+  private passScene = new THREE.Scene();
+  private passCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private passQuad: THREE.Mesh;
+  private extractRayMat: THREE.ShaderMaterial;
+  private blurMat: THREE.ShaderMaterial;
+  private compositeMat: THREE.ShaderMaterial;
+
+  private readonly haloWorldCenter = new THREE.Vector3(0, 0, -54.0);
+  private haloGroup = new THREE.Group();
+  private astrolabeMesh!: THREE.Mesh;
+  private gyroRingA!: THREE.Mesh;
+  private gyroRingB!: THREE.Mesh;
+  private haloHitMesh!: THREE.Mesh;
+  private haloScreenUV = new THREE.Vector2(0.5, 0.62);
+  private projectedTemp = new THREE.Vector3();
 
   private sharedUniforms: {
     uTime: { value: number };
-    uSunbreak: { value: number };
+    uDawnMode: { value: number };
     uCamPos: { value: THREE.Vector3 };
+    uHaloPos: { value: THREE.Vector3 };
+    uHaloPulse: { value: number };
     uCursorWorld: { value: THREE.Vector3 };
     uCursorVel: { value: THREE.Vector2 };
     uCursorActive: { value: number };
-    uLanterns: { value: THREE.Vector4[] };
   };
 
-  private lanternLightCenters: THREE.Vector3[] = [];
-  private lanternHitMeshes: THREE.Mesh[] = [];
-  private lanternOrbs: THREE.Mesh[] = [];
-  private lanternHalos: THREE.Mesh[] = [];
-  private lanternBoost = [0, 0, 0, 0, 0];
-
-  private ringGroup = new THREE.Group();
-  private ringHitMesh: THREE.Mesh;
-  private ringBoost = 0;
-
-  private seedParticleGeo: THREE.BufferGeometry;
-  private seedParticleBase: Float32Array;
+  private obeliskHitMeshes: THREE.Mesh[] = [];
+  private emberGeo: THREE.BufferGeometry;
+  private emberBase: Float32Array;
   private birdGeo: THREE.BufferGeometry;
-  private birdVerts = new Float32Array(5 * 18);
+  private birdVerts = new Float32Array(7 * 18);
 
   private raycaster = new THREE.Raycaster();
   private lastCursorXZ = new THREE.Vector2();
@@ -355,57 +316,60 @@ export class WildernessStage {
 
   walkProgress = 0;
   targetWalk = 0;
-  sunbreakMode = false;
+  dawnMode = false;
+  haloBoost = 0;
   hoveredInteractive = false;
 
   private width = 1440;
   private height = 900;
-  private dpr = 1.75;
+  private dpr = 1.85;
   private maxSamples = 4;
 
   constructor(maxSamples = 4) {
     this.maxSamples = Math.min(4, Math.max(0, maxSamples));
-
-    this.lanternLightCenters = LANTERN_COORDS.map(([lx, lz, lh]) => {
-      const ly = hillHeight(lx, lz);
-      return new THREE.Vector3(lx + 0.21, ly + lh * 0.89, lz + 0.09);
-    });
+    const cliffBrinkY = hillHeight(0, -31.5);
+    this.haloWorldCenter.set(0, cliffBrinkY + 9.2, -54.0);
 
     this.sharedUniforms = {
       uTime: { value: 0 },
-      uSunbreak: { value: 0 },
-      uCamPos: { value: new THREE.Vector3(0, 0.85, 0) },
+      uDawnMode: { value: 0 },
+      uCamPos: { value: new THREE.Vector3(0, 1.8, 0) },
+      uHaloPos: { value: this.haloWorldCenter.clone() },
+      uHaloPulse: { value: 0 },
       uCursorWorld: { value: new THREE.Vector3(0, -99, 99) },
       uCursorVel: { value: new THREE.Vector2(0, 0) },
       uCursorActive: { value: 0 },
-      uLanterns: {
-        value: this.lanternLightCenters.map(
-          (p) => new THREE.Vector4(p.x, p.y, p.z, 1.0),
-        ),
-      },
     };
 
-    this.buildSkyAndRidges();
-    this.buildHillsideGround();
-    this.ringHitMesh = this.buildDistantCelestialAstrolabe();
-    this.buildReedDewLanterns();
-    this.buildMeadowFlora();
+    // 1. Epic Storm-Parted Sky Dome, Flanking Mountain Crags & Cliff-Abyss Cloud Sea
+    this.buildEpicSkyMountainsAndCloudSea();
 
-    const { geo: pGeo, base: pBase } = this.buildWindParticles();
-    this.seedParticleGeo = pGeo;
-    this.seedParticleBase = pBase;
-    this.birdGeo = this.buildMistBirds();
+    // 2. Alpine Promontory Ground, Ceremonial Stone Path, Cliff-Edge Altar & 6 Golden-Rune Obelisks
+    this.buildPromontoryAltarAndObelisks();
 
-    // Fast RGBA8 4x MSAA Resolve + Contrast-Adaptive Sharpening + 35mm Film Grain
-    this.postMaterial = new THREE.ShaderMaterial({
+    // 3. Monumental 31m HDR Divine Halo (Core + Solar-Flame Corona + 72-Tick Astrolabe + 3D Gyro Rings)
+    this.buildColossalDivineHalo();
+
+    // 4. 105,000 Fine Backlit Micro-Veined Grass Stalks & Golden-Rim Plumes
+    this.buildBacklitMeadowGrass();
+
+    // 5. 450 Upward-Streaming Sacred Golden Light Embers & 7 Soaring Cliff Eagles/Birds
+    const { geo: eGeo, base: eBase } = this.buildSacredGoldenEmbers();
+    this.emberGeo = eGeo;
+    this.emberBase = eBase;
+    this.birdGeo = this.buildSoaringBirds();
+
+    // =========================================================================
+    // 6. HDR Volumetric Radial God-Ray + Dual-Scale Bloom + ACES/CAS Post Pipeline
+    // =========================================================================
+    this.extractRayMat = new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
       uniforms: {
         tScene: { value: null },
-        uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
-        uTime: { value: 0 },
-        uEnterVeil: { value: 0 },
-        uSunbreak: { value: 0 },
+        uHaloUV: { value: new THREE.Vector2(0.5, 0.62) },
+        uAspect: { value: 16 / 9 },
+        uHaloVisible: { value: 1.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -417,10 +381,105 @@ export class WildernessStage {
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
         uniform sampler2D tScene;
+        uniform vec2 uHaloUV;
+        uniform float uAspect;
+        uniform float uHaloVisible;
+
+        vec3 brightExtract(vec3 c) {
+          float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          // Strict HDR threshold: ONLY true emissive sacred gold (> 1.15) blooms!
+          float knee = smoothstep(1.15, 2.55, lum);
+          return min(c * knee, vec3(5.5));
+        }
+
+        void main() {
+          vec3 baseBright = brightExtract(texture2D(tScene, vUv).rgb);
+
+          // Interleaved Gradient Noise jitter completely eliminates concentric ring echoes!
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec2 delta = (vUv - uHaloUV) * 0.84 / 24.0;
+          vec2 sampleUv = vUv - delta * ign;
+          vec3 rays = vec3(0.0);
+          float decay = 1.0;
+          for (int i = 0; i < 24; i++) {
+            sampleUv -= delta;
+            vec2 clamped = clamp(sampleUv, vec2(0.002), vec2(0.998));
+            vec3 s = texture2D(tScene, clamped).rgb;
+            float sLum = dot(s, vec3(0.2126, 0.7152, 0.0722));
+            rays += min(s * smoothstep(1.25, 2.8, sLum), vec3(3.0)) * decay * 0.024;
+            decay *= 0.938;
+          }
+
+          vec2 aspectDiff = (vUv - uHaloUV) * vec2(uAspect, 1.0);
+          float radialFalloff = exp(-dot(aspectDiff, aspectDiff) * 1.45) * uHaloVisible;
+
+          gl_FragColor = vec4(baseBright * 0.55 + rays * (0.35 + 0.65 * radialFalloff), 1.0);
+        }
+      `,
+    });
+
+    this.blurMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tInput: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / 480, 1 / 270) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform sampler2D tInput;
+        uniform vec2 uTexel;
+        void main() {
+          // Wide 13-tap dual-ring Kawase/tent bloom filter for lush, silky divine halo glow
+          vec2 t1 = uTexel * 1.5;
+          vec2 t2 = uTexel * 3.8;
+          vec3 sum = texture2D(tInput, vUv).rgb * 0.20;
+          sum += texture2D(tInput, vUv + vec2( t1.x,  t1.y)).rgb * 0.11;
+          sum += texture2D(tInput, vUv + vec2(-t1.x,  t1.y)).rgb * 0.11;
+          sum += texture2D(tInput, vUv + vec2( t1.x, -t1.y)).rgb * 0.11;
+          sum += texture2D(tInput, vUv + vec2(-t1.x, -t1.y)).rgb * 0.11;
+          sum += texture2D(tInput, vUv + vec2( t2.x,  0.0)).rgb * 0.09;
+          sum += texture2D(tInput, vUv + vec2(-t2.x,  0.0)).rgb * 0.09;
+          sum += texture2D(tInput, vUv + vec2( 0.0,  t2.y)).rgb * 0.09;
+          sum += texture2D(tInput, vUv + vec2( 0.0, -t2.y)).rgb * 0.09;
+          gl_FragColor = vec4(sum, 1.0);
+        }
+      `,
+    });
+
+    this.compositeMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tScene: { value: null },
+        tBloom: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
+        uTime: { value: 0 },
+        uEnterVeil: { value: 0 },
+        uDawnMode: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform sampler2D tScene;
+        uniform sampler2D tBloom;
         uniform vec2 uTexel;
         uniform float uTime;
         uniform float uEnterVeil;
-        uniform float uSunbreak;
+        uniform float uDawnMode;
 
         float hash12(vec2 p) {
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -428,8 +487,17 @@ export class WildernessStage {
           return fract((p3.x + p3.y) * p3.z);
         }
 
+        vec3 acesFilm(vec3 x) {
+          const float a = 2.51;
+          const float b = 0.03;
+          const float c = 2.43;
+          const float d = 0.59;
+          const float e = 0.14;
+          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
         void main() {
-          // 5-tap Contrast-Adaptive Sharpening (CAS) for razor-sharp 4K grass blades
+          // 5-tap HDR Contrast-Adaptive Sharpening on crisp geometry before adding soft bloom
           vec3 c = texture2D(tScene, vUv).rgb;
           vec3 n = texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb;
           vec3 s = texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
@@ -438,63 +506,97 @@ export class WildernessStage {
 
           vec3 minRGB = min(min(min(n, s), min(e, w)), c);
           vec3 maxRGB = max(max(max(n, s), max(e, w)), c);
-          vec3 amp = clamp(min(minRGB, 1.0 - maxRGB) / max(maxRGB, vec3(0.0001)), 0.0, 1.0);
-          vec3 weight = -sqrt(amp) * 0.12;
-          vec3 graded = clamp((c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0);
+          vec3 amp = clamp(min(minRGB, 1.5 - min(maxRGB, vec3(1.5))) / max(maxRGB, vec3(0.001)), 0.0, 1.0);
+          vec3 weight = -sqrt(amp) * 0.10;
+          vec3 sharpHDR = max(vec3(0.0), (c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight));
 
-          // Lushfoil photographic optical lens vignette & deep foreground root framing
-          vec2 centered = vUv - vec2(0.5, 0.56);
-          float vig = 1.0 - dot(centered * vec2(0.82, 0.92), centered * vec2(0.82, 0.92)) * 0.34;
-          float bottomShade = mix(0.78, 1.0, smoothstep(0.0, 0.30, vUv.y));
-          graded *= vig * bottomShade;
+          vec3 bloom = texture2D(tBloom, vUv).rgb;
+          vec3 hdr = sharpHDR + bloom * 0.52;
 
-          // Subtle 35mm photographic grain (eliminates sky fog banding completely)
+          // Subtle cinema lens vignette & rich foreground shadow framing for crisp HUD text
+          vec2 centered = vUv - vec2(0.5, 0.54);
+          float vig = 1.0 - dot(centered * vec2(0.78, 0.88), centered * vec2(0.78, 0.88)) * 0.32;
+          float bottomShade = mix(0.68, 1.0, smoothstep(0.0, 0.24, vUv.y));
+          vec3 mapped = acesFilm(hdr * vig * bottomShade * 0.96);
+
+          // Linear -> sRGB
+          vec3 srgb = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
+
           float grain = hash12(gl_FragCoord.xy + fract(uTime * 7.13) * 193.0) - 0.5;
-          graded += grain * 0.012;
+          srgb += grain * 0.010;
 
-          // Cross-realm mist curtain when flipping between City and Wilderness
           if (uEnterVeil > 0.001) {
-            vec3 mistCurtain = mix(vec3(0.66, 0.68, 0.68), vec3(0.78, 0.76, 0.70), uSunbreak);
-            graded = mix(graded, mistCurtain, smoothstep(0.0, 1.0, uEnterVeil));
+            vec3 curtain = mix(vec3(0.86, 0.82, 0.74), vec3(0.84, 0.88, 0.92), uDawnMode);
+            srgb = mix(srgb, curtain, smoothstep(0.0, 1.0, uEnterVeil));
           }
 
-          gl_FragColor = vec4(clamp(graded, 0.0, 1.0), 1.0);
+          gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
         }
       `,
     });
-    const postQuad = new THREE.Mesh(
+
+    this.passQuad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
-      this.postMaterial,
+      this.compositeMat,
     );
-    postQuad.frustumCulled = false;
-    this.postScene.add(postQuad);
+    this.passQuad.frustumCulled = false;
+    this.passScene.add(this.passQuad);
   }
 
-  private buildSkyAndRidges() {
-    const skyGeo = new THREE.SphereGeometry(105, 32, 20);
+  private buildEpicSkyMountainsAndCloudSea() {
+    // 1. Dramatic Storm-Parted & Golden-Lit Sky Dome
+    const skyGeo = new THREE.SphereGeometry(185, 48, 32);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uSunbreak: this.sharedUniforms.uSunbreak,
         uTime: this.sharedUniforms.uTime,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+        uCamPos: this.sharedUniforms.uCamPos,
+        uHaloPos: this.sharedUniforms.uHaloPos,
       },
       vertexShader: /* glsl */ `
-        varying vec3 vDir;
+        varying vec3 vWorldPos;
         void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: /* glsl */ `
-        varying vec3 vDir;
-        uniform float uSunbreak;
+        varying vec3 vWorldPos;
         uniform float uTime;
-        ${SHARED_GLSL_MIST}
+        uniform float uDawnMode;
+        uniform vec3 uCamPos;
+        uniform vec3 uHaloPos;
+        ${SHARED_GLSL_HASH_NOISE}
+        ${SHARED_GLSL_ATMOS}
         void main() {
-          vec3 col = computeSkyMistColor(normalize(vDir), uSunbreak);
-          float w = sin(vDir.x * 5.0 + uTime * 0.04) * cos(vDir.y * 7.0 - uTime * 0.02);
-          col += w * 0.008;
+          vec3 dir = normalize(vWorldPos - uCamPos);
+          vec3 haloDir = normalize(uHaloPos - uCamPos);
+          vec3 col = computeEpicSkyBase(dir, haloDir, uDawnMode);
+
+          // Sculpted epic cloud canyons parting around the Divine Halo!
+          if (dir.y > -0.08) {
+            vec2 skyUV = dir.xy / max(dir.y + 0.36, 0.16);
+            float n1 = fbm4(skyUV * 1.45 + vec2(uTime * 0.012, -uTime * 0.006));
+            float n2 = fbm4(skyUV * 3.10 - vec2(uTime * 0.020, uTime * 0.010));
+            float cloudDensity = smoothstep(0.36, 0.82, n1 * 0.68 + n2 * 0.32);
+
+            // Part the heavy storm clouds right around the Divine Halo so light bursts through!
+            float angToHalo = acos(clamp(dot(dir, haloDir), -1.0, 1.0));
+            float sanctuaryOpening = smoothstep(0.14, 0.48, angToHalo);
+            float clouds = cloudDensity * (0.32 + 0.68 * sanctuaryOpening) * smoothstep(-0.06, 0.12, dir.y);
+
+            vec3 darkCloud = mix(vec3(0.012, 0.016, 0.026), vec3(0.032, 0.052, 0.088), uDawnMode);
+            // Crisp molten-gold cloud silver-linings (below bloom knee so clouds stay sculpted & dramatic!)
+            float rimLight = pow(max(0.0, dot(dir, haloDir)), 5.5) * smoothstep(0.28, 0.72, n1) * (1.0 - cloudDensity * 0.45);
+            vec3 goldRim = mix(vec3(0.62, 0.40, 0.16), vec3(0.45, 0.52, 0.65), uDawnMode);
+
+            col = mix(col, darkCloud, clouds * 0.82);
+            col += goldRim * rimLight * 0.72;
+          }
+
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -503,127 +605,50 @@ export class WildernessStage {
     sky.frustumCulled = false;
     this.scene.add(sky);
 
-    // Distant second misty ridge on the upper-left (Lushfoil composition)
-    const ridgeGeo = new THREE.PlaneGeometry(120, 28, 64, 16);
-    ridgeGeo.rotateX(-Math.PI / 2);
-    const rPos = ridgeGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < rPos.count; i++) {
-      const x = rPos.getX(i) - 20;
-      const z = rPos.getZ(i) - 52;
-      const crest =
-        Math.exp(-Math.pow((z + 52) / 10.5, 2)) *
-        (3.4 - x * 0.042 + Math.sin(x * 0.08) * 0.55);
-      rPos.setXYZ(i, x, hillHeight(x, -38) + crest - 0.8, z);
-    }
-    ridgeGeo.computeVertexNormals();
-    const ridgeMat = new THREE.ShaderMaterial({
+    // 2. Flanking Monumental Smooth-Ridged Mountain Crags framing the Halo Valley
+    const cragParts: THREE.BufferGeometry[] = [];
+    const buildMountainFlank = (side: -1 | 1) => {
+      const mGeo = new THREE.PlaneGeometry(76, 62, 64, 48);
+      mGeo.rotateX(-Math.PI / 2);
+      const p = mGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const lx = p.getX(i);
+        const lz = p.getZ(i);
+        const wx = side * 38 + lx * 0.48;
+        const wz = -74 + lz * 0.72;
+        const distFromCenter = Math.max(0, Math.abs(wx) - 18.0);
+        const env =
+          Math.exp(-Math.pow((wz + 72) / 26, 2)) *
+          smooth(0, 20, distFromCenter) *
+          smooth(62, 42, Math.abs(wx));
+        const ridge =
+          (0.5 + 0.5 * Math.sin(wx * 0.12 + side * 0.8)) * 11.5 +
+          (0.5 + 0.5 * Math.cos(wx * 0.24 - wz * 0.16)) * 4.8 +
+          Math.sin(wx * 0.45 + wz * 0.35) * 1.1;
+        const wy = -6.5 + env * (9.0 + ridge);
+        p.setXYZ(i, wx, wy, wz);
+      }
+      // Compute smooth vertex normals BEFORE converting to non-indexed so zero polygon facets show!
+      mGeo.computeVertexNormals();
+      const nonIdx = mGeo.toNonIndexed();
+      mGeo.dispose();
+      cragParts.push(nonIdx);
+    };
+    buildMountainFlank(-1);
+    buildMountainFlank(1);
+    const cragsGeo = mergeGeometries(cragParts, false);
+    cragParts.forEach((g) => g.dispose());
+
+    const cragsMat = new THREE.ShaderMaterial({
       uniforms: {
         uCamPos: this.sharedUniforms.uCamPos,
-        uSunbreak: this.sharedUniforms.uSunbreak,
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vWorld;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorld = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vWorld;
-        uniform vec3 uCamPos;
-        uniform float uSunbreak;
-        ${SHARED_GLSL_MIST}
-        void main() {
-          vec3 base = vec3(0.24, 0.27, 0.22);
-          gl_FragColor = vec4(applyWildernessMist(base, vWorld, uCamPos, uSunbreak), 1.0);
-        }
-      `,
-    });
-    this.scene.add(new THREE.Mesh(ridgeGeo, ridgeMat));
-  }
-
-  private buildHillsideGround() {
-    const groundGeo = new THREE.PlaneGeometry(100, 68, 100, 72);
-    groundGeo.rotateX(-Math.PI / 2);
-    const pos = groundGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i) - 26;
-      pos.setXYZ(i, x, hillHeight(x, z), z);
-    }
-    groundGeo.computeVertexNormals();
-
-    const groundMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uCamPos: this.sharedUniforms.uCamPos,
-        uSunbreak: this.sharedUniforms.uSunbreak,
-        uLanterns: this.sharedUniforms.uLanterns,
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vWorld;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorld = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vWorld;
-        uniform vec3 uCamPos;
-        uniform float uSunbreak;
-        uniform vec4 uLanterns[5];
-        ${SHARED_GLSL_MIST}
-        void main() {
-          // Deep shadowed forest-moss soil (#11140f) + natural soft worn earth trail (no cartoon hexagons!)
-          float m = sin(vWorld.x * 1.3 + vWorld.z * 0.9) * 0.5 + 0.5;
-          vec3 soil = mix(vec3(0.065, 0.075, 0.056), vec3(0.105, 0.122, 0.088), m);
-
-          float pathX = sin(vWorld.z * 0.11 + 0.35) * 1.15 - 0.35;
-          float pathMask = 1.0 - smoothstep(0.12, 0.62, abs(vWorld.x - pathX));
-          soil = mix(soil, vec3(0.135, 0.132, 0.112), pathMask * 0.52);
-
-          for (int i = 0; i < 5; i++) {
-            float ld = length(vWorld - uLanterns[i].xyz);
-            soil += vec3(0.24, 0.15, 0.05) * exp(-ld * 0.95) * uLanterns[i].w;
-          }
-
-          gl_FragColor = vec4(applyWildernessMist(soil, vWorld, uCamPos, uSunbreak), 1.0);
-        }
-      `,
-    });
-    this.scene.add(new THREE.Mesh(groundGeo, groundMat));
-  }
-
-  /**
-   * Distant eroded Triple-Arc Celestial Ring ("雾中太虚残环") veiled deep on the misty ridge:
-   * ultra-slender concentric weathered bronze-slate & pale-gold arcs with procedural erosion gaps,
-   * framed softly in the upper mist without ever clipping the screen top.
-   */
-  private buildDistantCelestialAstrolabe(): THREE.Mesh {
-    const cx = -2.1;
-    const cz = -42.5;
-    const cy = hillHeight(cx, cz) + 2.35;
-    this.ringGroup.position.set(cx, cy, cz);
-    this.ringGroup.rotation.y = 0.18;
-
-    const ringMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: true,
-      uniforms: {
-        uCamPos: this.sharedUniforms.uCamPos,
-        uSunbreak: this.sharedUniforms.uSunbreak,
-        uTime: this.sharedUniforms.uTime,
-        uRingPulse: { value: 0 },
-        uIsGold: { value: 0 },
-        uGapSeed: { value: 0 },
+        uHaloPos: this.sharedUniforms.uHaloPos,
+        uDawnMode: this.sharedUniforms.uDawnMode,
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorld;
         varying vec3 vNormal;
-        varying float vAngle;
         void main() {
-          vAngle = atan(position.y, position.x);
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
           vNormal = normalize(mat3(modelMatrix) * normal);
@@ -633,88 +658,92 @@ export class WildernessStage {
       fragmentShader: /* glsl */ `
         varying vec3 vWorld;
         varying vec3 vNormal;
-        varying float vAngle;
         uniform vec3 uCamPos;
-        uniform float uSunbreak;
-        uniform float uTime;
-        uniform float uRingPulse;
-        uniform float uIsGold;
-        uniform float uGapSeed;
-        ${SHARED_GLSL_MIST}
+        uniform vec3 uHaloPos;
+        uniform float uDawnMode;
+        ${SHARED_GLSL_HASH_NOISE}
+        ${SHARED_GLSL_ATMOS}
         void main() {
-          // Ancient eroded breaks along the outer crescent arcs so it feels like a timeless relic
-          if (uGapSeed > 0.5) {
-            float gapWave = sin(vAngle * 2.0 + uGapSeed * 3.1) + 0.45 * cos(vAngle * 5.0 - uGapSeed);
-            if (gapWave > 0.58) discard;
-          }
-
-          float shimmer = 0.55 + 0.45 * sin(vAngle * 2.0 - uTime * 0.65);
-          vec3 darkBronze = vec3(0.22, 0.25, 0.23) * (0.65 + 0.35 * max(0.0, vNormal.y));
-          vec3 paleGold = vec3(0.76, 0.68, 0.48) * (0.72 + 0.42 * shimmer + uRingPulse * 0.75 + uSunbreak * 0.25);
-
-          vec3 base = uIsGold > 0.5 ? paleGold : darkBronze;
-          vec3 misted = applyWildernessMist(base, vWorld, uCamPos, uSunbreak);
-          // Let the hairline inner gold arc faintly pierce the fog
-          float pierce = uIsGold > 0.5 ? (0.18 + uRingPulse * 0.28 + uSunbreak * 0.14) : 0.04;
-          vec3 col = mix(misted, base, pierce);
+          float strata = fbm4(vec2(vWorld.x * 0.18, vWorld.y * 0.35 + vWorld.z * 0.08));
+          vec3 toHalo = normalize(uHaloPos - vWorld);
+          float rim = pow(max(0.0, dot(vNormal, toHalo)), 2.6) * smoothstep(-1.0, 14.0, vWorld.y);
+          vec3 rock = mix(vec3(0.014, 0.018, 0.026), vec3(0.032, 0.038, 0.048), strata)
+                    + vec3(0.42, 0.28, 0.12) * rim * (0.45 + 0.55 * strata);
+          vec3 col = applyEpicAerialPerspective(rock, vWorld, uCamPos, uHaloPos, uDawnMode);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
+    this.scene.add(new THREE.Mesh(cragsGeo, cragsMat));
 
-    // 1. Primary slender weathered basalt-bronze arch (radius 4.35m, thin 0.14m profile)
-    const mainArch = new THREE.Mesh(
-      new THREE.TorusGeometry(4.35, 0.14, 20, 128),
-      ringMat.clone(),
-    );
-    this.ringGroup.add(mainArch);
+    // 3. Churning Golden-Lit Cloud Sea in the Cliff Abyss right past z = -32.5!
+    const cloudSeaGeo = new THREE.PlaneGeometry(180, 88, 64, 32);
+    cloudSeaGeo.rotateX(-Math.PI / 2);
+    cloudSeaGeo.translate(0, -1.2, -72);
+    const cloudSeaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+        uHaloPos: this.sharedUniforms.uHaloPos,
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        uniform float uTime;
+        ${SHARED_GLSL_HASH_NOISE}
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float billow = fbm4(wp.xz * 0.055 + vec2(uTime * 0.035, -uTime * 0.022));
+          wp.y += (billow - 0.5) * 3.4;
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uDawnMode;
+        uniform vec3 uHaloPos;
+        ${SHARED_GLSL_HASH_NOISE}
+        void main() {
+          float n = fbm4(vWorld.xz * 0.075 + vec2(uTime * 0.04, -uTime * 0.02));
+          float edgeFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.52, vUv.y)
+                         * smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
+          float distToHaloXZ = length(vWorld.xz - uHaloPos.xz);
+          float haloGlow = exp(-distToHaloXZ * 0.055);
 
-    // 2. Hairline luminous antique-gold inner ring (radius 4.12m, ultra-thin 0.042m)
-    const goldMat = ringMat.clone();
-    goldMat.uniforms.uIsGold.value = 1;
-    const innerGold = new THREE.Mesh(
-      new THREE.TorusGeometry(4.12, 0.042, 16, 128),
-      goldMat,
-    );
-    this.ringGroup.add(innerGold);
+          vec3 shadowCloud = mix(vec3(0.022, 0.030, 0.046), vec3(0.045, 0.072, 0.115), uDawnMode);
+          vec3 litCloud    = mix(vec3(0.58, 0.38, 0.16), vec3(0.46, 0.52, 0.64), uDawnMode);
+          vec3 col = mix(shadowCloud, litCloud, smoothstep(0.28, 0.84, n) * (0.20 + 0.80 * haloGlow));
 
-    // 3. Eroded tilted outer celestial crescent arc (radius 4.88m, broken segments)
-    const crescentMat = ringMat.clone();
-    crescentMat.uniforms.uGapSeed.value = 1.7;
-    const outerCrescent = new THREE.Mesh(
-      new THREE.TorusGeometry(4.88, 0.065, 14, 128),
-      crescentMat,
-    );
-    outerCrescent.rotation.set(0.16, -0.24, 0.35);
-    this.ringGroup.add(outerCrescent);
-
-    // 4. Subtle tilted inner astrolabe ring
-    const innerCrescentMat = ringMat.clone();
-    innerCrescentMat.uniforms.uIsGold.value = 1;
-    innerCrescentMat.uniforms.uGapSeed.value = 3.2;
-    const innerCrescent = new THREE.Mesh(
-      new THREE.TorusGeometry(3.55, 0.032, 12, 112),
-      innerCrescentMat,
-    );
-    innerCrescent.rotation.set(-0.22, 0.32, -0.4);
-    this.ringGroup.add(innerCrescent);
-
-    const hitMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(5.2, 12, 10),
-      new THREE.MeshBasicMaterial({ visible: false }),
-    );
-    hitMesh.userData.kind = "ring";
-    this.ringGroup.add(hitMesh);
-
-    this.scene.add(this.ringGroup);
-    return hitMesh;
+          gl_FragColor = vec4(col, edgeFade * smoothstep(0.18, 0.65, n) * 0.92);
+        }
+      `,
+    });
+    this.scene.add(new THREE.Mesh(cloudSeaGeo, cloudSeaMat));
   }
 
-  private buildReedDewLanterns() {
-    const stemMat = new THREE.ShaderMaterial({
+  private buildPromontoryAltarAndObelisks() {
+    // 1. Alpine Promontory Ground + Ceremonial Slate Path
+    const groundGeo = new THREE.PlaneGeometry(96, 52, 110, 72);
+    groundGeo.rotateX(-Math.PI / 2);
+    const pos = groundGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i) - 21;
+      pos.setXYZ(i, x, hillHeight(x, z), z);
+    }
+    groundGeo.computeVertexNormals();
+
+    const groundMat = new THREE.ShaderMaterial({
       uniforms: {
         uCamPos: this.sharedUniforms.uCamPos,
-        uSunbreak: this.sharedUniforms.uSunbreak,
+        uHaloPos: this.sharedUniforms.uHaloPos,
+        uDawnMode: this.sharedUniforms.uDawnMode,
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorld;
@@ -727,101 +756,327 @@ export class WildernessStage {
       fragmentShader: /* glsl */ `
         varying vec3 vWorld;
         uniform vec3 uCamPos;
-        uniform float uSunbreak;
-        ${SHARED_GLSL_MIST}
+        uniform vec3 uHaloPos;
+        uniform float uDawnMode;
+        ${SHARED_GLSL_HASH_NOISE}
+        ${SHARED_GLSL_ATMOS}
         void main() {
-          vec3 bronze = vec3(0.14, 0.16, 0.13);
-          gl_FragColor = vec4(applyWildernessMist(bronze, vWorld, uCamPos, uSunbreak), 1.0);
+          float n = noise2(vWorld.xz * 0.9);
+          vec3 earth = mix(vec3(0.012, 0.018, 0.011), vec3(0.028, 0.038, 0.022), n);
+
+          // Ceremonial weathered slate path converging to the cliff-edge altar at z = -29.8
+          float toAltar = smoothstep(-30.0, -18.0, vWorld.z);
+          float pathCenter = sin(vWorld.z * 0.12 + 0.3) * 1.10 * toAltar;
+          float pathMask = (1.0 - smoothstep(0.45, 1.15, abs(vWorld.x - pathCenter))) * step(-31.8, vWorld.z);
+          vec3 slate = vec3(0.032, 0.036, 0.042) + vec3(0.025, 0.020, 0.012) * noise2(vWorld.xz * 3.5);
+          earth = mix(earth, slate, pathMask * 0.78);
+
+          gl_FragColor = vec4(applyEpicAerialPerspective(earth, vWorld, uCamPos, uHaloPos, uDawnMode), 1.0);
         }
       `,
     });
+    this.scene.add(new THREE.Mesh(groundGeo, groundMat));
 
-    const haloGeo = new THREE.PlaneGeometry(1.45, 1.45);
+    // 2. Cliff-Edge Circular Stone Observatory Dais ("断崖观星圆坛" at z = -29.8) + 6 Tapered Golden-Rune Obelisks
+    const altarZ = -29.8;
+    const altarY = hillHeight(0, altarZ);
+    const stoneParts: THREE.BufferGeometry[] = [];
+    const runeParts: THREE.BufferGeometry[] = [];
 
-    LANTERN_COORDS.forEach(([lx, lz, lh], idx) => {
-      const ly = hillHeight(lx, lz);
-      const { stem, orb } = createReedLanternGeometries(lh);
+    const pushStone = (g: THREE.BufferGeometry) =>
+      stoneParts.push(g.index ? g.toNonIndexed() : g);
+    const pushRune = (g: THREE.BufferGeometry) =>
+      runeParts.push(g.index ? g.toNonIndexed() : g);
 
-      const group = new THREE.Group();
-      group.position.set(lx, ly, lz);
-      group.rotation.y = idx * 1.35 + 0.4;
+    // Stepped circular cliff-brink platform where the traveler stands right before the Divine Halo
+    const step1 = new THREE.CylinderGeometry(3.8, 4.1, 0.28, 48);
+    step1.translate(0, altarY + 0.02, altarZ);
+    pushStone(step1);
 
-      group.add(new THREE.Mesh(stem, stemMat));
+    const step2 = new THREE.CylinderGeometry(2.85, 3.05, 0.22, 48);
+    step2.translate(0, altarY + 0.22, altarZ);
+    pushStone(step2);
 
-      const orbMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uGlow: { value: 1.0 },
-        },
-        vertexShader: /* glsl */ `
-          void main() {
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform float uGlow;
-          void main() {
-            vec3 amber = mix(vec3(0.95, 0.72, 0.36), vec3(1.0, 0.92, 0.72), clamp((uGlow - 0.8) * 0.5, 0.0, 1.0));
-            gl_FragColor = vec4(amber, 1.0);
-          }
-        `,
-      });
-      const orbMesh = new THREE.Mesh(orb, orbMat);
-      group.add(orbMesh);
-      this.lanternOrbs.push(orbMesh);
+    // Glowing golden astrolabe rings inlaid right into the stone cliff dais!
+    const daisInlay = new THREE.RingGeometry(2.35, 2.44, 64);
+    daisInlay.rotateX(-Math.PI / 2);
+    daisInlay.translate(0, altarY + 0.338, altarZ);
+    pushRune(daisInlay);
 
-      const haloMat = new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: {
-          uGlow: { value: 1.0 },
-        },
-        vertexShader: /* glsl */ `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            vec4 mvCenter = modelViewMatrix * vec4(0.21, ${(lh * 0.89).toFixed(3)}, 0.09, 1.0);
-            mvCenter.xy += position.xy;
-            gl_Position = projectionMatrix * mvCenter;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec2 vUv;
-          uniform float uGlow;
-          void main() {
-            float d = length(vUv - 0.5) * 2.0;
-            float falloff = exp(-d * d * 5.2) * smoothstep(1.0, 0.1, d);
-            vec3 col = vec3(0.88, 0.56, 0.22) * falloff * 0.34 * uGlow;
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      });
-      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-      group.add(haloMesh);
-      this.lanternHalos.push(haloMesh);
+    const daisInnerInlay = new THREE.RingGeometry(1.35, 1.41, 48);
+    daisInnerInlay.rotateX(-Math.PI / 2);
+    daisInnerInlay.translate(0, altarY + 0.338, altarZ);
+    pushRune(daisInnerInlay);
+
+    // 6 Slender Tapered Obsidian-Basalt Obelisks with Vertical Golden Light Inlays
+    OBELISK_SPECS.forEach(([ox, oz, oh, tiltZ]) => {
+      const oy = hillHeight(ox, oz);
+      const shaft = new THREE.CylinderGeometry(0.08, 0.22, oh, 4);
+      shaft.rotateY(Math.PI * 0.25);
+      shaft.translate(0, oh * 0.5 - 0.1, 0);
+      const apex = new THREE.ConeGeometry(0.08, 0.32, 4);
+      apex.rotateY(Math.PI * 0.25);
+      apex.translate(0, oh + 0.06, 0);
+
+      shaft.rotateZ(tiltZ);
+      apex.rotateZ(tiltZ);
+      shaft.translate(ox, oy, oz);
+      apex.translate(ox, oy, oz);
+      pushStone(shaft);
+      pushStone(apex);
+
+      // Hair-thin HDR golden light vein etched up the obelisk face
+      const vein = new THREE.BoxGeometry(0.022, oh * 0.72, 0.24);
+      vein.translate(0, oh * 0.52, 0);
+      vein.rotateZ(tiltZ);
+      vein.translate(ox, oy, oz);
+      pushRune(vein);
 
       const hit = new THREE.Mesh(
-        new THREE.SphereGeometry(0.55, 8, 8),
+        new THREE.CylinderGeometry(0.55, 0.55, oh + 0.6, 8),
         new THREE.MeshBasicMaterial({ visible: false }),
       );
-      hit.position.set(0.21, lh * 0.85, 0.09);
-      hit.userData.kind = "lantern";
-      hit.userData.index = idx;
-      group.add(hit);
-      this.lanternHitMeshes.push(hit);
-
-      this.scene.add(group);
+      hit.position.set(ox, oy + oh * 0.5, oz);
+      hit.userData.kind = "obelisk";
+      this.scene.add(hit);
+      this.obeliskHitMeshes.push(hit);
     });
+
+    const stoneGeo = mergeGeometries(stoneParts, false);
+    stoneGeo.computeVertexNormals();
+    stoneParts.forEach((p) => p.dispose());
+
+    const stoneMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uCamPos: this.sharedUniforms.uCamPos,
+        uHaloPos: this.sharedUniforms.uHaloPos,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec3 vNormal;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec3 vNormal;
+        uniform vec3 uCamPos;
+        uniform vec3 uHaloPos;
+        uniform float uDawnMode;
+        ${SHARED_GLSL_HASH_NOISE}
+        ${SHARED_GLSL_ATMOS}
+        void main() {
+          float tex = noise2(vWorld.xz * 4.5 + vWorld.y * 2.2);
+          vec3 basalt = mix(vec3(0.024, 0.028, 0.034), vec3(0.052, 0.058, 0.066), tex);
+          vec3 toHalo = normalize(uHaloPos - vWorld);
+          vec3 viewDir = normalize(uCamPos - vWorld);
+          vec3 halfV = normalize(toHalo + viewDir);
+          // Golden divine rim & wet stone specular reflection on the cliff altar!
+          float spec = pow(max(0.0, dot(vNormal, halfV)), 24.0);
+          float diff = max(0.0, dot(vNormal, toHalo)) * 0.55 + max(0.0, vNormal.y) * 0.45;
+          vec3 lit = basalt * (0.45 + diff * 0.95) + vec3(0.85, 0.62, 0.30) * spec * 0.65;
+          gl_FragColor = vec4(applyEpicAerialPerspective(lit, vWorld, uCamPos, uHaloPos, uDawnMode), 1.0);
+        }
+      `,
+    });
+    this.scene.add(new THREE.Mesh(stoneGeo, stoneMat));
+
+    const runeGeo = mergeGeometries(runeParts, false);
+    runeParts.forEach((p) => p.dispose());
+    const runeMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uHaloPulse: this.sharedUniforms.uHaloPulse,
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        uniform float uTime;
+        uniform float uHaloPulse;
+        void main() {
+          float pulse = 0.78 + 0.22 * sin(uTime * 2.2 - vWorld.z * 0.25) + uHaloPulse * 0.9;
+          // True HDR emissive gold (> 1.5 triggers soft sacred bloom!)
+          vec3 hdrGold = vec3(2.4, 1.72, 0.78) * pulse;
+          gl_FragColor = vec4(hdrGold, 1.0);
+        }
+      `,
+    });
+    this.scene.add(new THREE.Mesh(runeGeo, runeMat));
   }
 
-  private buildMeadowFlora() {
-    const rand = mulberry32(285828);
+  /**
+   * Builds the Monumental 24-Meter Divine Halo ("太虚圣环 · 圣辉日冕") with Eclipse Chiaroscuro:
+   * dark interior sky so the 72-tick rotating astrolabe & 3D tilted gold rings stay razor-sharp!
+   */
+  private buildColossalDivineHalo() {
+    this.haloGroup.position.copy(this.haloWorldCenter);
 
-    // =========================================================================
-    // Layer A: 72,000 Lush Curved 7-Segment Wild Grass Blades (Zero-Kink, 60fps)
-    // =========================================================================
-    const grassCount = 72000;
-    const baseBlade = createGrassBladeGeometry();
+    // 1. Sculpted Solar-Eclipse Corona Filaments hugging r = 11.4m (interior kept dark & clear!)
+    const coronaGeo = new THREE.PlaneGeometry(36, 36);
+    const coronaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+        uHaloPulse: this.sharedUniforms.uHaloPulse,
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vPos;
+        void main() {
+          vPos = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vPos;
+        uniform float uTime;
+        uniform float uDawnMode;
+        uniform float uHaloPulse;
+        ${SHARED_GLSL_HASH_NOISE}
+        void main() {
+          float r = length(vPos);
+          float ang = atan(vPos.y, vPos.x);
+          float ringR = 11.4;
+          float distFromRing = abs(r - ringR);
+
+          // Fine radial solar corona prominences & plasma strands streaming outward from r = 11.4m
+          float raysFine = noise2(vec2(ang * 34.0, r * 0.55 - uTime * 0.75));
+          float raysWide = fbm4(vec2(ang * 9.0 + uTime * 0.12, r * 0.35 - uTime * 0.42));
+          float strands = pow(clamp(raysFine * 0.58 + raysWide * 0.42, 0.0, 1.0), 1.65);
+
+          // Tight fiery rim + outward corona wisps (attenuated sharply inward so center stays dark!)
+          float inwardCut = smoothstep(7.2, 11.1, r);
+          float outerFade = smoothstep(17.8, 11.6, r);
+          float tightRim  = exp(-distFromRing * 4.2) * 0.95;
+          float flameAura = exp(-distFromRing * 0.92) * strands * 0.72 * inwardCut * outerFade;
+
+          // Asymmetric Elden-Ring crown prominence
+          float crownBias = 0.72 + 0.55 * pow(0.5 + 0.5 * sin(ang - 0.42), 2.0);
+
+          // Subtle vertical pillar of grace descending from bottom crest into the cloud abyss
+          float pillar = exp(-abs(vPos.x) * 0.45) * smoothstep(-9.5, -13.0, vPos.y) * smoothstep(-18.0, -12.0, vPos.y) * 0.22;
+
+          float intensity = ((tightRim + flameAura) * crownBias + pillar) * (1.0 + uHaloPulse * 0.65);
+          vec3 goldCorona = mix(vec3(1.85, 1.18, 0.42), vec3(1.25, 1.55, 2.05), uDawnMode * 0.7);
+          vec3 whiteCore  = vec3(2.8, 2.3, 1.5) * tightRim;
+
+          gl_FragColor = vec4(goldCorona * intensity + whiteCore * 0.35, 1.0);
+        }
+      `,
+    });
+    const coronaMesh = new THREE.Mesh(coronaGeo, coronaMat);
+    coronaMesh.position.z = -0.15;
+    this.haloGroup.add(coronaMesh);
+
+    // 2. Primary Incandescent Sacred Core Ring (Radius = 11.4m, ultra-smooth 220 radial segments)
+    const coreRingMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+        uHaloPulse: this.sharedUniforms.uHaloPulse,
+      },
+      vertexShader: /* glsl */ `
+        varying float vAng;
+        void main() {
+          vAng = atan(position.y, position.x);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAng;
+        uniform float uTime;
+        uniform float uDawnMode;
+        uniform float uHaloPulse;
+        void main() {
+          float wave = 0.85 + 0.30 * sin(vAng * 3.0 - uTime * 0.9) + uHaloPulse * 0.85;
+          vec3 col = mix(vec3(4.2, 3.1, 1.55), vec3(3.4, 3.9, 4.8), uDawnMode * 0.65) * wave;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const coreRing = new THREE.Mesh(
+      new THREE.TorusGeometry(11.4, 0.145, 28, 220),
+      coreRingMat,
+    );
+    this.haloGroup.add(coreRing);
+
+    // 3. Precision 72-Tick Rotating Celestial Astrolabe Outer Ring (Radius = 12.45m)
+    const astroMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uDawnMode: this.sharedUniforms.uDawnMode,
+        uHaloPulse: this.sharedUniforms.uHaloPulse,
+      },
+      vertexShader: /* glsl */ `
+        varying float vAng;
+        void main() {
+          vAng = atan(position.y, position.x);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAng;
+        uniform float uTime;
+        uniform float uDawnMode;
+        uniform float uHaloPulse;
+        void main() {
+          float gleam = 0.62 + 0.58 * pow(0.5 + 0.5 * sin(vAng * 2.0 + uTime * 0.7), 2.0);
+          vec3 metallicGold = mix(vec3(2.2, 1.58, 0.72), vec3(1.75, 2.0, 2.45), uDawnMode * 0.6) * (gleam + uHaloPulse * 0.7);
+          gl_FragColor = vec4(metallicGold, 1.0);
+        }
+      `,
+    });
+    this.astrolabeMesh = new THREE.Mesh(
+      createAstrolabeRingGeometry(12.45),
+      astroMat,
+    );
+    this.haloGroup.add(this.astrolabeMesh);
+
+    // 4. Two 3D Precessing Gyroscopic Inner Sacred Rings clearly visible against the dark eclipse core!
+    this.gyroRingA = new THREE.Mesh(
+      new THREE.TorusGeometry(9.95, 0.055, 16, 180),
+      astroMat,
+    );
+    this.gyroRingA.rotation.set(0.42, 0.32, 0.0);
+    this.haloGroup.add(this.gyroRingA);
+
+    this.gyroRingB = new THREE.Mesh(
+      new THREE.TorusGeometry(8.35, 0.042, 14, 160),
+      astroMat,
+    );
+    this.gyroRingB.rotation.set(-0.36, -0.46, 0.5);
+    this.haloGroup.add(this.gyroRingB);
+
+    // Interactive click target covering the Divine Halo
+    this.haloHitMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(14.5, 32),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    this.haloHitMesh.userData.kind = "halo";
+    this.haloGroup.add(this.haloHitMesh);
+
+    this.scene.add(this.haloGroup);
+  }
+
+  private buildBacklitMeadowGrass() {
+    const rand = mulberry32(771235);
+    const grassCount = 102000;
+    const baseBlade = createFineGrassBladeGeometry();
     const grassGeo = new THREE.InstancedBufferGeometry();
     grassGeo.index = baseBlade.index;
     grassGeo.attributes.position = baseBlade.attributes.position;
@@ -834,35 +1089,43 @@ export class WildernessStage {
 
     let placed = 0;
     while (placed < grassCount) {
-      const u = Math.pow(rand(), 1.48);
-      const z = 1.6 - u * 44.5;
-      const halfSpan = 5.6 + Math.max(0, -z) * 1.14;
+      // Distribute seamlessly from foreground z = +1.5 all the way to the cliff brink z = -32.2!
+      const u = Math.pow(rand(), 1.15);
+      const z = 1.5 - u * 33.6;
+      const halfSpan = 7.5 + Math.max(0, -z) * 0.88;
       const x = (rand() * 2 - 1) * halfSpan;
 
-      // Subtle natural footpath thinning & small clearing right around reed-lantern orbs
+      // Clear grass from the circular stone cliff altar at (0, -29.8) & ceremonial slate walkway
+      const dxAltar = x;
+      const dzAltar = z + 29.8;
+      if (dxAltar * dxAltar + dzAltar * dzAltar < 3.55 * 3.55) continue;
+
       const distToTrail = Math.abs(x - trailCenterX(z));
-      if (distToTrail < 0.26 && rand() < 0.48) continue;
-      let nearLantern = false;
-      for (let li = 0; li < LANTERN_COORDS.length; li++) {
-        const dlx = x - (LANTERN_COORDS[li][0] + 0.21);
-        const dlz = z - (LANTERN_COORDS[li][1] + 0.09);
-        if (dlx * dlx + dlz * dlz < 0.09 && rand() < 0.75) {
-          nearLantern = true;
+      if (distToTrail < 0.62 && rand() < 0.85) continue;
+
+      // Small clearings around the 6 obelisks
+      let nearObelisk = false;
+      for (let oi = 0; oi < OBELISK_SPECS.length; oi++) {
+        const dox = x - OBELISK_SPECS[oi][0];
+        const doz = z - OBELISK_SPECS[oi][1];
+        if (dox * dox + doz * doz < 0.36) {
+          nearObelisk = true;
           break;
         }
       }
-      if (nearLantern) continue;
+      if (nearObelisk) continue;
 
       const y = hillHeight(x, z);
-      const clump = Math.sin(x * 0.55 + z * 0.48) * 0.5 + 0.5;
-      const heroBoost = rand() > 0.92 ? 0.22 : 0.0;
-      const height = 0.56 + rand() * 0.48 + clump * 0.16 + heroBoost;
+      const clump = Math.sin(x * 0.48 + z * 0.42) * 0.5 + 0.5;
+      const isPlumeStalk = rand() > 0.78; // 22% tall feathery silver-gold backlit reed plumes!
+      const height = isPlumeStalk
+        ? 0.82 + rand() * 0.36
+        : 0.44 + rand() * 0.42 + clump * 0.14;
 
-      // Full organic 360° yaw distribution so grass blades crisscross naturally!
       const yaw = (rand() * 2 - 1) * Math.PI;
-      const stiffness = 0.72 + rand() * 0.62;
-      const naturalLean = 0.18 + rand() * 0.36;
-      const tint = rand();
+      const stiffness = 0.72 + rand() * 0.58;
+      const naturalLean = 0.18 + rand() * 0.34;
+      const tint = isPlumeStalk ? 0.85 + rand() * 0.15 : rand() * 0.82;
 
       const i4 = placed * 4;
       offsets[i4] = x;
@@ -890,12 +1153,13 @@ export class WildernessStage {
       side: THREE.DoubleSide,
       uniforms: {
         uTime: this.sharedUniforms.uTime,
-        uSunbreak: this.sharedUniforms.uSunbreak,
+        uDawnMode: this.sharedUniforms.uDawnMode,
         uCamPos: this.sharedUniforms.uCamPos,
+        uHaloPos: this.sharedUniforms.uHaloPos,
+        uHaloPulse: this.sharedUniforms.uHaloPulse,
         uCursorWorld: this.sharedUniforms.uCursorWorld,
         uCursorVel: this.sharedUniforms.uCursorVel,
         uCursorActive: this.sharedUniforms.uCursorActive,
-        uLanterns: this.sharedUniforms.uLanterns,
       },
       vertexShader: /* glsl */ `
         attribute float aSide;
@@ -926,208 +1190,8 @@ export class WildernessStage {
 
           vec3 basePos = aOffset.xyz;
           float yaw = aTrait.x;
-          float stiffness = aTrait.y;
-          float naturalLean = aTrait.z;
 
-          WindSample w = sampleMeadowWind(
-            basePos.xz,
-            uTime,
-            aH,
-            stiffness,
-            naturalLean,
-            yaw,
-            uCamPos,
-            uCursorWorld,
-            uCursorVel,
-            uCursorActive
-          );
-          vGust = w.gust;
-
-          // Smoothly duck stalks inside camera personal bubble (< 1.75m) so zero blades clip across sky!
-          float bladeH = aOffset.w * w.camFade;
-
-          float cy = cos(yaw);
-          float sy = sin(yaw);
-          vec3 local = position;
-          local.y *= bladeH;
-
-          float camDist = length(basePos - uCamPos);
-          local.x *= 1.0 + smoothstep(12.0, 38.0, camDist) * 0.75;
-
-          vec3 rotated = vec3(
-            local.x * cy - local.z * sy,
-            local.y,
-            local.x * sy + local.z * cy
-          );
-
-          vec2 horizDisp = w.offset * bladeH;
-          float vertDrop = min(bladeH * 0.52, dot(horizDisp, horizDisp) / max(bladeH * 1.9, 0.2));
-
-          vec3 worldPos = basePos + vec3(rotated.x + horizDisp.x, rotated.y - vertDrop, rotated.z + horizDisp.y);
-          vWorld = worldPos;
-
-          vec3 ribNormal = normalize(vec3(-sy + aSide * cy * 0.45, 0.55 + w.gust * 0.35, cy + aSide * sy * 0.45));
-          vNormal = ribNormal;
-
-          float cd = length(basePos.xz - uCursorWorld.xz);
-          vCursorGlow = uCursorActive * smoothstep(2.3, 0.2, cd) * smoothstep(0.2, 1.0, aH);
-
-          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying float vH;
-        varying float vSide;
-        varying float vTint;
-        varying float vGust;
-        varying float vCursorGlow;
-        varying vec3 vWorld;
-        varying vec3 vNormal;
-
-        uniform float uSunbreak;
-        uniform vec3 uCamPos;
-        uniform vec4 uLanterns[5];
-
-        ${SHARED_GLSL_MIST}
-
-        void main() {
-          // Sampled Lushfoil palette directly in perceptual sRGB-matched space:
-          // Deep shadowed roots (#131611) -> muted moss-olive mid-stalk (#2f3825) -> sage/straw tips (#4d553c)
-          vec3 rootCol = vec3(0.068, 0.078, 0.058);
-          vec3 lushMid = mix(vec3(0.165, 0.198, 0.132), vec3(0.215, 0.252, 0.168), vTint);
-          vec3 dryMid  = vec3(0.255, 0.232, 0.158);
-          vec3 midCol  = vTint > 0.85 ? mix(lushMid, dryMid, 0.75) : lushMid;
-
-          vec3 tipCol  = vTint > 0.85
-            ? vec3(0.355, 0.325, 0.225)
-            : vec3(0.285, 0.325, 0.225);
-
-          float ao = smoothstep(0.0, 0.64, vH);
-          vec3 bladeCol = mix(rootCol, midCol, ao);
-          bladeCol = mix(bladeCol, tipCol, smoothstep(0.50, 1.0, vH));
-
-          // Subtle spine fold contrast
-          bladeCol *= 0.91 + 0.16 * (vSide * 0.5 + 0.5);
-
-          // Silvery overcast sky sheen rolling across bent grass waves during gusts
-          vec3 viewDir = normalize(uCamPos - vWorld);
-          vec3 n = gl_FrontFacing ? vNormal : -vNormal;
-          float skySheen = pow(clamp(n.y * 0.7 + 0.3, 0.0, 1.0), 2.2) * smoothstep(0.32, 1.0, vH);
-          vec3 sheenTint = mix(vec3(0.14, 0.16, 0.13), vec3(0.24, 0.21, 0.13), uSunbreak);
-          bladeCol += sheenTint * skySheen * (0.25 + vGust * 0.75);
-
-          if (uSunbreak > 0.001) {
-            vec3 sunDir = normalize(vec3(-0.12, 0.20, -0.97));
-            float backLight = pow(max(0.0, dot(-viewDir, sunDir)), 3.0) * smoothstep(0.35, 1.0, vH);
-            bladeCol += vec3(0.18, 0.14, 0.06) * backLight * uSunbreak;
-          }
-
-          // Warm amber subsurface illumination through grass blades around the 5 reed-dew lanterns!
-          for (int i = 0; i < 5; i++) {
-            float ld = length(vWorld - uLanterns[i].xyz);
-            if (ld < 4.5) {
-              float att = exp(-ld * 0.95) * uLanterns[i].w * (0.35 + 0.65 * vH);
-              bladeCol += vec3(0.34, 0.21, 0.07) * att;
-            }
-          }
-
-          bladeCol += vec3(0.09, 0.10, 0.07) * vCursorGlow;
-
-          vec3 finalCol = applyWildernessMist(bladeCol, vWorld, uCamPos, uSunbreak);
-          gl_FragColor = vec4(finalCol, 1.0);
-        }
-      `,
-    });
-
-    const grassMesh = new THREE.Mesh(grassGeo, grassMat);
-    grassMesh.frustumCulled = false;
-    this.scene.add(grassMesh);
-
-    // =========================================================================
-    // Layer B: 10,000 Wild Grass Seed-Head Plumes ("芒穗 / 野草花穗")
-    // =========================================================================
-    const plumeCount = 10000;
-    const basePlume = createSeedPlumeGeometry();
-    const plumeGeo = new THREE.InstancedBufferGeometry();
-    plumeGeo.index = basePlume.index;
-    plumeGeo.attributes.position = basePlume.attributes.position;
-    plumeGeo.attributes.aH = basePlume.attributes.aH;
-    plumeGeo.attributes.aPart = basePlume.attributes.aPart;
-    plumeGeo.attributes.aSide = basePlume.attributes.aSide;
-    plumeGeo.instanceCount = plumeCount;
-
-    const pOffsets = new Float32Array(plumeCount * 4);
-    const pTraits = new Float32Array(plumeCount * 4);
-
-    let pPlaced = 0;
-    while (pPlaced < plumeCount) {
-      const u = Math.pow(rand(), 1.65);
-      const z = 1.2 - u * 28.0;
-      const halfSpan = 4.6 + Math.max(0, -z) * 0.95;
-      const x = (rand() * 2 - 1) * halfSpan;
-      const patchDensity = Math.sin(x * 0.62 - z * 0.44 + 0.8) * 0.5 + 0.5;
-      if (rand() > 0.30 + patchDensity * 0.70) continue;
-      if (Math.abs(x - trailCenterX(z)) < 0.32) continue;
-
-      const y = hillHeight(x, z);
-      const height = 0.78 + rand() * 0.44;
-      const i4 = pPlaced * 4;
-      pOffsets[i4] = x;
-      pOffsets[i4 + 1] = y - 0.02;
-      pOffsets[i4 + 2] = z;
-      pOffsets[i4 + 3] = height;
-
-      pTraits[i4] = (rand() * 2 - 1) * Math.PI;
-      pTraits[i4 + 1] = 0.68 + rand() * 0.48;
-      pTraits[i4 + 2] = 0.20 + rand() * 0.30;
-      pTraits[i4 + 3] = rand();
-      pPlaced++;
-    }
-
-    plumeGeo.setAttribute(
-      "aOffset",
-      new THREE.InstancedBufferAttribute(pOffsets, 4),
-    );
-    plumeGeo.setAttribute(
-      "aTrait",
-      new THREE.InstancedBufferAttribute(pTraits, 4),
-    );
-
-    const plumeMat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      uniforms: grassMat.uniforms,
-      vertexShader: /* glsl */ `
-        attribute float aH;
-        attribute float aPart;
-        attribute float aSide;
-        attribute vec4 aOffset;
-        attribute vec4 aTrait;
-
-        uniform float uTime;
-        uniform vec3 uCamPos;
-        uniform vec3 uCursorWorld;
-        uniform vec2 uCursorVel;
-        uniform float uCursorActive;
-
-        varying float vH;
-        varying float vPart;
-        varying float vSide;
-        varying float vTint;
-        varying float vGust;
-        varying vec3 vWorld;
-
-        ${SHARED_GLSL_WIND}
-
-        void main() {
-          vH = aH;
-          vPart = aPart;
-          vSide = aSide;
-          vTint = aTrait.w;
-
-          vec3 basePos = aOffset.xyz;
-          float yaw = aTrait.x;
-
-          WindSample w = sampleMeadowWind(
+          WindSample w = sampleEpicMeadowWind(
             basePos.xz,
             uTime,
             aH,
@@ -1141,11 +1205,20 @@ export class WildernessStage {
           );
           vGust = w.gust;
 
-          float stalkH = aOffset.w * w.camFade;
+          float bladeH = aOffset.w * w.camFade;
           float cy = cos(yaw);
           float sy = sin(yaw);
           vec3 local = position;
-          local.y *= stalkH;
+          local.y *= bladeH;
+
+          // Feathery golden plume stalks slightly flare near the upper crest (0.72..0.95)
+          if (aTrait.w > 0.83) {
+            float plumeBell = sin(clamp((aH - 0.68) / 0.32, 0.0, 1.0) * 3.14159) * 1.45;
+            local.x *= 1.0 + plumeBell;
+          }
+
+          float camDist = length(basePos - uCamPos);
+          local.x *= 1.0 + smoothstep(12.0, 42.0, camDist) * 0.85;
 
           vec3 rotated = vec3(
             local.x * cy - local.z * sy,
@@ -1153,113 +1226,141 @@ export class WildernessStage {
             local.x * sy + local.z * cy
           );
 
-          vec2 horizDisp = w.offset * stalkH * 1.06;
-          float vertDrop = min(stalkH * 0.52, dot(horizDisp, horizDisp) / max(stalkH * 1.9, 0.2));
+          vec2 horizDisp = w.offset * bladeH;
+          float vertDrop = min(bladeH * 0.50, dot(horizDisp, horizDisp) / max(bladeH * 1.95, 0.2));
+
           vec3 worldPos = basePos + vec3(rotated.x + horizDisp.x, rotated.y - vertDrop, rotated.z + horizDisp.y);
           vWorld = worldPos;
+
+          vec3 ribNormal = normalize(vec3(-sy + aSide * cy * 0.48, 0.52 + w.gust * 0.38, cy + aSide * sy * 0.48));
+          vNormal = ribNormal;
+
+          float cd = length(basePos.xz - uCursorWorld.xz);
+          vCursorGlow = uCursorActive * smoothstep(2.6, 0.2, cd) * smoothstep(0.2, 1.0, aH);
 
           gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         varying float vH;
-        varying float vPart;
         varying float vSide;
         varying float vTint;
         varying float vGust;
+        varying float vCursorGlow;
         varying vec3 vWorld;
+        varying vec3 vNormal;
 
-        uniform float uSunbreak;
+        uniform float uDawnMode;
+        uniform float uHaloPulse;
         uniform vec3 uCamPos;
-        uniform vec4 uLanterns[5];
+        uniform vec3 uHaloPos;
 
-        ${SHARED_GLSL_MIST}
+        ${SHARED_GLSL_ATMOS}
 
         void main() {
-          vec3 stemCol = mix(vec3(0.08, 0.095, 0.068), vec3(0.22, 0.255, 0.175), smoothstep(0.0, 0.8, vH));
-          vec3 huskCol = mix(vec3(0.32, 0.36, 0.25), vec3(0.45, 0.48, 0.35), vTint);
-          huskCol += vec3(0.08, 0.09, 0.06) * (0.4 + 0.6 * vGust) * (0.5 + 0.5 * vSide);
-          huskCol += vec3(0.14, 0.11, 0.05) * uSunbreak;
+          // Rich linear-HDR alpine meadow palette with micro-vein fiber detail
+          vec3 rootCol = vec3(0.005, 0.008, 0.005);
+          vec3 emeraldMid = mix(vec3(0.022, 0.038, 0.018), vec3(0.042, 0.062, 0.028), vTint);
+          vec3 plumeGold  = vec3(0.16, 0.13, 0.065);
 
-          vec3 col = vPart > 0.5 ? huskCol : stemCol;
+          bool isPlume = vTint > 0.83;
+          vec3 midCol = isPlume ? mix(emeraldMid, plumeGold, smoothstep(0.55, 0.85, vH)) : emeraldMid;
+          vec3 tipCol = isPlume ? vec3(0.42, 0.34, 0.18) : vec3(0.085, 0.115, 0.052);
 
-          for (int i = 0; i < 5; i++) {
-            float ld = length(vWorld - uLanterns[i].xyz);
-            if (ld < 4.5) {
-              col += vec3(0.38, 0.24, 0.08) * exp(-ld * 0.95) * uLanterns[i].w;
-            }
-          }
+          float ao = smoothstep(0.0, 0.62, vH);
+          vec3 bladeCol = mix(rootCol, midCol, ao);
+          bladeCol = mix(bladeCol, tipCol, smoothstep(0.52, 1.0, vH));
 
-          gl_FragColor = vec4(applyWildernessMist(col, vWorld, uCamPos, uSunbreak), 1.0);
+          // Micro longitudinal botanical veins + spine fold contrast
+          float microVein = 0.90 + 0.10 * sin(vSide * 12.5);
+          bladeCol *= microVein * (0.86 + 0.24 * (vSide * 0.5 + 0.5));
+
+          // Divine Halo Subsurface Backlight & Rolling Wind-Wave Golden Sheen!
+          vec3 viewDir = normalize(uCamPos - vWorld);
+          vec3 toHalo  = normalize(uHaloPos - vWorld);
+          float forwardScatter = pow(max(0.0, dot(-viewDir, toHalo)), 3.2);
+          float tipMask = smoothstep(0.35, 1.0, vH);
+
+          vec3 divineRim = mix(vec3(0.68, 0.46, 0.18), vec3(0.55, 0.65, 0.82), uDawnMode * 0.6);
+          bladeCol += divineRim * forwardScatter * tipMask * (0.38 + vGust * 0.85 + (isPlume ? 0.55 : 0.0) + uHaloPulse * 0.5);
+
+          // Sky bounce sheen on wind-flattened stalks
+          vec3 n = gl_FrontFacing ? vNormal : -vNormal;
+          float skyBounce = pow(clamp(n.y * 0.65 + 0.35, 0.0, 1.0), 2.2) * tipMask;
+          bladeCol += vec3(0.055, 0.072, 0.065) * skyBounce * (0.25 + vGust * 0.65);
+
+          // Golden dew wake where cursor parts the grass
+          bladeCol += vec3(0.32, 0.24, 0.10) * vCursorGlow;
+
+          vec3 finalCol = applyEpicAerialPerspective(bladeCol, vWorld, uCamPos, uHaloPos, uDawnMode);
+          gl_FragColor = vec4(finalCol, 1.0);
         }
       `,
     });
 
-    const plumeMesh = new THREE.Mesh(plumeGeo, plumeMat);
-    plumeMesh.frustumCulled = false;
-    this.scene.add(plumeMesh);
+    const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+    grassMesh.frustumCulled = false;
+    this.scene.add(grassMesh);
   }
 
-  private buildWindParticles() {
-    const count = 240;
-    const rand = mulberry32(99173);
+  private buildSacredGoldenEmbers() {
+    const count = 420;
+    const rand = mulberry32(61803);
     const positions = new Float32Array(count * 3);
     const base = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      const x = (rand() * 2 - 1) * 18;
-      const z = 1.0 - rand() * 34;
-      const hAbove = 0.55 + rand() * 2.2;
-      const y = hillHeight(x, z) + hAbove;
+      // Concentrate sacred rising embers along the ceremonial trail, cliff altar, and Halo chasm
+      const nearAltar = rand() > 0.42;
+      const x = nearAltar
+        ? (rand() * 2 - 1) * 14
+        : (rand() * 2 - 1) * 24;
+      const z = nearAltar
+        ? -24 - rand() * 28
+        : 0 - rand() * 38;
+      const hSpan = 0.4 + rand() * 11.5;
+      const y = hillHeight(x, Math.max(-38.5, z)) + hSpan;
+
       positions[i * 3] = x;
       positions[i * 3 + 1] = y;
       positions[i * 3 + 2] = z;
 
       base[i * 4] = x;
-      base[i * 4 + 1] = hAbove;
+      base[i * 4 + 1] = hSpan;
       base[i * 4 + 2] = z;
-      base[i * 4 + 3] = 0.5 + rand() * 0.9;
+      base[i * 4 + 3] = 0.45 + rand() * 1.15;
     }
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
       uniforms: {
-        uSunbreak: this.sharedUniforms.uSunbreak,
-        uLanterns: this.sharedUniforms.uLanterns,
-        uDpr: { value: 1.75 },
+        uDpr: { value: 1.85 },
+        uDawnMode: this.sharedUniforms.uDawnMode,
       },
       vertexShader: /* glsl */ `
         uniform float uDpr;
-        uniform vec4 uLanterns[5];
-        varying float vWarmth;
         varying float vAlpha;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vec4 mv = viewMatrix * wp;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float dist = -mv.z;
-          float warm = 0.0;
-          for (int i = 0; i < 5; i++) {
-            warm += exp(-length(wp.xyz - uLanterns[i].xyz) * 0.75) * uLanterns[i].w;
-          }
-          vWarmth = clamp(warm, 0.0, 1.4);
-          vAlpha = smoothstep(1.4, 3.2, dist) * (1.0 - smoothstep(18.0, 34.0, dist));
-          gl_PointSize = clamp((12.0 / max(dist, 1.0)) * uDpr, 1.5, 5.8);
+          vAlpha = smoothstep(1.2, 3.5, dist) * (1.0 - smoothstep(42.0, 72.0, dist));
+          gl_PointSize = clamp((20.0 / max(dist, 1.0)) * uDpr, 1.8, 7.5);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
-        varying float vWarmth;
         varying float vAlpha;
-        uniform float uSunbreak;
+        uniform float uDawnMode;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          float mask = smoothstep(1.0, 0.1, d);
-          vec3 fluff = mix(vec3(0.76, 0.79, 0.75), vec3(0.90, 0.85, 0.72), uSunbreak);
-          vec3 ember = vec3(0.98, 0.74, 0.36);
-          vec3 col = mix(fluff, ember, clamp(vWarmth, 0.0, 1.0));
-          gl_FragColor = vec4(col, mask * vAlpha * (0.42 + vWarmth * 0.36));
+          float glow = exp(-d * d * 3.8) * smoothstep(1.0, 0.05, d);
+          // HDR emissive sacred golden light motes!
+          vec3 col = mix(vec3(2.2, 1.55, 0.65), vec3(1.6, 1.85, 2.3), uDawnMode * 0.6);
+          gl_FragColor = vec4(col * glow * vAlpha, 1.0);
         }
       `,
     });
@@ -1270,7 +1371,7 @@ export class WildernessStage {
     return { geo, base };
   }
 
-  private buildMistBirds(): THREE.BufferGeometry {
+  private buildSoaringBirds(): THREE.BufferGeometry {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
       "position",
@@ -1279,19 +1380,15 @@ export class WildernessStage {
     const mat = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       transparent: true,
-      uniforms: {
-        uSunbreak: this.sharedUniforms.uSunbreak,
-      },
+      uniforms: {},
       vertexShader: /* glsl */ `
         void main() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uSunbreak;
         void main() {
-          vec3 c = mix(vec3(0.42, 0.45, 0.44), vec3(0.46, 0.45, 0.42), uSunbreak);
-          gl_FragColor = vec4(c, 0.55);
+          gl_FragColor = vec4(vec3(0.08, 0.09, 0.11), 0.78);
         }
       `,
     });
@@ -1302,8 +1399,16 @@ export class WildernessStage {
   }
 
   toggleMood(): boolean {
-    this.sunbreakMode = !this.sunbreakMode;
-    return this.sunbreakMode;
+    this.dawnMode = !this.dawnMode;
+    return this.dawnMode;
+  }
+
+  /** Toggle smooth flight straight to the cliff-edge altar beneath the Divine Halo (or back). */
+  toggleApproachHalo(): boolean {
+    const approaching = this.targetWalk < 0.72;
+    this.targetWalk = approaching ? 1.0 : 0.0;
+    this.haloBoost = 1.4;
+    return approaching;
   }
 
   stepWalk(delta: number): boolean {
@@ -1324,9 +1429,9 @@ export class WildernessStage {
     const o = this.raycaster.ray.origin;
     const d = this.raycaster.ray.direction;
     let hitFound = false;
-    if (d.y < 0.18) {
-      let tMin = 1.0,
-        tMax = 28.0;
+    if (d.y < 0.12) {
+      let tMin = 1.2,
+        tMax = 32.0;
       for (let s = 0; s < 12; s++) {
         const tMid = (tMin + tMax) * 0.5;
         const px = o.x + d.x * tMid;
@@ -1343,8 +1448,8 @@ export class WildernessStage {
         const hitX = o.x + d.x * tMax;
         const hitZ = o.z + d.z * tMax;
         this.smoothedCursorVel.set(
-          THREE.MathUtils.clamp((hitX - this.lastCursorXZ.x) * 2.5, -1.6, 1.6),
-          THREE.MathUtils.clamp((hitZ - this.lastCursorXZ.y) * 2.5, -1.6, 1.6),
+          THREE.MathUtils.clamp((hitX - this.lastCursorXZ.x) * 2.5, -1.8, 1.8),
+          THREE.MathUtils.clamp((hitZ - this.lastCursorXZ.y) * 2.5, -1.8, 1.8),
         );
         this.lastCursorXZ.set(hitX, hitZ);
         this.sharedUniforms.uCursorWorld.value.set(
@@ -1360,8 +1465,8 @@ export class WildernessStage {
     }
 
     const hits = this.raycaster.intersectObjects([
-      ...this.lanternHitMeshes,
-      this.ringHitMesh,
+      this.haloHitMesh,
+      ...this.obeliskHitMeshes,
     ]);
     this.hoveredInteractive = hits.length > 0;
     return this.hoveredInteractive;
@@ -1372,21 +1477,22 @@ export class WildernessStage {
     this.hoveredInteractive = false;
   }
 
+  /** Clicking the Divine Halo glides you right up to the cliff altar beneath it; clicking obelisks pulses golden light! */
   onClick(ndc: THREE.Vector2): boolean {
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObjects([
-      ...this.lanternHitMeshes,
-      this.ringHitMesh,
+      this.haloHitMesh,
+      ...this.obeliskHitMeshes,
     ]);
     if (!hits.length) return false;
-    const obj = hits[0].object;
-    if (obj.userData.kind === "lantern") {
-      const idx = obj.userData.index as number;
-      this.lanternBoost[idx] = 2.6;
+    const kind = hits[0].object.userData.kind;
+    if (kind === "halo") {
+      this.targetWalk = this.targetWalk < 0.85 ? 1.0 : 0.0;
+      this.haloBoost = 1.85;
       return true;
     }
-    if (obj.userData.kind === "ring") {
-      this.ringBoost = 1.8;
+    if (kind === "obelisk") {
+      this.haloBoost = 1.65;
       return true;
     }
     return false;
@@ -1395,28 +1501,50 @@ export class WildernessStage {
   resize(width: number, height: number, dpr: number) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.dpr = Math.min(dpr, 2.0);
+    this.dpr = Math.min(dpr, 1.9);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
 
-    const pw = Math.max(1, Math.floor(this.width * this.dpr));
-    const ph = Math.max(1, Math.floor(this.height * this.dpr));
+    const pw = Math.max(2, Math.floor(this.width * this.dpr));
+    const ph = Math.max(2, Math.floor(this.height * this.dpr));
+    const bw = Math.max(2, Math.floor(pw / 3));
+    const bh = Math.max(2, Math.floor(ph / 3));
 
     if (!this.msaaTarget) {
       this.msaaTarget = new THREE.WebGLRenderTarget(pw, ph, {
         samples: this.maxSamples,
-        type: THREE.UnsignedByteType,
+        type: THREE.HalfFloatType,
         depthBuffer: true,
         stencilBuffer: false,
       });
       this.msaaTarget.texture.minFilter = THREE.LinearFilter;
       this.msaaTarget.texture.magFilter = THREE.LinearFilter;
-      this.postMaterial.uniforms.tScene.value = this.msaaTarget.texture;
+
+      this.bloomTargetA = new THREE.WebGLRenderTarget(bw, bh, {
+        type: THREE.HalfFloatType,
+        depthBuffer: false,
+        stencilBuffer: false,
+      });
+      this.bloomTargetA.texture.minFilter = THREE.LinearFilter;
+      this.bloomTargetA.texture.magFilter = THREE.LinearFilter;
+
+      this.bloomTargetB = new THREE.WebGLRenderTarget(bw, bh, {
+        type: THREE.HalfFloatType,
+        depthBuffer: false,
+        stencilBuffer: false,
+      });
+      this.bloomTargetB.texture.minFilter = THREE.LinearFilter;
+      this.bloomTargetB.texture.magFilter = THREE.LinearFilter;
     } else {
       this.msaaTarget.setSize(pw, ph);
+      this.bloomTargetA!.setSize(bw, bh);
+      this.bloomTargetB!.setSize(bw, bh);
     }
 
-    this.postMaterial.uniforms.uTexel.value.set(1 / pw, 1 / ph);
+    this.extractRayMat.uniforms.uAspect.value = this.width / this.height;
+    this.blurMat.uniforms.uTexel.value.set(1 / bw, 1 / bh);
+    this.compositeMat.uniforms.uTexel.value.set(1 / pw, 1 / ph);
+
     this.scene.traverse((o) => {
       if (o.userData.dprUniform) o.userData.dprUniform.value = this.dpr;
     });
@@ -1426,10 +1554,9 @@ export class WildernessStage {
     return (
       Math.abs(this.walkProgress - this.targetWalk) > 0.001 ||
       Math.abs(
-        this.sharedUniforms.uSunbreak.value - (this.sunbreakMode ? 1 : 0),
+        this.sharedUniforms.uDawnMode.value - (this.dawnMode ? 1 : 0),
       ) > 0.002 ||
-      this.ringBoost > 0.01 ||
-      this.lanternBoost.some((b) => b > 0.01)
+      this.haloBoost > 0.01
     );
   }
 
@@ -1443,142 +1570,138 @@ export class WildernessStage {
     enterVeil: number,
   ) {
     this.sharedUniforms.uTime.value = time;
-    this.postMaterial.uniforms.uTime.value = time;
-    this.postMaterial.uniforms.uEnterVeil.value = enterVeil;
+    this.compositeMat.uniforms.uTime.value = time;
+    this.compositeMat.uniforms.uEnterVeil.value = enterVeil;
 
-    const damp = motion ? 1 - Math.exp(-dt * 3.6) : 1;
+    const damp = motion ? 1 - Math.exp(-dt * 3.0) : 1;
     this.walkProgress = THREE.MathUtils.lerp(
       this.walkProgress,
       this.targetWalk,
       damp,
     );
-    this.sharedUniforms.uSunbreak.value = THREE.MathUtils.lerp(
-      this.sharedUniforms.uSunbreak.value,
-      this.sunbreakMode ? 1 : 0,
-      motion ? 1 - Math.exp(-dt * 2.6) : 1,
+    this.sharedUniforms.uDawnMode.value = THREE.MathUtils.lerp(
+      this.sharedUniforms.uDawnMode.value,
+      this.dawnMode ? 1 : 0,
+      motion ? 1 - Math.exp(-dt * 2.4) : 1,
     );
-    this.postMaterial.uniforms.uSunbreak.value =
-      this.sharedUniforms.uSunbreak.value;
+    this.compositeMat.uniforms.uDawnMode.value =
+      this.sharedUniforms.uDawnMode.value;
+
+    this.haloBoost *= Math.exp(-dt * 1.15);
+    this.sharedUniforms.uHaloPulse.value = this.haloBoost;
 
     this.smoothedCursorVel.multiplyScalar(Math.exp(-dt * 8.0));
     this.sharedUniforms.uCursorVel.value.copy(this.smoothedCursorVel);
 
-    // Camera walks gently along the misty meadow footpath from z = 0 -> z = -16.5
-    const camZ = -this.walkProgress * 16.5;
+    // =========================================================================
+    // Epic Full-Journey Camera: glides from Meadow Vista (z = 0) to z = -23.8
+    // framing BOTH the glowing circular cliff altar & the entire towering Halo!
+    // =========================================================================
+    const wp = smooth(0, 1, this.walkProgress);
+    const camZ = -wp * 23.8;
     const camX =
-      trailCenterX(camZ) * 0.65 +
-      pointer.x * 0.30 +
-      (motion ? Math.sin(time * 0.36) * 0.04 : 0);
+      trailCenterX(camZ) * 0.85 +
+      pointer.x * 0.42 +
+      (motion ? Math.sin(time * 0.32) * 0.04 : 0);
     const groundY = hillHeight(camX, camZ);
-    const stepBob =
-      motion && Math.abs(this.targetWalk - this.walkProgress) > 0.008
-        ? Math.sin(this.walkProgress * 46.0) * 0.016
-        : 0;
+    const eyeHeight = THREE.MathUtils.lerp(1.62, 2.15, wp);
     const camY =
       groundY +
-      0.72 +
-      stepBob +
-      pointer.y * 0.10 +
-      (motion ? Math.cos(time * 0.31) * 0.012 : 0);
+      eyeHeight +
+      pointer.y * 0.14 +
+      (motion ? Math.cos(time * 0.28) * 0.015 : 0);
+
+    const targetFov = THREE.MathUtils.lerp(40, 55, wp);
+    if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
 
     this.camera.position.set(camX, camY, camZ);
     this.sharedUniforms.uCamPos.value.copy(this.camera.position);
 
-    const lookZ = camZ - 18.0;
-    const lookX =
-      THREE.MathUtils.lerp(0.25, -1.45, smooth(0, 1, this.walkProgress)) +
-      pointer.x * 1.05 +
-      dragYaw * 12.0;
-    const lookY =
-      hillHeight(lookX, lookZ) +
-      1.12 +
-      this.walkProgress * 0.38 +
-      pointer.y * 0.55 -
-      dragPitch * 0.35;
+    const baseLookY = THREE.MathUtils.lerp(
+      this.haloWorldCenter.y - 2.6,
+      this.haloWorldCenter.y - 3.1,
+      wp,
+    );
+    const lookX = pointer.x * 1.45 + dragYaw * 16.0;
+    const lookY = baseLookY + pointer.y * 0.95 - dragPitch * 0.55;
+    const lookZ = this.haloWorldCenter.z;
     this.camera.lookAt(lookX, lookY, lookZ);
     this.camera.updateMatrixWorld(true);
 
-    // Animate slow rotation of distant Celestial Astrolabe rings + interactive pulse
-    this.ringBoost *= Math.exp(-dt * 1.1);
+    // Project Divine Halo center to 2D screen UV for Volumetric Radial God-Rays!
+    this.projectedTemp.copy(this.haloWorldCenter).project(this.camera);
+    this.haloScreenUV.set(
+      this.projectedTemp.x * 0.5 + 0.5,
+      this.projectedTemp.y * 0.5 + 0.5,
+    );
+    this.extractRayMat.uniforms.uHaloUV.value.copy(this.haloScreenUV);
+    this.extractRayMat.uniforms.uHaloVisible.value =
+      this.projectedTemp.z < 1.0 ? 1.0 : 0.0;
+
+    // Majestic slow counter-rotation of the Astrolabe & 3D Gyroscopic Sacred Rings
     if (motion) {
-      this.ringGroup.children[2].rotation.z = 0.35 + time * 0.025;
-      this.ringGroup.children[3].rotation.z = -0.4 - time * 0.038;
-    }
-    this.ringGroup.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) {
-        if (o.material.uniforms.uRingPulse) {
-          o.material.uniforms.uRingPulse.value = this.ringBoost;
-        }
-      }
-    });
-
-    // Animate 5 nestled reed-dew lanterns
-    for (let i = 0; i < 5; i++) {
-      this.lanternBoost[i] *= Math.exp(-dt * 1.4);
-      const flicker = motion
-        ? 0.90 +
-          Math.sin(time * 3.4 + i * 2.1) * 0.07 +
-          Math.sin(time * 7.8 + i * 4.7) * 0.03
-        : 1.0;
-      const totalStrength = flicker + this.lanternBoost[i];
-      this.sharedUniforms.uLanterns.value[i].w = totalStrength;
-      (this.lanternOrbs[i].material as THREE.ShaderMaterial).uniforms.uGlow.value =
-        totalStrength;
-      (this.lanternHalos[i].material as THREE.ShaderMaterial).uniforms.uGlow.value =
-        totalStrength;
+      this.astrolabeMesh.rotation.z = time * 0.038;
+      this.gyroRingA.rotation.z = -time * 0.065;
+      this.gyroRingA.rotation.x = 0.38 + Math.sin(time * 0.18) * 0.08;
+      this.gyroRingB.rotation.z = time * 0.082;
+      this.gyroRingB.rotation.y = -0.42 + Math.cos(time * 0.15) * 0.09;
     }
 
+    // Animate 420 upward-rising sacred golden light embers
     if (motion) {
       const posArr = (
-        this.seedParticleGeo.attributes.position as THREE.BufferAttribute
+        this.emberGeo.attributes.position as THREE.BufferAttribute
       ).array as Float32Array;
-      const count = this.seedParticleBase.length / 4;
+      const count = this.emberBase.length / 4;
       for (let i = 0; i < count; i++) {
-        const bx = this.seedParticleBase[i * 4];
-        const bh = this.seedParticleBase[i * 4 + 1];
-        const bz = this.seedParticleBase[i * 4 + 2];
-        const spd = this.seedParticleBase[i * 4 + 3];
+        const bx = this.emberBase[i * 4];
+        const bh = this.emberBase[i * 4 + 1];
+        const bz = this.emberBase[i * 4 + 2];
+        const spd = this.emberBase[i * 4 + 3];
 
-        let x = ((bx + time * 0.82 * spd + 20) % 40) - 20;
-        if (x < -20) x += 40;
-        let z = bz + ((time * 0.26 * spd) % 36);
-        if (z > 1.5) z -= 36;
+        // Ascend gracefully skyward toward the Divine Halo!
+        const rise = ((bh + time * 0.65 * spd) % 13.5);
+        const swayX = bx + Math.sin(time * 0.7 + i * 1.9) * 0.45;
+        const baseGround = hillHeight(swayX, Math.max(-38.5, bz));
 
-        const y =
-          hillHeight(x, z) + bh + Math.sin(time * 1.4 + i * 1.7) * 0.16;
-        posArr[i * 3] = x;
-        posArr[i * 3 + 1] = y;
-        posArr[i * 3 + 2] = z;
+        posArr[i * 3] = swayX;
+        posArr[i * 3 + 1] = baseGround + 0.25 + rise;
+        posArr[i * 3 + 2] = bz;
       }
-      this.seedParticleGeo.attributes.position.needsUpdate = true;
+      this.emberGeo.attributes.position.needsUpdate = true;
 
-      for (let i = 0; i < 5; i++) {
-        const t = time * 0.042 + i * 0.42;
-        const bx = -24 + ((t * 28) % 52);
-        const bz = -38 - Math.sin(i * 2.1 + time * 0.15) * 6;
-        const by = 9.2 + i * 0.72 + Math.sin(time * 0.5 + i) * 0.35;
-        const wing = Math.sin(time * 4.5 + i * 1.4) * 0.15;
+      // 7 soaring cliff eagles circling slowly before the Divine Halo
+      for (let i = 0; i < 7; i++) {
+        const a = time * 0.11 + i * 0.88;
+        const radius = 14 + (i % 3) * 5;
+        const bx = Math.sin(a) * radius;
+        const bz = -46 - Math.cos(a * 0.8) * 7;
+        const by = this.haloWorldCenter.y - 4.5 + Math.sin(a * 1.3 + i) * 3.8;
+        const wing = Math.sin(time * 4.2 + i * 1.5) * 0.22;
         const off = i * 18;
         this.birdVerts.set(
           [
-            bx - 0.25,
+            bx - 0.36,
             by + wing,
             bz,
             bx,
             by,
-            bz + 0.12,
+            bz + 0.18,
             bx,
             by,
-            bz - 0.08,
+            bz - 0.12,
             bx,
             by,
-            bz + 0.12,
-            bx + 0.25,
+            bz + 0.18,
+            bx + 0.36,
             by + wing,
             bz,
             bx,
             by,
-            bz - 0.08,
+            bz - 0.12,
           ],
           off,
         );
@@ -1588,20 +1711,43 @@ export class WildernessStage {
   }
 
   render(renderer: THREE.WebGLRenderer) {
-    if (!this.msaaTarget) {
+    if (!this.msaaTarget || !this.bloomTargetA || !this.bloomTargetB) {
       this.resize(this.width, this.height, this.dpr);
     }
+
+    // Pass 1: Render 4x MSAA Linear-HDR Scene
     renderer.setRenderTarget(this.msaaTarget!);
     renderer.clear(true, true, false);
     renderer.render(this.scene, this.camera);
 
+    // Pass 2: Extract HDR Highlights + 22-Step Radial Volumetric God-Rays from Divine Halo
+    this.extractRayMat.uniforms.tScene.value = this.msaaTarget!.texture;
+    this.passQuad.material = this.extractRayMat;
+    renderer.setRenderTarget(this.bloomTargetA!);
+    renderer.render(this.passScene, this.passCamera);
+
+    // Pass 3: Wide Dual-Scale Bloom Blur
+    this.blurMat.uniforms.tInput.value = this.bloomTargetA!.texture;
+    this.passQuad.material = this.blurMat;
+    renderer.setRenderTarget(this.bloomTargetB!);
+    renderer.render(this.passScene, this.passCamera);
+
+    // Pass 4: 4K CAS Sharpen + HDR Bloom/God-Ray Composite + ACES Filmic Tone Map to Screen
+    this.compositeMat.uniforms.tScene.value = this.msaaTarget!.texture;
+    this.compositeMat.uniforms.tBloom.value = this.bloomTargetB!.texture;
+    this.passQuad.material = this.compositeMat;
     renderer.setRenderTarget(null);
-    renderer.render(this.postScene, this.postCamera);
+    renderer.render(this.passScene, this.passCamera);
   }
 
   dispose() {
     this.msaaTarget?.dispose();
-    this.postMaterial.dispose();
+    this.bloomTargetA?.dispose();
+    this.bloomTargetB?.dispose();
+    this.extractRayMat.dispose();
+    this.blurMat.dispose();
+    this.compositeMat.dispose();
+    this.passQuad.geometry.dispose();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();
