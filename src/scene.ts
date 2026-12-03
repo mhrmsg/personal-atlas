@@ -4,8 +4,7 @@ import { InkComposer, createInkMaterial } from "./illustration";
 import { PigmentParticles } from "./particles";
 import { createLandmarks } from "./landmarks";
 import { createCity } from "./city";
-import { CloudPalaceStage } from "./cloud-palace";
-import { cloudPalaceVistas } from "./celestial-content";
+import { WildernessStage } from "./wilderness";
 import { cameraEase, frameSeconds, journeyWash, smooth } from "./motion";
 import { Lamplight } from "./lighting";
 import { ChapterDirector } from "./choreography";
@@ -129,15 +128,12 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   scene.add(birds);
 
   // =========================================================================
-  // Volume II: Full-Window Qiguang Cloud Palace ("太虚云宫")
+  // Volume II: Full-Window Real-Time 3D Misty Grass Wilderness ("山海旷野")
   // =========================================================================
-  const cloudPalace = new CloudPalaceStage(() => request());
-  if (options.realm === "celestial") {
-    cloudPalace.goTo(Math.max(0, options.initialChapter), true);
-  }
+  const wilderness = new WildernessStage(renderer.capabilities.maxSamples);
 
   // =========================================================================
-  // Camera, Interaction & Cross-Realm Cloud Portal State
+  // Camera, Interaction & Cross-Realm Mist Portal State
   // =========================================================================
   const raycaster = new THREE.Raycaster(),
     pointer = new THREE.Vector2(),
@@ -147,7 +143,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     worldCursor = new THREE.Vector3(999, 999, 999);
   let width = innerWidth,
     height = innerHeight,
-    dpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75),
+    cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75),
+    wildernessDpr = Math.min(devicePixelRatio, width < 700 ? 1.65 : 2.5),
+    dpr = options.realm === "celestial" ? wildernessDpr : cityDpr,
     frame = 0,
     disposed = false,
     contextLost = false;
@@ -275,33 +273,42 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   camera.position.copy(position);
   camera.lookAt(look);
 
+  function syncActiveDpr() {
+    const targetDpr =
+      renderedRealm === "celestial" ? wildernessDpr : cityDpr;
+    if (Math.abs(dpr - targetDpr) > 0.001) {
+      dpr = targetDpr;
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(width, height, false);
+    }
+  }
+
   function resize() {
     width = innerWidth;
     height = innerHeight;
+    cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75);
+    wildernessDpr = Math.min(devicePixelRatio, width < 700 ? 1.65 : 2.5);
+    dpr = renderedRealm === "celestial" ? wildernessDpr : cityDpr;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
-    composer.resize(width, height, dpr);
-    pigments?.resize(width, height, dpr);
-    cityLamplight.resize(width, height, dpr);
-    cloudPalace.resize(width, height);
+    composer.resize(width, height, cityDpr);
+    pigments?.resize(width, height, cityDpr);
+    cityLamplight.resize(width, height, cityDpr);
+    wilderness.resize(width, height, wildernessDpr);
     if (realm === "city") setDestination();
     request();
   }
 
   function select(index: number) {
     if (realm === "celestial") {
-      chapter = Math.max(0, Math.min(cloudPalaceVistas.length - 1, index));
-      cloudPalace.goTo(chapter, !motion);
       orbit = targetOrbit = 0;
       tilt = targetTilt = 0;
       request();
       return;
     }
     chapter = index;
-    // Warm up Cloud Palace high-res textures when approaching end of Urban City!
-    if (index >= 2) cloudPalace.ensureLoaded();
     director.visit(index, motion);
     mapMode = false;
     detail = false;
@@ -321,14 +328,13 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     director.cancel();
 
     if (nextRealm === "celestial") {
-      chapter = Math.max(0, Math.min(cloudPalaceVistas.length - 1, targetIndex));
-      cloudPalace.ensureLoaded();
-      cloudPalace.goTo(chapter, true);
-      // Ascend camera upward toward the sky before clouds envelop the city
+      chapter = 0;
+      wilderness.resetWalk();
+      // Drift camera gently forward into morning mist before unveiling Wilderness
       fromPos.copy(camera.position);
       fromLook.copy(look);
-      toPos.set(fromPos.x * 0.7, fromPos.y + 18, fromPos.z * 0.7);
-      toLook.set(fromLook.x, fromLook.y + 12, fromLook.z);
+      toPos.set(fromPos.x * 0.78, fromPos.y + 12, fromPos.z * 0.78);
+      toLook.set(fromLook.x, fromLook.y + 8, fromLook.z);
       midPos.copy(fromPos).lerp(toPos, 0.5);
       flightCurve.v0.copy(fromPos);
       flightCurve.v1.copy(midPos);
@@ -345,6 +351,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (!motion) {
       renderedRealm = realm;
       portalProgress = 1;
+      syncActiveDpr();
     } else {
       portalProgress = 0;
     }
@@ -360,7 +367,12 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   function pick(e: PointerEvent) {
     pointer.set((e.clientX / width) * 2 - 1, (-e.clientY / height) * 2 + 1);
     if (renderedRealm === "celestial") {
-      canvas.style.cursor = drag ? "grabbing" : "grab";
+      const hitInteractive = wilderness.onPointerMove(pointer);
+      canvas.style.cursor = drag
+        ? "grabbing"
+        : hitInteractive
+          ? "pointer"
+          : "grab";
       return;
     }
     updateCursorWorld();
@@ -423,6 +435,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     pointer.set(0, 0);
     worldCursor.set(999, 999, 999);
     if (renderedRealm === "celestial") {
+      wilderness.onPointerLeave();
       targetOrbit = 0;
       targetTilt = 0;
     }
@@ -437,26 +450,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (portalProgress < 0.82) return;
 
     if (realm === "celestial") {
-      if (cloudPalace.isTransitioning) return;
-      if (chapter === 0 && direction === -1) {
+      if (!wilderness.stepWalk(direction * 0.24)) {
         lastWheelStepAt = now;
         options.onRealmChange("city", 3);
-        return;
       }
-      const next = Math.max(
-        0,
-        Math.min(cloudPalaceVistas.length - 1, chapter + direction),
-      );
-      if (next !== chapter) {
-        lastWheelStepAt = now;
-        options.onSelect(next);
-      }
+      request();
       return;
     }
 
     if (cameraProgress <= 0.75) return;
     if (chapter === 3 && direction === 1) {
-      // Flip past 04 入镜 -> Enter Full-Window Cloud Palace!
+      // Flip past 04 入镜 -> Enter Full-Window Misty Wilderness!
       lastWheelStepAt = now;
       options.onRealmChange("celestial", 0);
       return;
@@ -472,9 +476,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (e.type !== "pointercancel" && drag) {
       const totalDx = e.clientX - startX,
         totalDy = e.clientY - startY;
-      if (dragDistance < 8 && renderedRealm === "city") {
-        pick(e);
-        if (hover >= 0) options.onSelect(hover);
+      if (dragDistance < 8) {
+        if (renderedRealm === "celestial") {
+          pointer.set(
+            (e.clientX / width) * 2 - 1,
+            (-e.clientY / height) * 2 + 1,
+          );
+          if (wilderness.onClick(pointer)) request();
+        } else {
+          pick(e);
+          if (hover >= 0) options.onSelect(hover);
+        }
       } else if (
         isTouch &&
         !detail &&
@@ -490,7 +502,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       targetOrbit = 0;
       targetTilt = 0;
     }
-    canvas.style.cursor = hover >= 0 ? "pointer" : "grab";
+    canvas.style.cursor =
+      renderedRealm === "celestial"
+        ? wilderness.hoveredInteractive
+          ? "pointer"
+          : "grab"
+        : hover >= 0
+          ? "pointer"
+          : "grab";
     if (canvas.hasPointerCapture(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
   }
@@ -498,6 +517,20 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     if (detail) return;
+    if (realm === "celestial") {
+      if (portalProgress < 0.82) return;
+      const step = THREE.MathUtils.clamp(e.deltaY * 0.0011, -0.22, 0.22);
+      if (Math.abs(step) < 0.002) return;
+      if (!wilderness.stepWalk(step)) {
+        const now = performance.now();
+        if (now - lastWheelStepAt >= 650) {
+          lastWheelStepAt = now;
+          options.onRealmChange("city", 3);
+        }
+      }
+      request();
+      return;
+    }
     if (realm === "city" && mapMode) {
       targetZoom = THREE.MathUtils.clamp(
         targetZoom + e.deltaY * 0.00035,
@@ -547,9 +580,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     composer.material.uniforms.uReveal.value = reveal;
 
     if (portalProgress < 1) {
-      portalProgress = Math.min(1, portalProgress + (motion ? raw / 2.2 : 1));
+      portalProgress = Math.min(1, portalProgress + (motion ? raw / 2.0 : 1));
       if (portalProgress >= 0.42 && renderedRealm !== realm) {
         renderedRealm = realm;
+        syncActiveDpr();
       }
     }
     const portalVeil =
@@ -567,7 +601,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
     if (renderedRealm === "celestial") {
       // =====================================================================
-      // Render Full-Bleed 100vw x 100vh Cloud Palace WebGL Stage
+      // Render Full-Bleed 100vw x 100vh Real-Time 3D Misty Wilderness Stage
       // =====================================================================
       options.pins.forEach((el) => {
         el.style.opacity = "0";
@@ -575,7 +609,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         el.tabIndex = -1;
         el.setAttribute("aria-hidden", "true");
       });
-      cloudPalace.update(
+      wilderness.update(
         time,
         raw,
         motion,
@@ -584,13 +618,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         tilt,
         portalVeil,
       );
-      cloudPalace.render(renderer);
+      wilderness.render(renderer);
 
       if (!readySent) {
         readySent = true;
         options.onReady();
       }
-      options.onCamera(0, 0, Math.min(1, portalProgress));
+      options.onCamera(
+        wilderness.camera.position.x,
+        wilderness.camera.position.z,
+        Math.min(1, portalProgress),
+      );
     } else {
       // =====================================================================
       // Render Hand-Drawn Miniature Urban City
@@ -801,14 +839,15 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         frameTime += Math.min(raw, 0.25);
         frameSamples++;
         if (frameTime >= 3 && frameSamples >= 12 && qualityChanges < 2) {
-          if (frameTime / frameSamples > 0.034 && dpr > 0.85) {
-            dpr = Math.max(0.85, dpr * 0.8);
+          if (frameTime / frameSamples > 0.034 && cityDpr > 0.85) {
+            cityDpr = Math.max(0.85, cityDpr * 0.8);
+            dpr = cityDpr;
             qualityChanges++;
             renderer.setPixelRatio(dpr);
             renderer.setSize(width, height, false);
-            composer.resize(width, height, dpr);
-            pigments?.resize(width, height, dpr);
-            cityLamplight.resize(width, height, dpr);
+            composer.resize(width, height, cityDpr);
+            pigments?.resize(width, height, cityDpr);
+            cityLamplight.resize(width, height, cityDpr);
           }
           frameTime = 0;
           frameSamples = 0;
@@ -826,7 +865,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       motion ||
       cameraProgress < 1 ||
       portalProgress < 1 ||
-      cloudPalace.transition > 0 ||
+      wilderness.isSettling ||
       reveal < 1.2 ||
       settlingControls
     )
@@ -847,6 +886,16 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   return {
     select,
     setRealm,
+    toggleWildernessMood() {
+      const sunbreak = wilderness.toggleMood();
+      request();
+      return sunbreak;
+    },
+    stepWilderness(delta: number) {
+      const stayed = wilderness.stepWalk(delta);
+      request();
+      return stayed;
+    },
     act() {
       if (motion && realm === "city") director.play(chapter, time);
       request();
@@ -916,7 +965,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       composer.dispose();
       pigments?.dispose();
       cityLamplight.dispose();
-      cloudPalace.dispose();
+      wilderness.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

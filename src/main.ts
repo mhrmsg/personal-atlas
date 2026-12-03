@@ -2,7 +2,7 @@ import "./style.css";
 import { profile, journey } from "./content";
 import type { Locale } from "./content";
 import { locations } from "./terrain";
-import { cloudPalaceVistas } from "./celestial-content";
+import { wildernessMeta } from "./celestial-content";
 import { arrow, atlasMark } from "./artwork";
 import { cityMapArtwork } from "./city-artwork";
 import type { createWorld, PaletteMode, RealmMode } from "./scene";
@@ -13,7 +13,7 @@ const palettes: PaletteMode[] = ["morning", "twilight", "blueprint"];
 let locale: Locale = "zh",
   realm: RealmMode = "city",
   chapter = -1,
-  vistaIndex = 0,
+  wildernessSunbreak = false,
   mapMode = false,
   detail = false,
   motion = !reduce.matches,
@@ -55,7 +55,7 @@ function syncThemeAttributes() {
   if (meta) {
     meta.content =
       realm === "celestial"
-        ? "#182430"
+        ? "#2a3128"
         : palette === "twilight"
           ? "#1d242f"
           : palette === "blueprint"
@@ -86,9 +86,9 @@ function render() {
   }
 
   app.innerHTML = `
-    <main class="experience" aria-label="${t("MHR，城廓与太虚云宫", "MHR, Urban Chapters & Cloud Palace")}" data-view="world" data-realm="${realm}">
+    <main class="experience" aria-label="${t("MHR，人间城廓与山海旷野", "MHR, Urban Chapters & Misty Wilderness")}" data-view="world" data-realm="${realm}">
       <div class="static-background" aria-hidden="true">${cityMapArtwork()}</div>
-      <canvas class="world-canvas" aria-label="${t("三维漫游画布。在城廓入镜章继续下翻即可进入全屏太虚云宫。", "3D canvas. Scroll past Chapter 04 to enter the full-screen Cloud Palace.")}"></canvas>
+      <canvas class="world-canvas" aria-label="${t("三维漫游画布。在城廓入镜章继续下翻即可步入全屏山海旷野。", "3D canvas. Scroll past Chapter 04 to enter the full-screen Misty Wilderness.")}"></canvas>
       <div class="paper-overlay" aria-hidden="true"></div>
       <div class="frame-lines" aria-hidden="true"></div>
 
@@ -97,7 +97,7 @@ function render() {
         <button class="menu-button" aria-label="${t("打开卷目", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("卷目", "INDEX")}</span></button>
         <button class="wordmark" data-home aria-label="${t("返回城市总览", "Return to city overview")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
         <div class="header-right">
-          <button class="enter-palace-top" aria-label="${t("前往太虚云宫", "Enter Cloud Palace")}">${t("云宫", "CLOUD PALACE")} <span aria-hidden="true">↗</span></button>
+          <button class="enter-palace-top" aria-label="${t("前往山海旷野", "Enter Misty Wilderness")}">${t("旷野", "WILDERNESS")} <span aria-hidden="true">↗</span></button>
           <span class="separator"></span>
           <button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
           <span class="separator"></span>
@@ -105,26 +105,19 @@ function render() {
         </div>
       </header>
 
-      <!-- Volume II: Ultra-Minimal Full-Bleed Cloud Palace Overlay (no 1,2,3,4 bar, 100vw x 100vh unobstructed) -->
-      <section class="palace-hud" aria-label="${t("太虚云宫全屏画卷", "Cloud Palace Fullscreen Vista")}">
+      <!-- Volume II: Ultra-Minimal Full-Bleed Misty Wilderness Overlay (no 1,2,3,4 bar, 100vw x 100vh unobstructed) -->
+      <section class="palace-hud" aria-label="${t("山海旷野全屏实景", "Misty Wilderness Fullscreen Stage")}">
         <div class="palace-top-right">
+          <button class="palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("☼ 霁光", "☼ SUNBREAK") : t("◌ 晨雾", "◌ MIST")}</button>
           <button class="palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "RETURN TO CITY")}</button>
           <button class="palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
         </div>
         <div class="palace-inscription" aria-live="polite">
-          <span class="palace-seal"></span>
-          <h2 class="palace-title"></h2>
-          <p class="palace-poem"></p>
+          <span class="palace-seal">${esc(wildernessMeta.seal[locale])}</span>
+          <h2 class="palace-title">${esc(wildernessMeta.title[locale])}</h2>
+          <p class="palace-poem">${esc(wildernessMeta.poem[locale])}</p>
         </div>
-        <div class="palace-rail" role="tablist" aria-label="${t("切换云宫画境", "Switch Cloud Palace vistas")}">
-          ${cloudPalaceVistas
-            .map(
-              (v, i) =>
-                `<button type="button" class="palace-sliver" data-vista="${i}" role="tab" aria-label="${esc(v.title[locale])}"></button>`,
-            )
-            .join("")}
-        </div>
-        <p class="palace-whisper">${t("滚轮漫游云宫 · 移鼠微距观景", "SCROLL THROUGH THE CLOUDS · MOVE TO PARALLAX")}</p>
+        <p class="palace-whisper">${esc(wildernessMeta.hint[locale])}</p>
       </section>
 
       <div class="loading" role="status"><span>INKING THE ATLAS</span><i></i><small>${t("墨线铺陈，微缩之城正在显影", "Inking lines across the miniature city")}</small></div>
@@ -159,13 +152,13 @@ function render() {
     <dialog class="index-dialog" aria-labelledby="index-title">
       <button class="index-close" aria-label="${t("关闭卷目", "Close index")}">×</button>
       <div class="index-inner">
-        <p class="eyebrow">CITY &amp; CLOUD PALACE</p>
-        <h2 id="index-title">${t("人间城廓 · 太虚云宫", "Urban Chapters & Cloud Palace")}</h2>
+        <p class="eyebrow">CITY &amp; MISTY WILDERNESS</p>
+        <h2 id="index-title">${t("人间城廓 · 山海旷野", "Urban Chapters & Misty Wilderness")}</h2>
         <p class="index-section-label">${t("上卷 · 人间城廓", "VOLUME I · URBAN CHAPTERS")}</p>
         <nav>${locations.map((l, i) => `<button data-index-realm="city" data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav>
-        <p class="index-section-label">${t("下卷 · 太虚云宫（全屏沉浸仙境）", "BEYOND THE CLOUDS · CLOUD PALACE")}</p>
-        <nav>${cloudPalaceVistas.map((v, i) => `<button data-index-realm="celestial" data-index="${i}"><small>—</small><span>${v.title[locale]}</span><em>${v.seal.en}</em>${arrow}</button>`).join("")}</nav>
-        <p class="index-foot">${t("在「04 入镜」继续向下滚动，即可褪去凡城界面、进入全屏无遮挡云宫。", "Scroll past Chapter 04 In Frame to enter the full-screen Cloud Palace.")}</p>
+        <p class="index-section-label">${t("下卷 · 山海旷野（全屏实时草海）", "BEYOND THE CITY · MISTY WILDERNESS")}</p>
+        <nav><button data-index-realm="celestial" data-index="0"><small>—</small><span>${esc(wildernessMeta.title[locale])}</span><em>MISTY WILDERNESS</em>${arrow}</button></nav>
+        <p class="index-foot">${t("在「04 入镜」继续向下滚动，即可褪去凡城界面、步入十万青芒随风起伏的山海旷野。", "Scroll past Chapter 04 In Frame to enter the full-screen windswept meadow.")}</p>
       </div>
     </dialog>`;
   bind();
@@ -203,7 +196,7 @@ function render() {
         effects,
         palette,
         realm,
-        initialChapter: realm === "celestial" ? vistaIndex : chapter,
+        initialChapter: realm === "celestial" ? 0 : chapter,
         onAction: (index, playing) => {
           if (realm !== "city" || index !== chapter || index < 0) return;
           q(".action-status").textContent = playing
@@ -216,8 +209,7 @@ function render() {
             : journey[index].action[locale];
         },
         onSelect: (idx) => {
-          if (realm === "celestial") chooseVista(idx);
-          else choose(idx);
+          if (realm === "city") choose(idx);
         },
         onRealmChange: switchRealm,
         onHover: (index) => {
@@ -263,6 +255,7 @@ function render() {
           }
         },
       });
+      if (wildernessSunbreak) world.toggleWildernessMood();
       if (realm === "city" && chapter >= 0) world.select(chapter);
       if (realm === "city" && mapMode) world.setMap(true);
     })
@@ -274,12 +267,7 @@ function render() {
 
 function updateHash() {
   if (realm === "celestial") {
-    const id = cloudPalaceVistas[vistaIndex].id;
-    history.replaceState(
-      null,
-      "",
-      vistaIndex === 0 ? "#celestial" : `#${id}`,
-    );
+    history.replaceState(null, "", "#wilderness");
   } else {
     history.replaceState(
       null,
@@ -299,63 +287,24 @@ function choose(index: number) {
   updateUI(true);
 }
 
-function chooseVista(index: number) {
-  vistaIndex = Math.max(0, Math.min(cloudPalaceVistas.length - 1, index));
-  world?.select(vistaIndex);
-  updateHash();
-  updatePalaceUI(true);
-}
-
 function switchRealm(nextRealm: RealmMode, targetIndex = 0) {
   restoreStoryFocus = false;
   closePanel(false, false);
   mapMode = false;
   realm = nextRealm;
-  if (realm === "celestial") {
-    vistaIndex = Math.max(
-      0,
-      Math.min(cloudPalaceVistas.length - 1, targetIndex),
-    );
-  } else {
+  if (realm === "city") {
     chapter = Math.max(-1, Math.min(3, targetIndex));
   }
   syncThemeAttributes();
   q(".experience").dataset.realm = realm;
-  world?.setRealm(realm, realm === "celestial" ? vistaIndex : chapter);
+  world?.setRealm(realm, realm === "celestial" ? 0 : chapter);
   updateHash();
   updateUI(true);
-}
-
-function updatePalaceUI(animate = false) {
-  const vista = cloudPalaceVistas[vistaIndex];
-  const hud = q<HTMLElement>(".palace-hud");
-  const inscription = q(".palace-inscription");
-  const apply = () => {
-    hud.dataset.vista = String(vistaIndex);
-    q(".palace-seal").textContent = vista.seal[locale];
-    q(".palace-title").textContent = vista.title[locale];
-    q(".palace-poem").textContent = vista.poem[locale];
-    inscription.classList.remove("is-fading");
-  };
-  if (animate && motion) {
-    inscription.classList.add("is-fading");
-    window.setTimeout(apply, 260);
-  } else {
-    apply();
-  }
-  document
-    .querySelectorAll<HTMLButtonElement>(".palace-sliver")
-    .forEach((btn, i) => {
-      const active = i === vistaIndex;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", String(active));
-    });
 }
 
 function updateUI(animate = false) {
   const el = q(".experience");
   el.dataset.realm = realm;
-  updatePalaceUI(false);
 
   q<HTMLElement>(".hud-header").inert = realm === "celestial";
   q<HTMLElement>(".hud-footer").inert = realm === "celestial";
@@ -400,7 +349,7 @@ function updateUI(animate = false) {
     const portal = q<HTMLButtonElement>(".portal-button");
     if (!mapMode && chapter === 3 && !failed) {
       portal.hidden = false;
-      portal.innerHTML = `${t("继续下翻 · 破云入太虚云宫", "SCROLL DOWN · ENTER THE CLOUD PALACE")} <span aria-hidden="true">↓</span>`;
+      portal.innerHTML = `${t("继续下翻 · 步入山海旷野", "SCROLL DOWN · ENTER MISTY WILDERNESS")} <span aria-hidden="true">↓</span>`;
     } else {
       portal.hidden = true;
     }
@@ -433,8 +382,8 @@ function updateUI(animate = false) {
       )
     : chapter === 3
       ? t(
-          "继续下滚翻篇入云宫 · 拖拽环视",
-          "SCROLL DOWN TO ENTER CLOUD PALACE · DRAG TO ORBIT",
+          "继续下滚翻篇入旷野 · 拖拽环视",
+          "SCROLL DOWN TO ENTER WILDERNESS · DRAG TO ORBIT",
         )
       : t(
           "滚轮漫游 · 拖拽环视",
@@ -451,7 +400,7 @@ function panelContent() {
   const story = journey[chapter];
   const isLast = chapter === 3;
   const nextLabel = isLast
-    ? t("翻开下卷 · 破云入太虚云宫", "BEYOND THE CITY · ENTER CLOUD PALACE")
+    ? t("翻开下卷 · 步入山海旷野", "BEYOND THE CITY · MISTY WILDERNESS")
     : t("下一幕 · ", "NEXT · ") + locations[chapter + 1].name[locale];
   return `<p class="eyebrow">${story.footnote[locale]}</p>
     <h2 tabindex="-1">${esc(story.title[locale]).replace(/\n/g, "<br>")}</h2>
@@ -527,11 +476,6 @@ function bind() {
       b.addEventListener("focus", () => world?.highlight(i));
       b.addEventListener("blur", () => world?.highlight(-1));
     });
-  document
-    .querySelectorAll<HTMLButtonElement>(".palace-sliver")
-    .forEach((b) => {
-      b.addEventListener("click", () => chooseVista(Number(b.dataset.vista)));
-    });
   q("[data-home]").addEventListener("click", () => choose(-1));
   q(".enter-palace-top").addEventListener("click", () =>
     switchRealm("celestial", 0),
@@ -539,6 +483,16 @@ function bind() {
   q(".portal-button").addEventListener("click", () =>
     switchRealm("celestial", 0),
   );
+  q(".palace-mood").addEventListener("click", () => {
+    wildernessSunbreak = world
+      ? world.toggleWildernessMood()
+      : !wildernessSunbreak;
+    const btn = q<HTMLButtonElement>(".palace-mood");
+    btn.setAttribute("aria-pressed", String(wildernessSunbreak));
+    btn.textContent = wildernessSunbreak
+      ? t("☼ 霁光", "☼ SUNBREAK")
+      : t("◌ 晨雾", "◌ MIST");
+  });
   q(".palace-return").addEventListener("click", () => switchRealm("city", 3));
   q(".map-button").addEventListener("click", () => {
     restoreStoryFocus = false;
@@ -579,8 +533,7 @@ function bind() {
       const targetRealm = (b.dataset.indexRealm as RealmMode) || "city";
       const idx = Number(b.dataset.index);
       if (targetRealm !== realm) switchRealm(targetRealm, idx);
-      else if (realm === "celestial") chooseVista(idx);
-      else choose(idx);
+      else if (realm === "city") choose(idx);
     }),
   );
 }
@@ -627,8 +580,7 @@ function keyboard(e: KeyboardEvent) {
   if (e.key === "ArrowRight" || e.key === "ArrowDown") {
     e.preventDefault();
     if (realm === "celestial") {
-      if (vistaIndex < cloudPalaceVistas.length - 1)
-        chooseVista(vistaIndex + 1);
+      world?.stepWilderness(0.24);
     } else if (chapter === 3) {
       switchRealm("celestial", 0);
     } else {
@@ -638,8 +590,9 @@ function keyboard(e: KeyboardEvent) {
   if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
     e.preventDefault();
     if (realm === "celestial") {
-      if (vistaIndex === 0) switchRealm("city", 3);
-      else chooseVista(vistaIndex - 1);
+      if (!world || !world.stepWilderness(-0.24)) {
+        switchRealm("city", 3);
+      }
     } else {
       choose(Math.max(-1, chapter - 1));
     }
@@ -653,24 +606,25 @@ reduce.addEventListener("change", onReduce);
 window.addEventListener("keydown", keyboard);
 
 // Initial URL hash routing
-if (location.hash === "#celestial") {
+if (
+  [
+    "#wilderness",
+    "#celestial",
+    "#jade-pillars",
+    "#snow-eaves",
+    "#celestial-gate",
+  ].includes(location.hash)
+) {
   realm = "celestial";
-  vistaIndex = 0;
 } else {
-  const vIdx = cloudPalaceVistas.findIndex((v) => `#${v.id}` === location.hash);
-  if (vIdx >= 0) {
-    realm = "celestial";
-    vistaIndex = vIdx;
-  } else {
-    const legacy = ["#origin", "#atelier", "#grove", "#shore"].indexOf(
-      location.hash,
-    );
-    const initial =
-      legacy >= 0
-        ? legacy
-        : locations.findIndex((l) => `#${l.id}` === location.hash);
-    if (initial >= 0) chapter = initial;
-  }
+  const legacy = ["#origin", "#atelier", "#grove", "#shore"].indexOf(
+    location.hash,
+  );
+  const initial =
+    legacy >= 0
+      ? legacy
+      : locations.findIndex((l) => `#${l.id}` === location.hash);
+  if (initial >= 0) chapter = initial;
 }
 render();
 if (import.meta.hot)

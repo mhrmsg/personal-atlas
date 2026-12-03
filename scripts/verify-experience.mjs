@@ -121,16 +121,25 @@ for (let t = 0; t < 8; t += 0.1) stages.update(t, [t, t, t, t]);
 assert(emitters >= 4, "All chapters contain luminous geometry");
 assert(stages.lightPools.flat().length >= 5, "All chapters cast warm light pools");
 
-const { cloudPalaceVistas } = await import(
+const { wildernessMeta } = await import(
   moduleUrl(read("celestial-content.ts"))
 );
-assert.equal(cloudPalaceVistas.length, 3, "Three Cloud Palace vistas configured");
-for (const vista of cloudPalaceVistas) {
-  const imgUrl = new URL(`../public/${vista.image.replace(/^\.\//, "")}`, import.meta.url);
-  const depUrl = new URL(`../public/${vista.depth.replace(/^\.\//, "")}`, import.meta.url);
-  assert(fs.existsSync(imgUrl) && fs.statSync(imgUrl).size > 50000, `Missing Cloud Palace plate: ${vista.id}`);
-  assert(fs.existsSync(depUrl) && fs.statSync(depUrl).size > 200, `Missing Cloud Palace depth map: ${vista.id}`);
-}
+assert.equal(wildernessMeta.id, "wilderness", "Wilderness metadata configured");
+assert(wildernessMeta.title.zh.length > 0 && wildernessMeta.title.en.length > 0);
+
+const wildernessSource = read("wilderness.ts")
+  .replace('from "three"', `from "${import.meta.resolve("three")}"`)
+  .replace(
+    'from "three/addons/utils/BufferGeometryUtils.js"',
+    `from "${import.meta.resolve("three/addons/utils/BufferGeometryUtils.js")}"`,
+  )
+  .replace('from "./motion"', `from "${motionUrl}"`);
+const { WildernessStage, hillHeight } = await import(moduleUrl(wildernessSource));
+assert(Number.isFinite(hillHeight(0, -10)), "Hillside height function is finite");
+const wilderness = new WildernessStage(4);
+wilderness.update(1.5, 0.016, true, { x: 0.1, y: -0.1 }, 0, 0, 0);
+assert(wilderness.stepWalk(0.25) === true, "Walking forward in wilderness succeeds");
+wilderness.dispose();
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );
