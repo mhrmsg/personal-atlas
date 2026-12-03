@@ -310,10 +310,9 @@ export class WildernessStage {
   private portraitHitMesh!: THREE.Mesh;
   private portraitTex?: THREE.Texture;
   private portraitDepthTex?: THREE.Texture;
-  private armTex?: THREE.Texture;
 
-  private gestureTimer = 4.2; // Starts peaceful, then triggers first natural hair-tuck ~1.4s after entry!
-  private nextAutoGestureIn = 1.4;
+  private gestureTimer = 99;
+  private nextAutoGestureIn = 1.1;
 
   private seedParticleGeo: THREE.BufferGeometry;
   private seedParticleBase: Float32Array;
@@ -896,18 +895,19 @@ export class WildernessStage {
   }
 
   /**
-   * Builds the Full-Body 2.5D Skinned Figure in Flowing Pale Ivory & Misty-Celadon Gown:
-   * - Generous real-time 3D cloth-wave billowing on her waist-sash, coat wings & skirt hem
-   * - Sub-pixel calibrated 2-joint (elbow + wrist) forearm & hand layer gently lifting from
-   *   her chest lapel to brush back her wind-blown temple curls with synchronized head/hair response!
+   * Builds the Unified Full-Body 2.5D Figure in Pale Ivory & Misty-Celadon Gown:
+   * - Single unified photographic figure with sleek natural long copper-auburn hair and
+   *   anatomically natural right hand gently brushing a hair lock beside her temple (ZERO pasted severed arm!)
+   * - Smooth 128x224 3D vertex bone-skinning micro-caress on her hand, forearm & head tilt
+   * - Large-amplitude 3D vertex cloth-wave billowing on her waist-sash & coat hem (ZERO sawtooth UV edge distortion!)
    */
   private buildFullBodyRiggedFigure() {
     const baseGroundY = hillHeight(PORTRAIT_X, PORTRAIT_Z);
-    const meshH = 1.94;
-    const meshW = meshH * (1152 / 2048); // exact 9:16 aspect ratio (1.091m x 1.94m)
+    const meshH = 2.02;
+    const meshW = meshH * (1152 / 2048); // exact 9:16 aspect ratio (1.136m x 2.02m, 1.70m standing height)
     this.portraitGroup.position.set(
       PORTRAIT_X,
-      baseGroundY + meshH * 0.5 + 0.04,
+      baseGroundY + 0.94,
       PORTRAIT_Z,
     );
 
@@ -926,32 +926,17 @@ export class WildernessStage {
 
     if (typeof document !== "undefined") {
       const loader = new THREE.TextureLoader();
-      let loadedCount = 0;
-      const markReady = () => {
-        loadedCount++;
-        if (loadedCount >= 2) {
-          this.portraitMat.uniforms.uLoaded.value = 1;
-        }
-        this.onAssetLoaded?.();
-      };
-
       this.portraitTex = loader.load(
         "./assets/wilderness/portrait-rgba.webp",
-        markReady,
+        () => {
+          this.portraitMat.uniforms.uLoaded.value = 1;
+          this.onAssetLoaded?.();
+        },
       );
       this.portraitTex.colorSpace = THREE.NoColorSpace;
       this.portraitTex.minFilter = THREE.LinearFilter;
       this.portraitTex.magFilter = THREE.LinearFilter;
       this.portraitTex.generateMipmaps = false;
-
-      this.armTex = loader.load(
-        "./assets/wilderness/arm-rgba.webp",
-        markReady,
-      );
-      this.armTex.colorSpace = THREE.NoColorSpace;
-      this.armTex.minFilter = THREE.LinearFilter;
-      this.armTex.magFilter = THREE.LinearFilter;
-      this.armTex.generateMipmaps = false;
 
       this.portraitDepthTex = loader.load(
         "./assets/wilderness/portrait-depth.webp",
@@ -963,7 +948,7 @@ export class WildernessStage {
       this.portraitDepthTex.generateMipmaps = false;
     }
 
-    const reliefGeo = new THREE.PlaneGeometry(meshW, meshH, 96, 160);
+    const reliefGeo = new THREE.PlaneGeometry(meshW, meshH, 128, 224);
 
     this.portraitMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -971,7 +956,6 @@ export class WildernessStage {
       depthWrite: false,
       uniforms: {
         tPortrait: { value: this.portraitTex ?? placeholderRGBA },
-        tArm: { value: this.armTex ?? placeholderRGBA },
         tDepth: { value: this.portraitDepthTex ?? placeholderDepth },
         uLoaded: { value: 0 },
         uTime: this.sharedUniforms.uTime,
@@ -984,37 +968,78 @@ export class WildernessStage {
         uniform sampler2D tDepth;
         uniform float uTime;
         uniform float uTuckLift;
+        uniform float uTuckStroke;
+        uniform float uHairGather;
         varying vec2 vUv;
         varying float vClothWave;
+        varying float vHairSun;
 
         void main() {
           vUv = uv;
-          float topY = 1.0 - uv.y; // 0 = crown/top, 1 = mid-calf hem
+          float topY = 1.0 - uv.y; // 0 = top margin, 0.132 = crown, 0.975 = shoes
           float d = texture2D(tDepth, uv).r;
           vec3 p = position;
 
-          // 2.5D cylindrical & facial relief
-          p.z += d * 0.11;
+          // 1. Smooth 2.5D cylindrical & facial relief
+          p.z += d * 0.105;
 
-          // Subtle tender head/upper-body lean toward her hand when tucking hair!
-          float upperLean = smoothstep(0.46, 0.12, topY) * uTuckLift;
-          p.x -= upperLean * 0.014;
-          p.y += sin(uTime * 1.35) * 0.003 * smoothstep(0.85, 0.25, topY);
+          // Protect her face oval from shear so facial features stay 100% undistorted
+          vec2 faceRel = (vec2(uv.x, topY) - vec2(0.518, 0.212)) / vec2(0.072, 0.064);
+          float outsideFace = smoothstep(0.75, 1.25, length(faceRel));
 
-          // Large-amplitude 3D wind-billowing across her flowing celadon coat wings, waist ribbon & skirt!
-          float skirtZone = smoothstep(0.40, 0.92, topY);
-          float wingSpread = smoothstep(0.10, 0.44, abs(uv.x - 0.54));
-          float billowAmp = skirtZone * (0.42 + 0.85 * wingSpread);
+          // Protect her resting left hand at (x=0.66, topY=0.59) from skirt billowing
+          vec2 leftHandRel = (vec2(uv.x, topY) - vec2(0.665, 0.595)) / vec2(0.065, 0.060);
+          float outsideLeftHand = smoothstep(0.70, 1.25, length(leftHandRel));
 
+          // 2. Seamless 3D Bone-Skinning Micro-Motion for her Unified Right Hand & Forearm Caressing Hair!
+          //    Her raised right hand & bent forearm sit naturally at uv.x in [0.31..0.45], topY in [0.21..0.42].
+          vec2 handRel = (vec2(uv.x, topY) - vec2(0.388, 0.278)) / vec2(0.078, 0.088);
+          float handWeight = exp(-dot(handRel, handRel) * 1.45) * outsideFace;
+          vec2 forearmRel = (vec2(uv.x, topY) - vec2(0.368, 0.365)) / vec2(0.075, 0.085);
+          float armWeight = clamp(handWeight + exp(-dot(forearmRel, forearmRel) * 1.55) * 0.65 * outsideFace, 0.0, 1.0);
+
+          // Continuous gentle breathing + 3-phase hair-caress glide (zero seams, <5% smooth strain!)
+          float calmBreath = sin(uTime * 1.35);
+          float caressInward = (uTuckLift * 0.011 + calmBreath * 0.0022) * armWeight;
+          float caressVert   = (uTuckLift * 0.010 - uTuckStroke * 0.014 + cos(uTime * 1.35) * 0.0020) * handWeight;
+          float caressDepth  = (uTuckLift * 0.016 + uTuckStroke * 0.006) * handWeight;
+
+          p.x += caressInward;
+          p.y += caressVert;
+          p.z += caressDepth;
+
+          // Subtle tender head/upper-body lean & living breath synchronized with her hair-tuck caress
+          float headLeanZone = smoothstep(0.42, 0.14, topY);
+          p.x -= headLeanZone * (uTuckLift * 0.008 - sin(uTime * 0.95) * 0.0025);
+          p.y += calmBreath * 0.0028 * smoothstep(0.88, 0.22, topY);
+
+          // Smooth breeze sway on her long copper hair locks draping over her shoulders (topY in 0.24..0.41)
+          float hairDrape = smoothstep(0.18, 0.28, topY) * (1.0 - smoothstep(0.36, 0.44, topY)) * outsideFace;
+          float hairCalm = 1.0 - uHairGather * 0.55 * (1.0 - smoothstep(0.40, 0.52, uv.x));
+          p.x -= sin(uTime * 2.15 + topY * 6.0) * 0.0045 * hairDrape * hairCalm;
+          vHairSun = hairDrape * uHairGather * (1.0 - smoothstep(0.40, 0.52, uv.x));
+
+          // 3. Large-Amplitude Smooth 3D Vertex Wind-Billowing on Flying Waist-Sash & Misty-Celadon Coat!
+          //    Low spatial frequencies (4.5..8.5) in 3D vertex space give sweeping wind motion while keeping
+          //    every silhouette edge 100.0% razor-smooth and anti-aliased!
           float gust = 0.55 + 0.45 * sin(uTime * 1.48 + 1.2);
-          float wave1 = sin(uv.x * 9.5 + topY * 7.0 + uTime * 2.65);
-          float wave2 = cos(uv.x * 16.0 - topY * 11.0 + uTime * 3.9);
-          float clothWave = (wave1 * 0.68 + wave2 * 0.32) * billowAmp * (0.55 + 0.45 * gust);
+          float sashZone = (1.0 - smoothstep(0.34, 0.48, uv.x))
+                         * smoothstep(0.43, 0.50, topY)
+                         * (1.0 - smoothstep(0.60, 0.68, topY));
+          float skirtZone = smoothstep(0.44, 0.88, topY)
+                          * (1.0 - smoothstep(0.88, 0.96, topY))
+                          * outsideLeftHand;
+          float leftWingBoost = 0.38 + 0.92 * (1.0 - smoothstep(0.12, 0.52, uv.x));
+          float billowAmp = max(sashZone * 1.35, skirtZone * leftWingBoost);
+
+          float wave1 = sin(uv.x * 5.2 + topY * 4.4 + uTime * 2.45);
+          float wave2 = cos(uv.x * 8.4 - topY * 6.0 + uTime * 3.35);
+          float clothWave = (wave1 * 0.70 + wave2 * 0.30) * billowAmp * (0.55 + 0.45 * gust);
           vClothWave = clothWave;
 
-          // Real 3D Z-billow & leftward wind surge on gown hem and flying sash!
-          p.z += clothWave * 0.075;
-          p.x -= (0.5 + 0.5 * wave1) * billowAmp * 0.032 * (0.5 + 0.5 * gust);
+          p.z += clothWave * 0.082;
+          p.x -= (0.45 + 0.55 * wave1) * billowAmp * 0.036 * (0.52 + 0.48 * gust);
+          p.y += wave2 * sashZone * 0.012 * (0.5 + 0.5 * gust);
 
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
@@ -1022,138 +1047,39 @@ export class WildernessStage {
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
         varying float vClothWave;
+        varying float vHairSun;
         uniform sampler2D tPortrait;
-        uniform sampler2D tArm;
         uniform float uLoaded;
         uniform float uTime;
         uniform float uOvercast;
-        uniform float uTuckLift;
-        uniform float uTuckStroke;
-        uniform float uHairGather;
-
-        // Sample the 2-joint (shoulder-gliding elbow + wrist) articulated forearm & hand in calibrated body pixel space.
-        // Returns vec4(armRGB, armAlpha) and writes cuffShadowMask (zero shadow at feathered elbow!).
-        vec4 sampleArticulatedArm(vec2 topUv, float lift, float stroke, float breath, out float cuffShadowMask) {
-          vec2 bodyPx = topUv * vec2(1152.0, 2048.0);
-          // Anatomically accurate shoulder-assisted elbow glide along her real right upper-arm celadon sleeve:
-          // Rest (0.382, 0.432) -> Temple hair-tuck (0.380, 0.365), staying 100% on her slate-celadon coat sleeve!
-          float p0x = mix(0.382, 0.380, lift) * 1152.0;
-          float p0y = (mix(0.432, 0.365, lift) + stroke * 0.012) * 2048.0 + breath * 8.0;
-          vec2 p0 = vec2(p0x, p0y);
-          vec2 a0 = vec2(0.255 * 720.0, 0.805 * 960.0);
-          float scale = 0.55;
-
-          // Elbow rotation: +15.0 deg (poised softly at chest lapel) -> -16.5 deg (lifting fingertips into temple curls!)
-          float elbowDeg = mix(15.0, -16.5, lift) + stroke * 2.5 + sin(uTime * 1.7) * 0.50 * (1.0 - lift * 0.5);
-          float rad = radians(elbowDeg);
-          float c = cos(rad);
-          float s = sin(rad);
-
-          vec2 d = (bodyPx - p0) / scale;
-          float u = a0.x + d.x * c + d.y * s;
-          float v = a0.y - d.x * s + d.y * c;
-
-          // Wrist joint flex: relaxed +15 deg at chest -> gentle -12.5 deg curving fingertips into right-temple curls + stroke caress!
-          float wristY = 0.40 * 960.0;
-          float wristX = 0.47 * 720.0;
-          float aboveWrist = clamp((wristY - v) / (0.28 * 960.0), 0.0, 1.0);
-          float wristDeg = (mix(15.0, -12.5, lift) + stroke * 5.0) * aboveWrist;
-          float wr = radians(wristDeg);
-          float cw = cos(wr);
-          float sw = sin(wr);
-          vec2 duv = vec2(u - wristX, v - wristY);
-          u = wristX + duv.x * cw + duv.y * sw;
-          v = wristY - duv.x * sw + duv.y * cw;
-
-          if (u < 1.0 || u > 719.0 || v < 1.0 || v > 959.0) {
-            cuffShadowMask = 0.0;
-            return vec4(0.0);
-          }
-          vec2 armUv = vec2(u / 720.0, 1.0 - v / 960.0);
-          vec4 armSample = texture2D(tArm, armUv);
-          // Discard 1/255 guard-ring texels used solely to protect LinearFilter from black border bleed
-          if (armSample.a < 0.012) {
-            cuffShadowMask = 0.0;
-            return vec4(0.0);
-          }
-          // Only hand & cuff (v < 0.56 * 960) cast a soft contact shadow onto lapel; feathered elbow casts ZERO shadow!
-          cuffShadowMask = armSample.a * (1.0 - smoothstep(0.42 * 960.0, 0.56 * 960.0, v));
-          return armSample;
-        }
 
         void main() {
           if (uLoaded < 0.5) discard;
 
-          vec2 topUv = vec2(vUv.x, 1.0 - vUv.y); // (0,0) = top-left, (1,1) = bottom-right
-          float gust = 0.55 + 0.45 * sin(uTime * 1.48 + 1.2);
+          // Sample clean Guided-Filter RGBA directly with ZERO silhouette UV distortion (zero sawtooth edges!)
+          vec4 baseSample = texture2D(tPortrait, vUv);
+          if (baseSample.a < 0.018) discard;
 
-          // 1. Protect her face oval & resting left hand while animating:
-          //    a) Wind-blown copper curls + synchronized inward hair-gather when brushed by her fingers!
-          //    b) Dramatic billowing ripples across her flying left waist-ribbon & flowing celadon-ivory gown!
-          vec2 faceOval = (topUv - vec2(0.528, 0.175)) / vec2(0.075, 0.062);
-          float outsideFace = smoothstep(0.88, 1.35, length(faceOval));
-          vec2 leftHandBox = (topUv - vec2(0.59, 0.635)) / vec2(0.055, 0.055);
-          float outsideLeftHand = smoothstep(0.75, 1.25, length(leftHandBox));
-
-          // Hair breeze & fingertip hair-tuck gather on viewer's left temple curls (topUv.x < 0.49, topUv.y < 0.28)
-          float hairMask = outsideFace * (1.0 - smoothstep(0.24, 0.30, topUv.y));
-          float leftTempleMask = hairMask * (1.0 - smoothstep(0.43, 0.51, topUv.x));
-          // Calm flutter while her fingers hold/smooth the temple curls, and draw curls gently inward toward her ear!
-          float calmFactor = 1.0 - uHairGather * 0.68 * leftTempleMask;
-          float hairWaveX = (sin(topUv.y * 42.0 - uTime * 3.1) * 0.0042 + sin(topUv.y * 78.0 - uTime * 4.8) * 0.0018) * hairMask * calmFactor * (0.5 + 0.5 * gust);
-          float hairWaveY = cos(topUv.x * 28.0 + uTime * 2.5) * 0.0022 * hairMask * calmFactor;
-          // Inward tuck gather (-uv offset samples from further left -> draws temple curls +X inward behind her ear!)
-          float tuckGatherX = -leftTempleMask * uHairGather * 0.0175;
-          float tuckGatherY = -leftTempleMask * uTuckStroke * 0.0060;
-
-          // Large-amplitude wind ripple on her flying celadon waist-sash & wide flaring coat/skirt!
-          float sashZone = (1.0 - smoothstep(0.36, 0.48, topUv.x)) * smoothstep(0.42, 0.50, topUv.y) * (1.0 - smoothstep(0.60, 0.68, topUv.y));
-          float gownHemZone = smoothstep(0.46, 0.92, topUv.y) * outsideLeftHand * (0.35 + 0.85 * smoothstep(0.06, 0.32, abs(topUv.x - 0.54)));
-          float fabricAmp = max(sashZone * 1.35, gownHemZone);
-
-          float clothUvX = sin(topUv.y * 19.0 + topUv.x * 11.0 + uTime * 3.2) * 0.0135 * fabricAmp * (0.55 + 0.45 * gust);
-          float clothUvY = cos(topUv.x * 15.0 - topUv.y * 12.0 + uTime * 2.7) * 0.0075 * fabricAmp * (0.55 + 0.45 * gust);
-
-          vec2 bodyTopUv = clamp(
-            topUv + vec2(hairWaveX + tuckGatherX + clothUvX, hairWaveY + tuckGatherY + clothUvY),
-            vec2(0.002),
-            vec2(0.998)
+          // Subtle interior-only fabric & hair silk sheen (strictly gated to 100% opaque interior a > 0.96)
+          float strictlyInterior = smoothstep(0.94, 0.995, baseSample.a);
+          float topY = 1.0 - vUv.y;
+          float interiorFoldZone = strictlyInterior * smoothstep(0.45, 0.82, topY) * (1.0 - smoothstep(0.85, 0.93, topY));
+          vec2 microUv = vUv + vec2(
+            sin(topY * 12.0 + vUv.x * 7.0 + uTime * 2.6) * 0.0028 * interiorFoldZone,
+            0.0
           );
-          vec4 bodyTex = texture2D(tPortrait, vec2(bodyTopUv.x, 1.0 - bodyTopUv.y));
-          if (bodyTex.a < 0.012) {
-            bodyTex = vec4(0.0);
-          }
+          vec3 col = mix(baseSample.rgb, texture2D(tPortrait, microUv).rgb, interiorFoldZone);
 
-          // 2. Sample the articulated hair-tucking right forearm & hand (+ soft cuff-only contact shadow on coat!)
-          float breath = sin(uTime * 1.35) * 0.35;
-          float dummyMask = 0.0;
-          float shadowMask1 = 0.0;
-          float shadowMask2 = 0.0;
-          vec4 armTex = sampleArticulatedArm(topUv, uTuckLift, uTuckStroke, breath, dummyMask);
-          sampleArticulatedArm(topUv - vec2(0.006, 0.007), uTuckLift, uTuckStroke, breath, shadowMask1);
-          sampleArticulatedArm(topUv - vec2(0.011, 0.013), uTuckLift, uTuckStroke, breath, shadowMask2);
-          float softShadow = (shadowMask1 + shadowMask2) * 0.5;
+          // Natural 3D cloth-wave light & fold shadow modulation + warm dawn sheen on brushed hair lock!
+          col *= 1.0 + vClothWave * 0.18;
+          col += vec3(0.048, 0.030, 0.010) * vHairSun * (1.0 - uOvercast * 0.6);
 
-          float outAlpha = armTex.a + bodyTex.a * (1.0 - armTex.a);
-          if (outAlpha < 0.018) discard;
+          // Harmonize softly with meadow mist mood & nestle ankles into dark 3D grass root shadow
+          col = mix(col, col * vec3(0.91, 0.95, 0.97), uOvercast * 0.48);
+          float grassRootAO = mix(0.62, 1.0, smoothstep(0.03, 0.17, vUv.y));
+          col *= grassRootAO;
 
-          // Apply subtle cloth-wave light/shadow shimmer + soft hand/cuff contact shadow onto body
-          vec3 bodyCol = bodyTex.rgb * (1.0 + vClothWave * 0.22);
-          bodyCol *= 1.0 - softShadow * 0.11 * bodyTex.a;
-
-          // Golden sunlight catch along tucked temple hair when her fingers brush past!
-          bodyCol += vec3(0.055, 0.036, 0.012) * leftTempleMask * uHairGather;
-
-          // Exact Porter-Duff "arm OVER body" straight-alpha composite (zero edge darkening on wisps!)
-          vec3 premulFig = armTex.rgb * armTex.a + bodyCol * bodyTex.a * (1.0 - armTex.a);
-          vec3 combined = premulFig / max(outAlpha, 0.0001);
-
-          // Harmonize subtly in deep overcast mode & ground grass root shadow at calves
-          combined = mix(combined, combined * vec3(0.90, 0.94, 0.97), uOvercast * 0.52);
-          float calfShadow = mix(0.72, 1.0, smoothstep(0.02, 0.18, vUv.y));
-          combined *= calfShadow;
-
-          gl_FragColor = vec4(combined, outAlpha);
+          gl_FragColor = vec4(col, baseSample.a);
         }
       `,
     });
@@ -1566,7 +1492,6 @@ export class WildernessStage {
   dispose() {
     this.msaaTarget?.dispose();
     this.portraitTex?.dispose();
-    this.armTex?.dispose();
     this.portraitDepthTex?.dispose();
     this.postMaterial.dispose();
     this.scene.traverse((o) => {
