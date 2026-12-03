@@ -31,17 +31,21 @@
     color 0.6s ease,
     background-color 0.6s ease;
 }
-html[data-realm="celestial"][data-palette="morning"] {
-  --paper: #eaf1ef;
-  --paper-fade: #eaf1efe0;
-  --paper-soft: #eaf1ef55;
-  --paper-tint: #eaf1efcc;
-  --paper-solid: #eaf1eff2;
-  --ink: #2c3b3a;
-  --soft: #677d7b;
-  --muted-copy: #4c6361;
-  --rust: #965a3e;
-  --line: #6b858248;
+html[data-realm="celestial"] #project-entry {
+  top: 28px !important;
+  left: 36px !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background: rgba(16, 24, 34, 0.34) !important;
+  color: rgba(245, 247, 250, 0.92) !important;
+  backdrop-filter: blur(10px);
+  letter-spacing: 2px !important;
+}
+html[data-realm="celestial"] #project-entry:hover {
+  background: rgba(16, 24, 34, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  color: #ffffff !important;
 }
 html[data-palette="twilight"] {
   --paper: #1d242f;
@@ -66,11 +70,6 @@ html[data-palette="blueprint"] {
   --muted-copy: #bfd1df;
   --rust: #eab969;
   --line: #d4e4f238;
-}
-html[data-realm="celestial"][data-palette="morning"] #project-entry {
-  color: var(--ink) !important;
-  background: var(--paper-tint) !important;
-  border-bottom-color: var(--line) !important;
 }
 html[data-palette="twilight"] #project-entry,
 html[data-palette="blueprint"] #project-entry {
@@ -328,13 +327,13 @@ svg {
   gap: 16px;
   padding-top: 8px;
 }
-.realm-button {
+.enter-palace-top {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: 11px;
-  letter-spacing: 2px;
-  padding: 5px 11px;
+  letter-spacing: 2.5px;
+  padding: 5px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper-tint);
@@ -342,14 +341,189 @@ svg {
     color 0.3s,
     border-color 0.3s;
 }
-.realm-button:hover {
+.enter-palace-top:hover {
   color: var(--rust);
   border-color: var(--rust);
 }
-.realm-tag {
+
+/* =========================================================================
+   Full-Bleed Unobstructed Cloud Palace Mode (hides all 01-04 & paper chrome)
+   ========================================================================= */
+.experience[data-realm="celestial"] .paper-overlay,
+.experience[data-realm="celestial"] .frame-lines,
+.experience[data-realm="celestial"] .hud-header,
+.experience[data-realm="celestial"] .hud-footer,
+.experience[data-realm="celestial"] .chapter-title,
+.experience[data-realm="celestial"] .world-caption,
+.experience[data-realm="celestial"] .landmark-pins,
+.experience[data-realm="celestial"] .compass,
+.experience[data-realm="celestial"] .scene-controls,
+.experience[data-realm="celestial"] .map-grid,
+.experience[data-realm="celestial"]::after {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  transition:
+    opacity 0.55s ease,
+    visibility 0.55s ease;
+}
+
+.palace-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.8s ease 0.2s,
+    visibility 0.8s ease;
+}
+.experience[data-realm="celestial"] .palace-hud {
+  opacity: 1;
+  visibility: visible;
+}
+.palace-top-right {
+  position: absolute;
+  top: 28px;
+  right: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+.palace-return,
+.palace-lang {
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(16, 24, 34, 0.34);
+  color: rgba(246, 248, 250, 0.92);
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  letter-spacing: 2px;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease;
+}
+.palace-return:hover,
+.palace-lang:hover {
+  background: rgba(16, 24, 34, 0.58);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.palace-inscription {
+  position: absolute;
+  left: 40px;
+  bottom: 36px;
+  max-width: 460px;
+  color: #f6f7f8;
+  text-shadow:
+    0 2px 20px rgba(8, 14, 22, 0.76),
+    0 1px 5px rgba(8, 14, 22, 0.64);
+  transition:
+    opacity 0.32s ease,
+    transform 0.35s ease,
+    color 0.45s ease,
+    text-shadow 0.45s ease;
+}
+.palace-inscription.is-fading {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.palace-seal {
+  display: block;
   font-family: var(--serif);
   font-size: 10px;
-  color: var(--rust);
+  letter-spacing: 3.5px;
+  color: rgba(244, 236, 220, 0.86);
+  transition: color 0.45s ease;
+}
+.palace-title {
+  font-weight: 400;
+  font-size: clamp(24px, 2.5vw, 34px);
+  letter-spacing: 6px;
+  margin-top: 8px;
+  line-height: 1.35;
+}
+.palace-poem {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.9;
+  letter-spacing: 1.4px;
+  color: rgba(242, 245, 248, 0.9);
+  transition: color 0.45s ease;
+}
+.palace-hud[data-vista="1"] .palace-inscription {
+  color: #18232e;
+  text-shadow:
+    0 1px 16px rgba(244, 248, 252, 0.95),
+    0 0 5px rgba(255, 255, 255, 0.9);
+}
+.palace-hud[data-vista="1"] .palace-seal {
+  color: rgba(34, 48, 62, 0.78);
+}
+.palace-hud[data-vista="1"] .palace-poem {
+  color: rgba(24, 35, 46, 0.88);
+}
+.palace-rail {
+  position: absolute;
+  right: 38px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+.palace-sliver {
+  width: 18px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+}
+.palace-sliver::after {
+  content: "";
+  width: 2px;
+  height: 18px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.48);
+  transition:
+    height 0.3s ease,
+    background 0.3s ease;
+}
+.palace-sliver:hover::after,
+.palace-sliver.is-active::after {
+  height: 28px;
+  background: rgba(255, 255, 255, 0.96);
+}
+.palace-whisper {
+  position: absolute;
+  right: 38px;
+  bottom: 38px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(246, 248, 250, 0.86);
+  text-shadow:
+    0 2px 14px rgba(8, 12, 18, 0.82),
+    0 1px 4px rgba(8, 12, 18, 0.72);
+  transition:
+    color 0.45s ease,
+    text-shadow 0.45s ease;
+}
+.palace-hud[data-vista="2"] .palace-whisper {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(12, 16, 22, 0.38);
+  backdrop-filter: blur(6px);
+}
+.palace-hud[data-vista="1"] .palace-whisper {
+  color: rgba(24, 35, 46, 0.82);
+  text-shadow:
+    0 1px 12px rgba(244, 248, 252, 0.95),
+    0 0 4px rgba(255, 255, 255, 0.88);
 }
 .portal-button {
   order: 6;
@@ -1487,11 +1661,45 @@ html[lang="en"] .index-inner nav em {
   .header-right {
     gap: 10px;
   }
-  .realm-button {
+  .enter-palace-top {
     font-size: 9px;
     letter-spacing: 1px;
-    padding: 4px 8px;
-    gap: 4px;
+    padding: 4px 9px;
+  }
+  html[data-realm="celestial"] #project-entry {
+    top: 18px !important;
+    left: 18px !important;
+    padding: 5px 11px !important;
+    font-size: 10px !important;
+  }
+  .palace-top-right {
+    top: 18px;
+    right: 18px;
+    gap: 6px;
+  }
+  .palace-return,
+  .palace-lang {
+    padding: 5px 11px;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .palace-inscription {
+    left: 20px;
+    right: 48px;
+    bottom: 24px;
+  }
+  .palace-title {
+    font-size: 22px;
+    letter-spacing: 4px;
+  }
+  .palace-poem {
+    font-size: 11px;
+  }
+  .palace-rail {
+    right: 18px;
+  }
+  .palace-whisper {
+    display: none;
   }
   .language-button {
     font-size: 9px;

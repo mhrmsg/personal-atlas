@@ -121,38 +121,16 @@ for (let t = 0; t < 8; t += 0.1) stages.update(t, [t, t, t, t]);
 assert(emitters >= 4, "All chapters contain luminous geometry");
 assert(stages.lightPools.flat().length >= 5, "All chapters cast warm light pools");
 
-const celestialContentUrl = moduleUrl(read("celestial-content.ts"));
-const terrainUrl = moduleUrl(read("terrain.ts"));
-const celestialSource = read("celestial.ts")
-  .replace('from "three"', `from "${import.meta.resolve("three")}"`)
-  .replace(
-    'from "three/addons/utils/BufferGeometryUtils.js"',
-    `from "${import.meta.resolve("three/addons/utils/BufferGeometryUtils.js")}"`,
-  )
-  .replaceAll('from "./celestial-content"', `from "${celestialContentUrl}"`)
-  .replace('from "./terrain"', `from "${terrainUrl}"`)
-  .replace('from "./motion"', `from "${motionUrl}"`);
-const { createCelestialRealm } = await import(moduleUrl(celestialSource));
-const celestial = createCelestialRealm(materials);
-let celestialMeshes = 0;
-celestial.root.traverse((mesh) => {
-  if (!mesh.isMesh) return;
-  celestialMeshes++;
-  assert(
-    [...mesh.geometry.attributes.position.array].every(Number.isFinite),
-    "All celestial vertices must be finite",
-  );
-  mesh.geometry.computeBoundingSphere();
-  assert(
-    Number.isFinite(mesh.geometry.boundingSphere.radius),
-    "Celestial bounding sphere radius must be finite",
-  );
-});
-for (let t = 0; t < 8; t += 0.2) celestial.update(t, [t, t, t, t]);
-assert(celestialMeshes >= 10, "Celestial realm builds merged architectural stages");
-celestial.root.traverse((mesh) => {
-  if (mesh.isMesh) mesh.geometry.dispose();
-});
+const { cloudPalaceVistas } = await import(
+  moduleUrl(read("celestial-content.ts"))
+);
+assert.equal(cloudPalaceVistas.length, 3, "Three Cloud Palace vistas configured");
+for (const vista of cloudPalaceVistas) {
+  const imgUrl = new URL(`../public/${vista.image.replace(/^\.\//, "")}`, import.meta.url);
+  const depUrl = new URL(`../public/${vista.depth.replace(/^\.\//, "")}`, import.meta.url);
+  assert(fs.existsSync(imgUrl) && fs.statSync(imgUrl).size > 50000, `Missing Cloud Palace plate: ${vista.id}`);
+  assert(fs.existsSync(depUrl) && fs.statSync(depUrl).size > 200, `Missing Cloud Palace depth map: ${vista.id}`);
+}
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );
