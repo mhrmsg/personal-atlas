@@ -6,14 +6,22 @@ import { smooth } from "./motion";
 type Update = (time: number, action: number) => void;
 type Vec = [number, number, number];
 
-// A miniature stage for each memory. All assets are original procedural geometry.
+// Four richly detailed miniature stages with articulated characters and interactive 3D performances.
 export function createLandmarks(materials: THREE.ShaderMaterial[]) {
   const updates: Update[][] = [[], [], [], []];
   let stage = 0;
   const groups: THREE.Group[] = [];
   const lightPools: LightPool[][] = [[], [], [], []];
-  const palette = { stone: 7, ink: 6, clay: 8, sage: 9, skin: 10, paper: 4 };
-  const { stone, ink, clay, sage, skin, paper } = palette;
+  const palette = {
+    stone: 7,
+    ink: 6,
+    clay: 8,
+    sage: 9,
+    skin: 10,
+    paper: 4,
+    water: 5,
+  };
+  const { stone, ink, clay, sage, skin, paper, water } = palette;
   const warm = 14;
   function shadow(
     parent: THREE.Object3D,
@@ -107,11 +115,31 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     box(g, [0.45, 0.035, 0.6], [0, 0.12, 0], mat);
     return g;
   }
-  function mug(p: THREE.Object3D, at: Vec) {
+  function mug(p: THREE.Object3D, at: Vec, withSteam = false) {
     const g = group(p, at);
     cyl(g, 0.13, 0.25, [0, 0.125, 0], paper);
     cyl(g, 0.095, 0.008, [0, 0.253, 0], ink);
     ring(g, 0.09, 0.023, [0.14, 0.14, 0], paper);
+    if (withSteam) {
+      const wisps: THREE.Mesh[] = [];
+      for (let i = 0; i < 3; i++) {
+        const w = ball(p, 0.045, [at[0], at[1] + 0.36 + i * 0.16, at[2]], paper);
+        w.userData.dynamic = true;
+        wisps.push(w);
+      }
+      updates[stage].push((time) => {
+        wisps.forEach((w, i) => {
+          const cycle = (time * 0.45 + i * 0.33) % 1;
+          w.position.set(
+            at[0] + Math.sin(time * 1.8 + i * 2) * 0.06,
+            at[1] + 0.32 + cycle * 0.62,
+            at[2] + Math.cos(time * 1.5 + i) * 0.04,
+          );
+          const s = Math.sin(cycle * Math.PI) * 1.15;
+          w.scale.set(s * 0.85, s * 1.35, s * 0.85);
+        });
+      });
+    }
   }
   function laptop(p: THREE.Object3D, at: Vec, rotation = 0) {
     const g = group(p, at);
@@ -143,6 +171,7 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     lightPools[stage].push({
       position: [at[0] + 0.38, at[1] + 0.005, at[2]],
       size: [2.3, 1.6],
+      coneHeight: 0.85,
     });
   }
   function table(p: THREE.Object3D, at: Vec, w: number, d: number, h = 1.5) {
@@ -258,13 +287,13 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
       box(cap, [0.67, 0.065, 0.67], [0, 0.07, 0], ink).rotation.y = 0.3;
       rod(cap, [0, 0.12, 0], [0.33, 0.12, 0.27], 0.015, clay);
       rod(cap, [0.33, 0.12, 0.27], [0.33, -0.18, 0.27], 0.02, clay);
-      updates[stage].push((time, action) => {
+      updates[stage].push((_time, action) => {
         const toss =
-          action > 0 ? Math.sin(Math.min(action / 2.4, 1) * Math.PI) : 0;
-        cap.position.y = 2.43 + toss * 2.4;
-        cap.rotation.z = toss * 0.8;
-        cap.rotation.y = toss * 3.3;
-        arms[1].rotation.z = -0.25 - toss * 2.2;
+          action > 0 ? Math.sin(Math.min(action / 2.6, 1) * Math.PI) : 0;
+        cap.position.y = 2.43 + toss * 2.65;
+        cap.rotation.z = toss * 0.85;
+        cap.rotation.y = toss * 3.8;
+        arms[1].rotation.z = -0.25 - toss * 2.25;
       });
       const scroll = cyl(body, 0.065, 0.6, [-0.48, -0.03, 0.18], paper);
       scroll.rotation.z = 0.3;
@@ -302,12 +331,14 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
   }
   function plinth(g: THREE.Group, w = 12, d = 10) {
     box(g, [w, 0.55, d], [0, -0.3, 0], stone);
-    box(g, [w + 0.2, 0.1, d + 0.2], [0, -0.02, 0], paper);
+    box(g, [w + 0.24, 0.1, d + 0.24], [0, -0.02, 0], paper);
     for (let x = -w / 2; x <= w / 2; x += 1)
       box(g, [0.016, 0.012, d], [x, 0.04, 0], 1);
     for (let z = -d / 2; z <= d / 2; z += 1)
       box(g, [w, 0.012, 0.016], [0, 0.04, z], 1);
   }
+
+  // Stage 01: Campus Clocktower, Courtyard Fountain & Swirling Autumn Leaves
   function campus(g: THREE.Group) {
     plinth(g, 15, 12);
     shadow(g, 0, -1.6, 15, 8);
@@ -362,16 +393,30 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     );
     box(g, [1.65, 2, 1.65], [0, 5.6, -2], stone);
     box(g, [1.9, 0.2, 1.9], [0, 6.6, -2], paper);
-    shape(g, new THREE.ConeGeometry(1.4, 1.2, 4), 3, [0, 7.3, -2]).rotation.y =
+    shape(g, new THREE.ConeGeometry(1.4, 1.35, 4), 3, [0, 7.38, -2]).rotation.y =
       Math.PI / 4;
-    cyl(g, 0.45, 0.05, [0, 5.85, -1.15], paper).rotation.x = Math.PI / 2;
+    rod(g, [0, 8.05, -2], [0, 8.65, -2], 0.025, ink);
+    cyl(g, 0.45, 0.05, [0, 5.85, -1.15], warm).rotation.x = Math.PI / 2;
     ring(g, 0.45, 0.035, [0, 5.85, -1.1], ink);
-    rod(g, [0, 5.85, -1.06], [0, 6.14, -1.06], 0.022);
+    const clockHand = group(g, [0, 5.85, -1.06], true);
+    rod(clockHand, [0, 0, 0], [0, 0.29, 0], 0.022);
     rod(g, [0, 5.85, -1.06], [0.22, 5.75, -1.06], 0.022);
+
+    // Courtyard stone basin fountain
+    cyl(g, 1.05, 0.28, [-4.2, 0.16, 4.1], stone, 1.12);
+    cyl(g, 0.9, 0.06, [-4.2, 0.29, 4.1], water);
+    cyl(g, 0.16, 0.58, [-4.2, 0.42, 4.1], paper, 0.1);
+    cyl(g, 0.36, 0.08, [-4.2, 0.72, 4.1], stone, 0.42);
+
     for (const x of [-5.8, 5.8]) {
       plant(g, x, 3.7, 0, 1.2);
       rod(g, [x, 0, 1.6], [x, 3, 1.6], 0.055);
-      ball(g, 0.2, [x, 3.1, 1.6], paper);
+      ball(g, 0.22, [x, 3.12, 1.6], warm);
+      lightPools[stage].push({
+        position: [x, 0.05, 1.6],
+        size: [2.6, 2.6],
+        coneHeight: 2.9,
+      });
     }
     person(g, [0, 0.1, 3.1], { graduate: true, coat: ink });
     person(g, [-2, 0.1, 2.5], {
@@ -386,7 +431,31 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
       yaw: -0.4,
       phase: 2.5,
     });
-    // Campus bench, books and bicycle beside the courtyard.
+
+    // Swirling paper/ginkgo leaves in courtyard breeze (bursting higher during cap toss)
+    const leaves: THREE.Mesh[] = [];
+    const leafGeo = new THREE.BoxGeometry(0.16, 0.015, 0.11);
+    for (let i = 0; i < 10; i++) {
+      const lf = new THREE.Mesh(leafGeo, materials[i % 2 === 0 ? clay : warm]);
+      lf.userData.dynamic = true;
+      g.add(lf);
+      leaves.push(lf);
+    }
+    updates[stage].push((time, action) => {
+      clockHand.rotation.z = -time * 0.08;
+      const burst = action > 0 ? Math.sin(Math.min(action / 4, 1) * Math.PI) : 0;
+      leaves.forEach((lf, i) => {
+        const a = time * 0.55 + i * 0.63 + burst * 1.6;
+        const r = 1.8 + (i % 4) * 0.85 + burst * 0.9;
+        lf.position.set(
+          Math.cos(a) * r,
+          1.2 + ((i * 0.37 + time * 0.28) % 2.8) + burst * 1.9,
+          2.2 + Math.sin(a * 0.9) * r * 0.65,
+        );
+        lf.rotation.set(time * 1.8 + i, a, Math.sin(time * 2.4 + i) * 0.7);
+      });
+    });
+
     box(g, [2, 0.15, 0.65], [-4.1, 0.8, 2.1], clay);
     box(g, [2, 0.6, 0.1], [-4.1, 1.12, 1.8], clay);
     for (const x of [-4.8, -3.4]) rod(g, [x, 0, 2.1], [x, 0.8, 2.1], 0.05);
@@ -424,13 +493,35 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     rod(bike, [0.5, 0.65, 0], [0.48, 1, 0], 0.035);
     rod(bike, [0.48, 1, 0], [0.48, 1, 0.3], 0.035);
   }
+
+  // Stage 02: Drone Survey Pad, LiDAR Scan Ring & Spinning Anemometer
   function droneSite(g: THREE.Group) {
     plinth(g, 13, 11);
-    cyl(g, 2.65, 0.1, [-1, 0.12, 0.3], sage);
-    ring(g, 2.35, 0.045, [-1, 0.19, 0.3], paper).rotation.x = Math.PI / 2;
+    cyl(g, 2.75, 0.1, [-1, 0.12, 0.3], sage);
+    ring(g, 2.4, 0.045, [-1, 0.19, 0.3], paper).rotation.x = Math.PI / 2;
+    ring(g, 1.7, 0.025, [-1, 0.19, 0.3], paper).rotation.x = Math.PI / 2;
     for (const x of [-1.6, -0.4])
       box(g, [0.17, 0.02, 1.7], [x, 0.19, 0.3], paper);
     box(g, [1.3, 0.02, 0.17], [-1, 0.19, 0.3], paper);
+
+    // Perimeter landing pad beacons
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const bx = -1 + Math.cos(a) * 2.58,
+        bz = 0.3 + Math.sin(a) * 2.58;
+      cyl(g, 0.09, 0.14, [bx, 0.16, bz], ink);
+      ball(g, 0.075, [bx, 0.25, bz], warm);
+    }
+    lightPools[stage].push({
+      position: [-1, 0.19, 0.3],
+      size: [4.8, 4.8],
+      coneHeight: 3.3,
+    });
+
+    // Animated LiDAR scan ring sweeping across the pad
+    const scanRing = group(g, [-1, 0.22, 0.3], true);
+    ring(scanRing, 1.2, 0.032, [0, 0, 0], warm).rotation.x = Math.PI / 2;
+
     const aircraft = group(g, [-1, 3.7, 0.3], true);
     const aircraftShadow = group(g, [-1, 0.21, 0.3], true);
     shadow(aircraftShadow, 0, 0, 5.4, 4.5, 0);
@@ -454,7 +545,7 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
         box(rotor, [0.13, 0.025, 1.55], [0, 0, 0], ink);
         cyl(rotor, 0.08, 0.06, [0, 0.04, 0], clay);
         rotors.push(rotor);
-        ball(aircraft, 0.085, [x * 1.5, -0.1, z * 1.35], clay);
+        ball(aircraft, 0.085, [x * 1.5, -0.1, z * 1.35], warm);
       }
     for (const x of [-0.48, 0.48]) {
       rod(aircraft, [x, -0.15, -0.35], [x, -0.7, -0.5], 0.045);
@@ -463,12 +554,33 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     }
     ball(aircraft, 0.14, [0, -0.36, 0.5], ink);
     box(aircraft, [0.35, 0.3, 0.32], [0, -0.52, 0.65], ink);
-    cyl(aircraft, 0.11, 0.08, [0, -0.52, 0.84], sage).rotation.x = Math.PI / 2;
+    cyl(aircraft, 0.11, 0.08, [0, -0.52, 0.84], warm).rotation.x = Math.PI / 2;
+
     person(g, [3.1, 0.1, 2.5], { coat: clay, pose: "remote", yaw: -0.65 });
     person(g, [3.2, 0.1, -1.2], { coat: sage, yaw: -0.5, phase: 2 });
     table(g, [-3.3, 0, -3.2], 3, 1.3, 1.3);
     deskLamp(g, [-2.2, 1.43, -3.5]);
     laptop(g, [-3.5, 1.43, -3.2], -0.15);
+
+    // Spinning weather anemometer alongside field desk
+    rod(g, [-5.2, 0, -3.2], [-5.2, 2.8, -3.2], 0.035, ink);
+    const anemometer = group(g, [-5.2, 2.82, -3.2], true);
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;
+      rod(
+        anemometer,
+        [0, 0, 0],
+        [Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38],
+        0.02,
+      );
+      ball(
+        anemometer,
+        0.075,
+        [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4],
+        clay,
+      );
+    }
+
     box(g, [1.1, 0.5, 0.75], [-4, 0.3, 3.2], ink);
     box(g, [0.4, 0.1, 0.1], [-4, 0.6, 3.2], stone);
     for (const x of [-4.4, -3.6])
@@ -492,30 +604,38 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     );
     fabric.rotation.z = Math.PI / 2;
     ring(sock, 0.23, 0.025, [0, 0, 0], paper).rotation.y = Math.PI / 2;
+
     updates[stage].push((time, action) => {
       const flight =
         action > 0 ? Math.sin(Math.min(action / 6, 1) * Math.PI) : 0;
+      const arc = action > 0 ? (action / 6) * Math.PI * 2 : 0;
       aircraft.position.set(
-        -1 + Math.sin(time * 0.65) * 0.16 + flight * 1.1,
-        3.7 + Math.sin(time * 1.8) * 0.15 + flight * 2,
-        0.3 + Math.cos(time * 0.7) * 0.12,
+        -1 + Math.sin(time * 0.65) * 0.16 + Math.sin(arc) * flight * 1.45,
+        3.7 + Math.sin(time * 1.8) * 0.15 + flight * 2.2,
+        0.3 + Math.cos(time * 0.7) * 0.12 + Math.cos(arc * 2) * flight * 0.85,
       );
       aircraftShadow.position.x = aircraft.position.x + 0.3;
       aircraftShadow.position.z = aircraft.position.z + 0.2;
-      aircraftShadow.scale.setScalar(1 + flight * 0.22);
+      aircraftShadow.scale.setScalar(1 + flight * 0.25);
       aircraft.rotation.set(
-        Math.sin(time * 1.4) * 0.035,
-        Math.sin(time * 0.3) * 0.12 + flight * 0.6,
-        Math.cos(time) * 0.03,
+        Math.sin(time * 1.4) * 0.035 + Math.cos(arc) * flight * 0.08,
+        Math.sin(time * 0.3) * 0.12 + flight * 0.75,
+        Math.cos(time) * 0.03 - Math.sin(arc) * flight * 0.1,
       );
-      rotors.forEach((r, i) => (r.rotation.y = time * (i % 2 ? 34 : -34)));
+      scanRing.position.x = aircraft.position.x;
+      scanRing.position.z = aircraft.position.z;
+      const pulse = 0.55 + ((time * 0.65) % 1) * (0.95 + flight * 0.55);
+      scanRing.scale.setScalar(pulse);
+      rotors.forEach((r, i) => (r.rotation.y = time * (i % 2 ? 36 : -36)));
+      anemometer.rotation.y = time * (3.2 + flight * 4);
       sock.rotation.y = Math.sin(time * 1.4) * 0.18;
       sock.rotation.z = Math.sin(time * 2) * 0.07;
     });
   }
+
+  // Stage 03: Atelier Meeting Room, Floating 3D Polyhedron & Steaming Coffee Mugs
   function meeting(g: THREE.Group) {
     plinth(g, 13, 11);
-    // A roofless room keeps the people and tabletop readable from the travel camera.
     box(g, [13, 4.8, 0.22], [0, 2.4, -5.3], stone);
     box(g, [0.22, 2, 8], [-6.4, 1, -1.3], stone);
     box(g, [12.7, 0.12, 0.08], [0, 0.25, -5.14], clay);
@@ -540,6 +660,30 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     }
     box(g, [1.5, 0.06, 0.02], [-0.5, 3.55, -4.91], ink);
     table(g, [0, 0, 0], 5.8, 2.3, 1.45);
+
+    // Floating 3D Architectural Polyhedron & Gimbal Rings above center of table
+    cyl(g, 0.32, 0.07, [-0.35, 1.59, 0], ink, 0.26);
+    cyl(g, 0.2, 0.03, [-0.35, 1.64, 0], warm);
+    const holo = group(g, [-0.35, 2.48, 0], true);
+    const outerRing = ring(holo, 0.62, 0.022, [0, 0, 0], clay);
+    const innerRing = ring(holo, 0.44, 0.018, [0, 0, 0], sage);
+    innerRing.rotation.x = Math.PI / 3;
+    const core = shape(
+      holo,
+      new THREE.OctahedronGeometry(0.26, 0),
+      warm,
+      [0, 0, 0],
+    );
+    updates[stage].push((time, action) => {
+      const unfold =
+        action > 0 ? Math.sin(Math.min(action / 6, 1) * Math.PI) : 0;
+      holo.position.y = 2.42 + Math.sin(time * 1.5) * 0.07 + unfold * 0.42;
+      holo.scale.setScalar(0.86 + unfold * 0.42);
+      holo.rotation.y = time * (0.55 + unfold * 1.6);
+      outerRing.rotation.x = Math.sin(time * 0.9) * 0.55 + unfold * 0.8;
+      core.rotation.z = -time * 0.85;
+    });
+
     for (const x of [-1.75, 1.6])
       for (const side of [-1, 1]) {
         const z = side * 2.05,
@@ -553,16 +697,14 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
           phase: x + side * 2,
         });
         laptop(g, [x, 1.6, side * 0.68], yaw);
-        mug(g, [x + 0.65, 1.6, side * 0.55]);
+        mug(g, [x + 0.65, 1.6, side * 0.55], side > 0);
       }
-    book(g, [0.25, 1.6, 0], sage);
+    book(g, [0.48, 1.6, 0.15], sage);
     deskLamp(g, [2.25, 1.6, 0.12]);
     deskLamp(g, [-4.8, 2.28, -2.5]);
-    cyl(g, 0.24, 0.08, [-0.55, 1.65, 0], ink);
     person(g, [2.1, 0.1, -3.7], { coat: clay, pose: "point", yaw: -0.6 });
     plant(g, 4.9, -4.1, 0, 1.4);
     plant(g, -4.8, 3.4, 0, 1.3);
-    // Open shelf with notebooks, archive boxes, and a desk lamp.
     for (const y of [0.4, 1.3, 2.2])
       box(g, [2, 0.12, 0.75], [-4.8, y, -2.5], clay);
     for (const x of [-5.7, -3.9])
@@ -583,6 +725,7 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
       hand.rotation.z = -time * 0.035;
     });
   }
+
   function tripod(p: THREE.Object3D, at: Vec, height: number) {
     const g = group(p, at);
     rod(g, [0, 0.2, 0], [0, height, 0], 0.045);
@@ -597,6 +740,8 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     }
     return g;
   }
+
+  // Stage 04: Film Studio, Sliding Camera Dolly, Volumetric Lights & Timeline Montage
   function studio(g: THREE.Group) {
     plinth(g, 13, 11);
     box(g, [6.3, 4.6, 0.12], [-2.4, 2.3, -4.4], sage);
@@ -608,12 +753,22 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     rod(g, [-5.7, 4.9, -4.4], [0.9, 4.9, -4.4], 0.05);
     cyl(g, 0.14, 6.5, [-2.4, 4.7, -4.3], paper).rotation.z = Math.PI / 2;
     person(g, [-2.4, 0.12, -1.7], { coat: clay, pose: "wave", yaw: 0.18 });
-    const phone = tripod(g, [-2, 0, 1.8], 2.35);
-    box(phone, [0.48, 0.88, 0.1], [0, 2.75, 0], ink);
-    box(phone, [0.38, 0.72, 0.015], [0, 2.75, 0.06], sage);
-    ball(phone, 0.033, [0.12, 3.05, 0.075], clay);
-    box(phone, [0.17, 0.22, 0.02], [0, 2.8, 0.077], clay);
-    box(phone, [0.27, 0.13, 0.02], [0, 2.57, 0.077], paper);
+
+    // Precision dolly rail + sliding vertical camera rig
+    for (const dz of [1.62, 1.98])
+      rod(g, [-3.2, 0.12, dz], [-0.9, 0.12, dz], 0.032, ink);
+    for (let rx = -3.1; rx <= -1.0; rx += 0.42)
+      box(g, [0.06, 0.04, 0.46], [rx, 0.09, 1.8], stone);
+
+    const dolly = group(g, [-2, 0.12, 1.8], true);
+    box(dolly, [0.62, 0.08, 0.52], [0, 0.04, 0], ink);
+    const phone = tripod(dolly, [0, 0.04, 0], 2.25);
+    box(phone, [0.48, 0.88, 0.1], [0, 2.65, 0], ink);
+    box(phone, [0.38, 0.72, 0.015], [0, 2.65, 0.06], sage);
+    ball(phone, 0.042, [0.12, 2.98, 0.075], warm);
+    box(phone, [0.17, 0.22, 0.02], [0, 2.7, 0.077], clay);
+    box(phone, [0.27, 0.13, 0.02], [0, 2.47, 0.077], paper);
+
     const light = tripod(g, [-4.5, 0, 0.7], 2.7);
     ring(light, 0.65, 0.065, [0, 3.2, 0], warm);
     ring(light, 0.71, 0.025, [0, 3.2, 0], ink);
@@ -627,16 +782,25 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
       yaw: -0.65,
       phase: 2,
     });
-    // Editing desk: a physical timeline on the display, speakers, keyboard and seated editor.
+
     table(g, [3.8, 0, -2], 3.2, 1.45, 1.5);
     deskLamp(g, [5, 1.63, -2.4]);
-    lightPools[stage].push({ position: [-2.4, 0.14, -0.8], size: [4.3, 3.2] });
+    lightPools[stage].push({
+      position: [-2.4, 0.14, -0.8],
+      size: [4.5, 3.4],
+      coneHeight: 3.1,
+    });
     box(g, [0.65, 0.06, 0.45], [3.8, 1.66, -2.3], ink);
     rod(g, [3.8, 1.65, -2.3], [3.8, 2.2, -2.3], 0.06);
     box(g, [2.15, 1.3, 0.12], [3.8, 2.5, -2.3], ink);
     box(g, [1.98, 1.12, 0.025], [3.8, 2.5, -2.22], paper);
     box(g, [0.65, 0.62, 0.03], [3.5, 2.68, -2.2], sage);
     box(g, [0.72, 0.62, 0.03], [4.3, 2.68, -2.2], stone);
+    // Studio monitor speakers
+    for (const sx of [2.52, 5.08]) {
+      box(g, [0.32, 0.52, 0.3], [sx, 1.86, -2.28], ink);
+      cyl(g, 0.09, 0.02, [sx, 1.82, -2.12], paper).rotation.x = Math.PI / 2;
+    }
     for (let row = 0; row < 3; row++)
       for (let col = 0; col < 4; col++)
         box(
@@ -646,15 +810,20 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
           (col + row) % 2 ? clay : sage,
         );
     const playhead = group(g, [3, 2.18, -2.16], true);
-    box(playhead, [0.025, 0.37, 0.025], [0, 0, 0], ink);
+    box(playhead, [0.025, 0.37, 0.025], [0, 0, 0], warm);
     updates[stage].push((time, action) => {
       playhead.position.x = 3 + ((time * 0.16) % 1.65);
       if (action > 0) playhead.position.x = 3 + Math.min(action / 6, 1) * 1.65;
+      const slide =
+        action > 0
+          ? Math.sin((Math.min(action, 6) / 6) * Math.PI * 2) * 0.78
+          : Math.sin(time * 0.45) * 0.28;
+      dolly.position.x = -2.05 + slide;
     });
     box(g, [1.15, 0.05, 0.4], [3.7, 1.64, -1.65], ink);
     for (let i = 0; i < 3; i++)
       box(g, [1.05, 0.01, 0.025], [3.7, 1.67, -1.78 + i * 0.1], paper);
-    mug(g, [4.9, 1.63, -1.8]);
+    mug(g, [4.9, 1.63, -1.8], true);
     chair(g, [3.8, 0, -0.4], Math.PI);
     person(g, [3.8, 0.07, -0.4], {
       seated: true,
@@ -663,7 +832,6 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
       pose: "type",
       phase: 1.6,
     });
-    // Clapperboard on a case and storyboard cards pinned to a stand.
     box(g, [1.4, 0.65, 1], [3.7, 0.4, 3.2], clay);
     const slate = group(g, [3.7, 1, 3.3]);
     slate.rotation.x = -0.15;
@@ -679,7 +847,7 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
         [0.15 + i * 0.25, 0, 0.08],
         ink,
       ).rotation.z = -0.4;
-    updates[stage].push((time, action) => {
+    updates[stage].push((_time, action) => {
       clapper.rotation.z =
         action > 0 && action < 1.2
           ? Math.sin((action / 1.2) * Math.PI) * 0.55

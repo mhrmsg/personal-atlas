@@ -1,4 +1,4 @@
-// Original, deterministic vector illustrations. No remote image dependencies.
+// Original, deterministic vector illustrations & cartographic marks. No remote image dependencies.
 export function artwork(kind: string, label: string) {
   const opening = `<svg viewBox="0 0 640 480" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg">`;
   if (kind === "botanical") {
@@ -35,4 +35,5 @@ export function artwork(kind: string, label: string) {
 }
 
 export const mountainMark = `<svg viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="M3 31 17 8l12 23 9-15 10 15H3Zm8 0 8-14 8 14M3 37h45" stroke="currentColor" stroke-width="1.3"/><circle cx="35" cy="7" r="3" fill="currentColor"/></svg>`;
+export const atlasMark = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width=".85" opacity=".52"/><path d="M12 2.2v4.3M12 17.5v4.3M2.2 12h4.3M17.5 12h4.3" stroke="currentColor" stroke-width=".8" opacity=".55"/><path d="M12 6.2 16 12l-4 5.8L8 12Z" stroke="currentColor" stroke-width="1.05"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/></svg>`;
 export const arrow = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.25"/></svg>`;

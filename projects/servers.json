@@ -2,43 +2,43 @@
   {
     "id": "42",
     "name": "腾讯云",
-    "label": "TENCENT CLOUD",
+    "label": "TENCENT CLOUD · CN",
     "address": "42.192.112.223",
-    "description": "文件、记录与日常工具，在这里汇合。"
+    "description": "主力应用节点，承载网盘检索、快传投递、探针监控与日常自动化工具。"
   },
   {
     "id": "154",
     "name": "美西",
-    "label": "WEST COAST",
+    "label": "WEST COAST · US",
     "address": "154.17.226.98",
-    "description": "连接模型，也连接分散的工具。"
+    "description": "跨洋中枢节点，负责订阅聚合转换、CLI 代理控制面与独立模型网关。"
   },
   {
     "id": "162",
     "name": "荷兰",
-    "label": "NETHERLANDS",
+    "label": "NETHERLANDS · EU",
     "address": "162.211.228.40",
-    "description": "个人主页与模型服务的另一处落点。"
+    "description": "欧洲核心出口，托管本站主域名、New API 统一模型网关及节点面板。"
   },
   {
     "id": "47",
     "name": "日本",
-    "label": "JAPAN",
+    "label": "TOKYO · JP",
     "address": "47.74.0.28",
-    "description": "一处安静运行的网络节点。"
+    "description": "低延迟东亚接入节点，提供轻量稳定的网络面板管理。"
   },
   {
     "id": "129",
     "name": "新加坡",
-    "label": "SINGAPORE",
+    "label": "SINGAPORE · SG",
     "address": "129.221.130.114",
-    "description": "这一站留在幕后，运行网络服务与远程实验，暂未开放网页。"
+    "description": "幕后传输与组网专线节点，仅监听内网控制端，不对外暴露业务网页。"
   },
   {
     "id": "cloudflare",
     "name": "Cloudflare",
-    "label": "EDGE CLOUD",
-    "address": "Workers · 云端服务",
-    "description": "把日常通信，留在自己的云端空间。"
+    "label": "EDGE WORKERS",
+    "address": "Workers · 边缘无服务器",
+    "description": "运行在边缘网络上的轻量云端服务，独立处理自定义域名邮件收发。"
   }
 ]

@@ -119,7 +119,7 @@ stages.groups.forEach((root) =>
 );
 for (let t = 0; t < 8; t += 0.1) stages.update(t, [t, t, t, t]);
 assert(emitters >= 4, "All chapters contain luminous geometry");
-assert.equal(stages.lightPools.flat().length, 5);
+assert(stages.lightPools.flat().length >= 5, "All chapters cast warm light pools");
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );

@@ -829,12 +829,53 @@ html {
 .preview:hover .preview-image {
   filter: saturate(1);
 }
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 0 36px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 40px;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font:
+    11px/1.5 Arial,
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: 1px;
+  color: var(--muted);
+  background: #f8f4e2;
+  transition:
+    color 0.22s,
+    border-color 0.22s,
+    background 0.22s;
+}
+.filter-chip span {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-size: 11px;
+  opacity: 0.75;
+}
+.filter-chip:hover,
+.filter-chip.is-active {
+  color: var(--rust);
+  border-color: var(--rust);
+  background: #efe8ce;
+}
 .quiet-station {
   border-top: 1px solid var(--line);
   padding: 40px 0 46px 36px;
 }
-.quiet-station > span {
-  font-size: 28px;
+.quiet-glyph {
+  width: 30px;
+  height: 30px;
+  display: block;
   color: var(--rust);
 }
 .quiet-station p {

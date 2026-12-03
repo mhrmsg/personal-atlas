@@ -10,8 +10,13 @@
 }
 :root {
   --paper: #f3eed7;
+  --paper-fade: #f3eed7e0;
+  --paper-soft: #f3eed750;
+  --paper-tint: #f3eed7bb;
+  --paper-solid: #f3eed7ed;
   --ink: #3c4034;
   --soft: #81816b;
+  --muted-copy: #676d59;
   --rust: #a75e47;
   --line: #8c8c6e55;
   --serif: "Cormorant Garamond", Georgia, serif;
@@ -22,6 +27,44 @@
   background: var(--paper);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  transition:
+    color 0.6s ease,
+    background-color 0.6s ease;
+}
+html[data-palette="twilight"] {
+  --paper: #1d242f;
+  --paper-fade: #1d242fe0;
+  --paper-soft: #1d242f55;
+  --paper-tint: #1d242fcc;
+  --paper-solid: #1d242ff0;
+  --ink: #ebe5d3;
+  --soft: #a4a9b2;
+  --muted-copy: #b9bdb5;
+  --rust: #e59b52;
+  --line: #c8c2ac36;
+}
+html[data-palette="blueprint"] {
+  --paper: #1a374f;
+  --paper-fade: #1a374fe0;
+  --paper-soft: #1a374f55;
+  --paper-tint: #1a374fcc;
+  --paper-solid: #1a374ff0;
+  --ink: #edf0f2;
+  --soft: #9fb8cc;
+  --muted-copy: #bfd1df;
+  --rust: #eab969;
+  --line: #d4e4f238;
+}
+html[data-palette="twilight"] #project-entry,
+html[data-palette="blueprint"] #project-entry {
+  color: var(--ink) !important;
+  background: var(--paper-tint) !important;
+  border-bottom-color: var(--line) !important;
+}
+html[data-palette="twilight"] #project-entry:hover,
+html[data-palette="blueprint"] #project-entry:hover {
+  color: var(--rust) !important;
+  border-bottom-color: var(--rust) !important;
 }
 * {
   box-sizing: border-box;
@@ -117,9 +160,9 @@ svg {
       var(--paper) 0%,
       transparent 16%,
       transparent 76%,
-      #f3eed7e0 96%
+      var(--paper-fade) 96%
     ),
-    radial-gradient(ellipse at center, transparent 45%, #f3eed750 90%);
+    radial-gradient(ellipse at center, transparent 45%, var(--paper-soft) 90%);
 }
 .paper-overlay::after {
   content: "";
@@ -221,6 +264,33 @@ svg {
   border-color: #b48751;
   background: #ead8ad66;
 }
+.scene-controls .palette-button {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-tint);
+  transition:
+    border-color 0.3s,
+    color 0.3s,
+    background 0.3s;
+}
+.scene-controls .palette-button:hover {
+  border-color: var(--rust);
+  color: var(--rust);
+}
+.palette-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rust);
+  box-shadow: 0 0 0 2px var(--paper);
+}
 .scene-controls .effects-button {
   font-size: 10px;
   letter-spacing: 1px;
@@ -230,7 +300,7 @@ svg {
   transition: color 0.3s;
 }
 .effects-button[aria-pressed="true"] {
-  color: #a66d31;
+  color: var(--rust);
 }
 .effects-button > span {
   font-size: 18px;
@@ -285,7 +355,7 @@ svg {
   letter-spacing: 4px;
   font-family: var(--sans);
   line-height: 2;
-  color: #545746;
+  color: var(--soft);
 }
 .chapter-title h1 {
   font-weight: 400;
@@ -295,8 +365,8 @@ svg {
   margin-top: 15px;
   line-height: 1.5;
   text-shadow:
-    0 0 25px #f3eed7aa,
-    0 0 10px #f3eed788;
+    0 0 25px var(--paper-tint),
+    0 0 10px var(--paper-tint);
 }
 .chapter-subtitle {
   font-size: 12px;
@@ -409,9 +479,9 @@ svg {
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    #f3eed7ed 0%,
-    #f3eed7bb 53%,
-    #f3eed700 100%
+    var(--paper-solid) 0%,
+    var(--paper-tint) 53%,
+    transparent 100%
   );
   opacity: 0;
   transition: opacity 1s;
@@ -459,13 +529,15 @@ svg {
   letter-spacing: 1px;
   margin-top: 14px;
   padding: 9px 14px 9px 10px;
-  border: 1px solid #8c8c6e66;
+  border: 1px solid var(--line);
   border-radius: 2px;
-  background: #f3eed7bb;
-  transition: background 0.2s;
+  background: var(--paper-tint);
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
 .scene-action:hover {
-  background: #e7dfc6;
+  border-color: var(--rust);
 }
 .action-play {
   color: var(--rust);
@@ -510,7 +582,7 @@ svg {
 .scene-inventory li {
   font-size: 11px;
   line-height: 2.5;
-  color: #70735c;
+  color: var(--muted-copy);
 }
 .scene-inventory li::before {
   content: "·";
@@ -536,16 +608,21 @@ svg {
   opacity: 0;
 }
 .tiny-cross {
-  font-family: var(--serif);
-  font-size: 22px;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-top: 2px;
   color: var(--rust);
 }
 .world-caption p {
   font-size: 10px;
   line-height: 2.2;
   letter-spacing: 1px;
-  color: #676d59;
-  text-shadow: 0 0 10px var(--paper);
+  color: var(--muted-copy);
+  text-shadow:
+    0 0 14px var(--paper),
+    0 0 8px var(--paper),
+    0 1px 3px var(--paper);
 }
 .experience:not([data-view="world"]) .world-caption {
   opacity: 0;
@@ -580,12 +657,12 @@ svg {
 .pin-ring {
   height: 24px;
   width: 24px;
-  border: 1px solid #72775d77;
+  border: 1px solid var(--line);
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #f3eed799;
-  box-shadow: 0 0 0 5px #f3eed740;
+  background: var(--paper-tint);
+  box-shadow: 0 0 0 5px var(--paper-soft);
   transition:
     border-color 0.3s,
     background 0.3s;
@@ -626,6 +703,12 @@ svg {
 }
 .landmark-pin:hover .pin-name {
   color: var(--rust);
+}
+.experience[data-view="map"] .pin-name {
+  background: var(--paper-tint);
+  padding: 4px 8px;
+  border-radius: 3px;
+  backdrop-filter: blur(4px);
 }
 .experience[data-view="world"] .landmark-pin .pin-name {
   opacity: 0;
@@ -677,7 +760,7 @@ svg {
   bottom: 175px;
   width: 53px;
   z-index: 4;
-  color: #72745e;
+  color: var(--soft);
   pointer-events: none;
 }
 .compass > span {
@@ -735,7 +818,7 @@ svg {
   top: -19px;
   font-family: var(--serif);
   font-size: 8px;
-  color: #89896e;
+  color: var(--soft);
   transform: translateX(-50%);
 }
 .chapter-nav {
@@ -757,7 +840,7 @@ svg {
 .chapter-nav small {
   font-family: var(--serif);
   font-size: 9px;
-  color: #8a8c74;
+  color: var(--soft);
   letter-spacing: 1px;
 }
 .chapter-nav i {
@@ -765,7 +848,7 @@ svg {
   font-size: 8px;
   font-style: normal;
   letter-spacing: 1px;
-  color: #878970;
+  color: var(--soft);
 }
 .chapter-nav button:hover,
 .chapter-nav button.is-active {
@@ -786,7 +869,7 @@ svg {
   justify-content: space-between;
   align-items: center;
   margin-top: 23px;
-  color: #85866f;
+  color: var(--soft);
   font-family: var(--sans);
   font-size: 7px;
   letter-spacing: 1px;
@@ -865,10 +948,10 @@ svg {
   max-width: 43%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: linear-gradient(90deg, #f3eed7ee, var(--paper) 24%);
-  border-left: 1px solid #a6a38938;
+  background: linear-gradient(90deg, var(--paper-solid), var(--paper) 24%);
+  border-left: 1px solid var(--line);
   scrollbar-width: thin;
-  scrollbar-color: #98997d transparent;
+  scrollbar-color: var(--soft) transparent;
   animation: panel-in 0.7s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .content-panel.is-closing {
@@ -946,7 +1029,7 @@ svg {
 .panel-content p:not(.eyebrow) {
   font-size: 12px;
   line-height: 2.5;
-  color: #70735c;
+  color: var(--muted-copy);
   letter-spacing: 0.4px;
   margin-top: 20px;
 }
@@ -1115,7 +1198,7 @@ svg {
   max-width: none;
   max-height: none;
   padding: 0;
-  background: #f3eed7f2;
+  background: var(--paper-solid);
   color: var(--ink);
   margin: 0;
   overflow: auto;
@@ -1293,7 +1376,7 @@ html[lang="en"] .index-inner nav em {
   }
   .experience::after {
     inset: 0 0 59%;
-    background: linear-gradient(#f3eed7 20%, #f3eed7cc 65%, #f3eed700);
+    background: linear-gradient(var(--paper) 20%, var(--paper-tint) 65%, transparent);
   }
   .frame-lines {
     inset: 12px;
@@ -1429,7 +1512,8 @@ html[lang="en"] .index-inner nav em {
     letter-spacing: 0.5px;
   }
   .tiny-cross {
-    font-size: 19px;
+    width: 18px;
+    height: 18px;
   }
   .compass {
     width: 40px;
@@ -1520,9 +1604,9 @@ html[lang="en"] .index-inner nav em {
     bottom: 0;
     width: 100%;
     max-width: none;
-    border-top: 1px solid #a6a38955;
+    border-top: 1px solid var(--line);
     border-left: 0;
-    background: linear-gradient(#f3eed7f0, var(--paper) 20%);
+    background: linear-gradient(var(--paper-solid), var(--paper) 20%);
   }
   .panel-content {
     padding: 50px 9% 45px;

@@ -2,18 +2,20 @@ import "./style.css";
 import { profile, journey } from "./content";
 import type { Locale } from "./content";
 import { locations } from "./terrain";
-import { arrow } from "./artwork";
+import { arrow, atlasMark } from "./artwork";
 import { cityMapArtwork } from "./city-artwork";
-import type { createWorld } from "./scene";
+import type { createWorld, PaletteMode } from "./scene";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const palettes: PaletteMode[] = ["morning", "twilight", "blueprint"];
 let locale: Locale = "zh",
   chapter = -1,
   mapMode = false,
   detail = false,
   motion = !reduce.matches,
-  effects = true;
+  effects = true,
+  palette: PaletteMode = "morning";
 let world: ReturnType<typeof createWorld> | undefined;
 let version = 0,
   ready = false,
@@ -35,6 +37,25 @@ const esc = (s: string) =>
 const q = <T extends Element = HTMLElement>(s: string) =>
   document.querySelector<T>(s)!;
 
+function paletteLabel(mode: PaletteMode) {
+  if (mode === "twilight") return t("暮色", "TWILIGHT");
+  if (mode === "blueprint") return t("蓝图", "BLUEPRINT");
+  return t("晨纸", "PARCHMENT");
+}
+
+function syncThemeAttributes() {
+  document.documentElement.dataset.palette = palette;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.content =
+      palette === "twilight"
+        ? "#1d242f"
+        : palette === "blueprint"
+          ? "#1a374f"
+          : "#f3eed7";
+  }
+}
+
 function render() {
   const token = ++version;
   restoreStoryFocus = false;
@@ -45,34 +66,48 @@ function render() {
   failed = false;
   document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
   document.documentElement.dataset.motion = String(motion);
+  syncThemeAttributes();
   document.title = `MHR — ${profile.tagline}`;
+  const entry = document.querySelector<HTMLAnchorElement>("#project-entry");
+  if (entry) {
+    entry.innerHTML = `${t("工坊与项目", "WORKS & ATLAS")} <span aria-hidden="true">↗</span>`;
+    entry.setAttribute(
+      "aria-label",
+      t("打开工坊与云端服务索引", "Open cloud works and project index"),
+    );
+  }
   app.innerHTML = `
-    <main class="experience" aria-label="${t("MHR，一段人生旅途", "MHR, a life’s journey")}" data-view="world">
+    <main class="experience" aria-label="${t("MHR，手绘三维微缩人生旅途", "MHR, an illustrated 3D journey")}" data-view="world">
       <div class="static-background" aria-hidden="true">${cityMapArtwork()}</div>
-      <canvas class="world-canvas" aria-label="${t("三维世界。可拖动环视，滚轮切换章节，也可使用底部导航。", "3D world. Drag to look around, scroll to change chapters, or use the chapter navigation.")}"></canvas>
+      <canvas class="world-canvas" aria-label="${t("三维微缩都市。可拖动环视、移入鼠标拨动粒子流场、滚轮切换章节。", "3D miniature city. Drag to orbit, sweep pointer through particles, scroll to travel.")}"></canvas>
       <div class="paper-overlay" aria-hidden="true"></div>
       <div class="frame-lines" aria-hidden="true"></div>
       <header class="hud-header">
-        <button class="menu-button" aria-label="${t("打开目录", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("目录", "INDEX")}</span></button>
-        <button class="wordmark" data-home aria-label="${t("返回全景", "Return to the world")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
-        <div class="header-right"><button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button><span class="separator"></span><button class="map-button" aria-pressed="false"><span>${t("地图", "MAP")}</span><svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="m1 4 8-3 10 3 8-3v13l-8 3-10-3-8 3V4Zm8-3v13m10-10v13" stroke="currentColor" stroke-width=".8"/></svg></button></div>
+        <button class="menu-button" aria-label="${t("打开章节索引", "Open chapter index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("卷目", "INDEX")}</span></button>
+        <button class="wordmark" data-home aria-label="${t("返回城市全景", "Return to city overview")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
+        <div class="header-right"><button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button><span class="separator"></span><button class="map-button" aria-pressed="false"><span>${t("舆图", "MAP")}</span><svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="m1 4 8-3 10 3 8-3v13l-8 3-10-3-8 3V4Zm8-3v13m10-10v13" stroke="currentColor" stroke-width=".8"/></svg></button></div>
       </header>
-      <div class="loading" role="status"><span>DRAWING A CITY</span><i></i><small>${t("城市正在显影", "A city is emerging")}</small></div>
-      <div class="landmark-pins" aria-label="${t("世界里的目的地", "Places in this world")}">${locations.map((l, i) => `<button class="landmark-pin" data-place="${i}" aria-label="${t("前往", "Explore")} ${l.name[locale]}"><span class="pin-ring"><i></i></span><span class="pin-name">${l.name[locale]}<small>${l.english}</small></span><span class="pin-line"></span></button>`).join("")}</div>
-      <section class="chapter-title" aria-live="polite"><p class="chapter-kicker"></p><h1></h1><p class="chapter-subtitle"></p><button class="discover">${t("读这一段故事", "READ THIS CHAPTER")}<span>↓</span></button><p class="chapter-memory"></p><button class="scene-action" hidden><span class="action-play" aria-hidden="true">▷</span><span class="action-label"></span></button><p class="action-status" role="status"></p></section>
-      <div class="world-caption"><span class="tiny-cross">✳</span><p>${t("从学院，到工作，再到镜头前。<br>把走过的日子，留在这座城市。", "From campus to work, and into the frame.<br>A city filled with moments along the way.")}</p></div>
-      <div class="map-grid" aria-hidden="true"><span class="map-grid-title">MHR · ${profile.tagline}</span><span class="map-scale">0 ───── 100 ───── 200 m</span></div>
-      <aside class="content-panel" aria-label="${t("章节内容", "Chapter details")}" hidden><button class="panel-close" aria-label="${t("关闭内容", "Close chapter")}">×</button><div class="panel-content"></div></aside>
+      <div class="loading" role="status"><span>INKING THE ATLAS</span><i></i><small>${t("墨线铺陈，微缩之城正在显影", "Inking lines across the miniature city")}</small></div>
+      <div class="landmark-pins" aria-label="${t("城中四处坐标", "Four coordinates in the city")}">${locations.map((l, i) => `<button class="landmark-pin" data-place="${i}" aria-label="${t("前往", "Explore")} ${l.name[locale]}"><span class="pin-ring"><i></i></span><span class="pin-name">${l.name[locale]}<small>${l.english}</small></span><span class="pin-line"></span></button>`).join("")}</div>
+      <section class="chapter-title" aria-live="polite"><p class="chapter-kicker"></p><h1></h1><p class="chapter-subtitle"></p><button class="discover">${t("展读本章手记", "READ FIELD NOTES")}<span>↓</span></button><p class="chapter-memory"></p><button class="scene-action" hidden><span class="action-play" aria-hidden="true">▷</span><span class="action-label"></span></button><p class="action-status" role="status"></p></section>
+      <div class="world-caption"><span class="tiny-cross" aria-hidden="true">${atlasMark}</span><p>${t("以钢笔与淡彩绘一座微缩之城，<br>收录求索、远行、深耕与影像的四段光阴。", "An architectural miniature in ink and wash—<br>four chapters of study, flight, craft, and film.")}</p></div>
+      <div class="map-grid" aria-hidden="true"><span class="map-grid-title">${t("微缩城廓测绘图 · 四幕坐标", "CARTOGRAPHIC SURVEY · 04 COORDINATES")}</span><span class="map-scale">0 ───── 100 ───── 200 m</span></div>
+      <aside class="content-panel" aria-label="${t("章节手记", "Chapter field notes")}" hidden><button class="panel-close" aria-label="${t("合上手记", "Close notes")}">×</button><div class="panel-content"></div></aside>
       <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 60 60" fill="none"><circle cx="30" cy="30" r="23" stroke="currentColor" stroke-width=".5"/><path d="M30 3v54M3 30h54" stroke="currentColor" stroke-width=".5"/><path d="m30 8 4 26-4-4-4 4 4-26Z" fill="currentColor"/><path d="m30 52-4-26 4 4 4-4-4 26Z" stroke="currentColor" stroke-width=".5"/></svg></div>
-      <div class="scene-controls"><button class="effects-button" aria-pressed="${effects}" aria-label="${t("切换暖光效果", "Toggle warm lighting")}"><span aria-hidden="true">☼</span> ${t("暖光", "GLOW")}</button><button class="motion-button" aria-pressed="${motion}" aria-label="${t(motion ? "暂停环境动画" : "开启环境动画", motion ? "Pause ambient motion" : "Play ambient motion")}">${motion ? "Ⅱ" : "▷"}</button><button class="reset-button" aria-label="${t("重置视角", "Reset view")}">⟲</button></div>
+      <div class="scene-controls">
+        <button class="palette-button" data-palette="${palette}" aria-label="${t("切换画卷意境（晨纸 / 暮色 / 蓝图）", "Cycle shader mood (Parchment / Twilight / Blueprint)")}"><span class="palette-dot" aria-hidden="true"></span><span class="palette-label">${paletteLabel(palette)}</span></button>
+        <button class="effects-button" aria-pressed="${effects}" aria-label="${t("切换暖光辉光", "Toggle warm lantern glow")}"><span aria-hidden="true">☼</span> ${t("暖光", "GLOW")}</button>
+        <button class="motion-button" aria-pressed="${motion}" aria-label="${t(motion ? "暂停环境动态" : "开启环境动态", motion ? "Pause ambient motion" : "Play ambient motion")}">${motion ? "Ⅱ" : "▷"}</button>
+        <button class="reset-button" aria-label="${t("归位视角", "Reset camera")}">⟲</button>
+      </div>
       <footer class="hud-footer">
         <div class="travel-line"><span class="travel-progress"></span>${["00", "01", "02", "03", "04"].map((n, i) => `<span class="travel-tick" style="left:${i * 25}%">${n}</span>`).join("")}</div>
-        <nav class="chapter-nav" aria-label="${t("旅程章节", "Journey chapters")}"><button data-chapter="-1"><small>00</small><span>${t("旅途全景", "The journey")}</span></button>${locations.map((l, i) => `<button data-chapter="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><i>${l.english}</i></button>`).join("")}</nav>
-        <div class="footer-meta"><p class="interaction-hint">${t("滚动前行 · 拖动环视", "SCROLL TO TRAVEL · DRAG TO LOOK AROUND")}</p><span class="journey-label">EVERY CHAPTER LEAVES A TRACE</span><span class="coordinates">X 048.0 · Z 064.0</span></div>
+        <nav class="chapter-nav" aria-label="${t("旅程四幕", "Four chapters")}"><button data-chapter="-1"><small>00</small><span>${t("全城总览", "Overview")}</span></button>${locations.map((l, i) => `<button data-chapter="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><i>${l.english}</i></button>`).join("")}</nav>
+        <div class="footer-meta"><p class="interaction-hint">${t("滚轮漫游 · 拖拽环视 · 拂动墨尘", "SCROLL TO TRAVEL · DRAG TO ORBIT · STIR INK MOTES")}</p><span class="journey-label">INK · LIGHT · MINIATURE ATLAS</span><span class="coordinates">X 056.0 · Z 080.0</span></div>
       </footer>
-      <p class="fallback-notice" role="status" hidden>${t("当前设备使用静态地图，仍可通过章节导航浏览。", "Static view is active. All chapters remain available below.")}</p>
+      <p class="fallback-notice" role="status" hidden>${t("当前设备启用静态手绘视图，仍可通过下方导航展读全部章节。", "Static illustrated map active. All chapters remain available below.")}</p>
     </main>
-    <dialog class="index-dialog" aria-labelledby="index-title"><button class="index-close" aria-label="${t("关闭目录", "Close index")}">×</button><div class="index-inner"><p class="eyebrow">A CITY OF CHAPTERS</p><h2 id="index-title">${t("旅途的章节", "Chapters along the way")}</h2><nav>${locations.map((l, i) => `<button data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav><p class="index-foot">${t("毕业、工作、日常，与镜头里的自己。", "Graduation, work, everyday life, and stories on camera.")}</p></div></dialog>`;
+    <dialog class="index-dialog" aria-labelledby="index-title"><button class="index-close" aria-label="${t("关闭卷目", "Close index")}">×</button><div class="index-inner"><p class="eyebrow">AN ILLUSTRATED ATLAS</p><h2 id="index-title">${t("城市手卷 · 四幕坐标", "Four Coordinates in One City")}</h2><nav>${locations.map((l, i) => `<button data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav><p class="index-foot">${t("每一处街角与灯火，皆对应一段真实走过的旅程。", "Every streetlamp and courtyard marks a chapter lived and built.")}</p></div></dialog>`;
   bind();
   updateUI();
   const fallback = () => {
@@ -88,6 +123,7 @@ function render() {
     q<HTMLButtonElement>(".reset-button").disabled = true;
     q<HTMLButtonElement>(".map-button").disabled = true;
     q<HTMLButtonElement>(".effects-button").disabled = true;
+    q<HTMLButtonElement>(".palette-button").disabled = true;
     q<HTMLCanvasElement>(".world-canvas").style.display = "none";
     updateUI();
   };
@@ -102,6 +138,7 @@ function render() {
         pins: [...document.querySelectorAll<HTMLElement>(".landmark-pin")],
         motion,
         effects,
+        palette,
         onAction: (index, playing) => {
           if (index !== chapter) return;
           q(".action-status").textContent = playing
@@ -110,7 +147,7 @@ function render() {
           q(".scene-action").classList.toggle("is-playing", playing);
           q(".scene-action").dataset.playing = String(playing);
           q(".action-label").textContent = playing
-            ? t("重播这一刻", "REPLAY THIS MOMENT")
+            ? t("重演这一幕", "REPLAY SCENE")
             : journey[index].action[locale];
         },
         onSelect: choose,
@@ -178,7 +215,7 @@ function updateUI(animate = false) {
     el.dataset.view = mapMode ? "map" : chapter === -1 ? "world" : "chapter";
     el.dataset.chapter = String(chapter);
     q(".chapter-kicker").textContent = mapMode
-      ? "A CITY OF CHAPTERS"
+      ? "CARTOGRAPHIC OVERVIEW"
       : chapter === -1
         ? ""
         : locations[chapter].subtitle[locale];
@@ -195,7 +232,7 @@ function updateUI(animate = false) {
     action.hidden = chapter < 0 || mapMode || failed;
     action.disabled = !motion;
     action.title = !motion
-      ? t("开启动画后体验此动作", "Enable motion to play this moment")
+      ? t("开启动态后可触发场景演出", "Enable motion to play this scene")
       : "";
     q(".action-label").textContent =
       chapter >= 0 ? journey[chapter].action[locale] : "";
@@ -222,17 +259,20 @@ function updateUI(animate = false) {
     String(mapMode),
   );
   q(".map-button span").textContent = mapMode
-    ? t("返回旅程", "JOURNEY")
-    : t("地图", "MAP");
+    ? t("返回漫游", "JOURNEY")
+    : t("舆图", "MAP");
   q(".interaction-hint").textContent = mapMode
     ? t(
-        "选择坐标 · 滚轮缩放 · 拖动环视",
-        "SELECT A PLACE · SCROLL TO ZOOM · DRAG TO ORBIT",
+        "点选地标 · 滚轮缩放 · 拖拽俯瞰",
+        "SELECT A LANDMARK · SCROLL TO ZOOM · DRAG TO ORBIT",
       )
-    : t("滚动前行 · 拖动环视", "SCROLL TO TRAVEL · DRAG TO LOOK AROUND");
+    : t(
+        "滚轮漫游 · 拖拽环视 · 拂动墨尘",
+        "SCROLL TO TRAVEL · DRAG TO ORBIT · STIR INK MOTES",
+      );
   if (failed)
     q(".interaction-hint").textContent = t(
-      "通过下方章节探索",
+      "通过下方章节导航浏览",
       "EXPLORE USING THE CHAPTERS BELOW",
     );
 }
@@ -244,9 +284,9 @@ function panelContent() {
     <h2 tabindex="-1">${esc(story.title[locale]).replace(/\n/g, "<br>")}</h2>
     <p>${esc(story.intro[locale])}</p>
     <div class="memory-vignette"><span class="memory-number">${locations[chapter].number}</span><p>${esc(story.memory[locale])}</p></div>
-    <p class="eyebrow scene-inventory-title">${t("留在这一站的细节", "DETAILS IN THIS MEMORY")}</p>
+    <p class="eyebrow scene-inventory-title">${t("微缩场景里的风物", "MINIATURE SCENE DETAILS")}</p>
     <ul class="scene-inventory">${story.objects[locale].map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-    <button class="panel-next" data-next="${next}">${next < 0 ? t("回看整段旅途", "BACK TO THE JOURNEY") : t("下一站 · ", "NEXT · ") + locations[next].name[locale]} ${arrow}</button>`;
+    <button class="panel-next" data-next="${next}">${next < 0 ? t("回望全城总览", "RETURN TO OVERVIEW") : t("下一幕 · ", "NEXT · ") + locations[next].name[locale]} ${arrow}</button>`;
 }
 function openPanel() {
   restoreStoryFocus = false;
@@ -287,6 +327,15 @@ function closePanel(returnFocus = true, moveCamera = true) {
     else q<HTMLButtonElement>(".discover").focus({ preventScroll: true });
   }
 }
+function cyclePalette() {
+  const nextIndex = (palettes.indexOf(palette) + 1) % palettes.length;
+  palette = palettes[nextIndex];
+  syncThemeAttributes();
+  const btn = q<HTMLButtonElement>(".palette-button");
+  btn.dataset.palette = palette;
+  q(".palette-label").textContent = paletteLabel(palette);
+  world?.setPalette(palette);
+}
 function bind() {
   document
     .querySelectorAll<HTMLButtonElement>("button[data-chapter],[data-place]")
@@ -317,6 +366,7 @@ function bind() {
     detail = false;
     render();
   });
+  q(".palette-button").addEventListener("click", cyclePalette);
   q(".motion-button").addEventListener("click", () => {
     motion = !motion;
     syncMotion();
@@ -352,14 +402,14 @@ function syncMotion() {
   }
   q<HTMLButtonElement>(".scene-action").disabled = !motion;
   q<HTMLButtonElement>(".scene-action").title = !motion
-    ? t("开启动画后体验此动作", "Enable motion to play this moment")
+    ? t("开启动态后可触发场景演出", "Enable motion to play this scene")
     : "";
   q(".motion-button").textContent = motion ? "Ⅱ" : "▷";
   q(".motion-button").setAttribute("aria-pressed", String(motion));
   q(".motion-button").setAttribute(
     "aria-label",
     t(
-      motion ? "暂停环境动画" : "开启环境动画",
+      motion ? "暂停环境动态" : "开启环境动态",
       motion ? "Pause ambient motion" : "Play ambient motion",
     ),
   );

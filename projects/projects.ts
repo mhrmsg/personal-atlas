@@ -46,27 +46,27 @@ function setState(preview: Preview, state: State, detail?: string) {
   preview.root.dataset.state = state;
   const labels: Record<State, [string, string, string]> = {
     queued: [
-      "实时预览将独立载入",
-      "项目链接已经可以访问。",
-      "按需加载 · 不影响导航",
+      "实时窗口按需载入",
+      "上方与下方直达链接可随时访问。",
+      "按需加载 · 不阻塞导航",
     ],
     loading: [
-      "正在连接项目…",
-      "可以先点击「打开项目」直接访问。",
-      "预览连接中 · 导航可用",
+      "正在连接远端页面…",
+      "可随时点击「直达入口」在新窗口打开。",
+      "连接中 · 直达链接可用",
     ],
-    requested: ["", "", "窗口已保留 · 手动刷新更新"],
+    requested: ["", "", "窗口已驻留 · 可手动刷新"],
     paused: [
-      "预览等待载入",
-      "点击「载入预览」后保留窗口，项目链接始终可用。",
-      "手动载入 · 直达链接可用",
+      "预览等待手动开启",
+      "点击「载入预览」后驻留窗口，直达链接始终可用。",
+      "省流待命 · 直达链接可用",
     ],
     unavailable: [
-      "预览暂未就绪",
-      "原站响应较慢或限制了嵌入，可以重试或直接访问。",
-      "预览暂不可用 · 链接可用",
+      "内嵌画面暂未就绪",
+      "远端响应超时或策略限制内嵌，可重试或直接新窗口打开。",
+      "暂未内嵌 · 直达链接可用",
     ],
-    blocked: ["请在新窗口查看", "", "当前页面无法内嵌此项目"],
+    blocked: ["请从新窗口直接访问", "", "当前协议限制内嵌预览"],
   };
   const label = labels[state];
   preview.message.textContent = label[0];
@@ -112,7 +112,6 @@ function load(preview: Preview, refresh = false) {
   frame.addEventListener("load", () => {
     if (preview.frame !== frame) return;
     clearTimeout(preview.timeout);
-    // Cross-origin content cannot be inspected. A load event is not proof of embedding permission.
     setState(preview, "requested");
   });
   frame.addEventListener("error", () => {
@@ -180,7 +179,57 @@ previews.forEach((preview) => sizeObserver?.observe(preview.viewport));
 const resizeAll = () => previews.forEach(resize);
 if (!sizeObserver) window.addEventListener("resize", resizeAll);
 
-// No remote frame exists before the independent navigation document has finished loading and painted.
+// Progressive category filter bar (safe under minimal VM tests using querySelectorAll)
+const filterBar = [...document.querySelectorAll<HTMLElement>(".filter-bar")][0];
+const filterButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>("[data-filter]"),
+];
+const allCards = [
+  ...document.querySelectorAll<HTMLElement>("[data-project]"),
+];
+const groups = [...document.querySelectorAll<HTMLElement>("[data-server]")];
+const directoryLinks = [
+  ...document.querySelectorAll<HTMLAnchorElement>("[data-server-link]"),
+];
+
+if (filterBar && filterButtons.length > 0) {
+  filterBar.hidden = false;
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cat = btn.dataset.filter || "all";
+      filterButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      allCards.forEach((card) => {
+        card.hidden = cat !== "all" && card.dataset.category !== cat;
+      });
+      groups.forEach((group) => {
+        const groupCards = [
+          ...group.querySelectorAll<HTMLElement>("[data-project]"),
+        ];
+        const visibleCount = groupCards.filter((c) => !c.hidden).length;
+        group.hidden = cat !== "all" && visibleCount === 0;
+        const link = directoryLinks.find(
+          (l) => l.dataset.serverLink === group.dataset.server,
+        );
+        const countEl = link?.querySelector<HTMLElement>(".directory-count");
+        if (countEl) {
+          countEl.textContent =
+            cat === "all"
+              ? groupCards.length
+                ? String(groupCards.length)
+                : "—"
+              : visibleCount
+                ? String(visibleCount)
+                : "0";
+        }
+      });
+    });
+  });
+}
+
 function afterPageLoad() {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -194,7 +243,6 @@ if (document.readyState === "complete") afterPageLoad();
 else window.addEventListener("load", afterPageLoad, { once: true });
 
 function visibility() {
-  // Hidden tabs and offscreen cards keep the same DOM nodes and embedded documents.
   if (!document.hidden) previews.forEach(schedule);
 }
 document.addEventListener("visibilitychange", visibility);
@@ -215,15 +263,11 @@ function restore(event: PageTransitionEvent) {
   if (event.persisted) previews.forEach(schedule);
 }
 function pagehide(event: PageTransitionEvent) {
-  // Browser back/forward cache owns the frozen page; do not force a reload on return.
   if (!event.persisted) cleanup();
 }
 window.addEventListener("pagehide", pagehide);
 window.addEventListener("pageshow", restore);
-const directoryLinks = [
-  ...document.querySelectorAll<HTMLAnchorElement>("[data-server-link]"),
-];
-const groups = [...document.querySelectorAll<HTMLElement>("[data-server]")];
+
 const directoryObserver =
   "IntersectionObserver" in window
     ? new IntersectionObserver(

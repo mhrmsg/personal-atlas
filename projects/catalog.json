@@ -2,11 +2,12 @@
   {
     "id": "sublink",
     "name": "节点转换",
-    "kind": "NETWORK / 实用工具",
-    "description": "把分散的节点与订阅，整理成顺手可用的连接。",
+    "category": "network",
+    "kind": "NETWORK / 订阅聚合",
+    "description": "基于 Sublink Worker 的在线订阅转换器，支持多协议聚合、分流规则编排与一键导出。",
     "tags": [
-      "订阅转换",
-      "节点聚合"
+      "Clash / Sing-Box",
+      "规则编排"
     ],
     "url": "https://sub.mhrmsg.com/",
     "address": "sub.mhrmsg.com",
@@ -16,39 +17,42 @@
   {
     "id": "newapi",
     "name": "New API",
-    "kind": "AI / 模型网关",
-    "description": "统一连接不同的 AI 模型，让日常使用与接口管理更简单。",
+    "category": "ai",
+    "kind": "AI / 统一模型网关",
+    "description": "主力多模型分发与令牌管理网关，兼容标准接口协议，集中核算各渠道额度与调用日志。",
     "tags": [
-      "模型接口",
-      "用量管理"
+      "多模型路由",
+      "令牌与额度"
     ],
     "url": "https://api.mhrmsg.com/",
     "address": "api.mhrmsg.com",
-    "previewLabel": "NEW API",
+    "previewLabel": "NEW API GATEWAY",
     "server": "162"
   },
   {
     "id": "cpa",
-    "name": "CPA",
-    "kind": "WORKSPACE / 管理工具",
-    "description": "CLI Proxy API 的管理入口。把配置与日常管理，放在一个地方。",
+    "name": "CPA 控制台",
+    "category": "ai",
+    "kind": "AI / 代理管理面板",
+    "description": "CLI Proxy API 可视化管理终端，集中维护上游凭证池、路由策略与实时请求审计。",
     "tags": [
-      "API 管理",
-      "控制面板"
+      "CLI Proxy API",
+      "集中管控"
     ],
     "url": "https://cpa.mhrmsg.com/management.html",
     "address": "cpa.mhrmsg.com",
-    "previewLabel": "CPA · PRIMARY",
+    "previewLabel": "CPA · CONSOLE",
     "server": "154"
   },
   {
     "id": "cloudmail",
     "name": "Cloud Mail",
-    "kind": "MAIL / 邮箱服务",
-    "description": "一个独立的云端邮箱，把日常收信与邮件管理放在自己的空间。",
+    "category": "utility",
+    "kind": "MAIL / 自建域名邮箱",
+    "description": "部署于 Cloudflare Workers 的私有域名邮局，轻量处理日常收发信件与多别名投递。",
     "tags": [
       "908155169.xyz",
-      "云端邮箱"
+      "边缘邮局"
     ],
     "url": "https://mail.908155169.xyz/",
     "address": "mail.908155169.xyz",
@@ -58,8 +62,9 @@
   {
     "id": "openlist-tencent",
     "name": "OpenList",
-    "kind": "FILES / 文件空间",
-    "description": "统一查看与整理文件的独立入口。",
+    "category": "utility",
+    "kind": "STORAGE / 多源网盘索引",
+    "description": "聚合挂载多处存储空间的目录列表服务，支持在线预览、检索与直链分发。",
     "tags": [
       "腾讯云",
       "端口 5244"
@@ -73,14 +78,15 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "filecodebox-tencent",
     "name": "文件快递柜",
-    "kind": "SHARE / 文件传递",
-    "description": "FileCodeBox，让文件的临时分享与领取更方便。",
+    "category": "utility",
+    "kind": "TRANSFER / 取件码快传",
+    "description": "基于 FileCodeBox 的临时文件与文本中转站，凭五位取件码即可跨设备秒传领取。",
     "tags": [
       "腾讯云",
       "端口 12345"
@@ -94,119 +100,125 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "komari-tencent",
-    "name": "Komari",
-    "kind": "MONITOR / 运行状态",
-    "description": "云端服务的监控入口，集中查看运行状态。",
+    "name": "Komari 探针",
+    "category": "network",
+    "kind": "MONITOR / 节点探针",
+    "description": "跨机房主机状态监控面板，实时汇总各台服务器的负载、带宽速率与在线时长。",
     "tags": [
       "腾讯云",
       "端口 25774"
     ],
     "url": "http://42.192.112.223:25774/",
     "address": "42.192.112.223:25774",
-    "previewLabel": "KOMARI",
+    "previewLabel": "KOMARI MONITOR",
     "server": "42",
     "snapshot": {
       "src": "/assets/project-previews/komari-tencent.695c6af0b7.webp",
       "date": "2026-11-27",
       "width": 452,
       "height": 317,
-      "label": "登录界面局部"
+      "label": "面板局部快照"
     }
   },
   {
     "id": "sublink-tencent",
-    "name": "节点转换 · 腾讯云",
-    "kind": "NETWORK / 实用工具",
-    "description": "独立部署的 Sublink Worker 订阅转换工具。",
+    "name": "节点转换 · 境内实例",
+    "category": "network",
+    "kind": "NETWORK / 备用转换器",
+    "description": "部署于境内腾讯云节点的 Sublink Worker 独立实例，便于直连环境下快速生成配置。",
     "tags": [
       "腾讯云",
       "端口 8787"
     ],
     "url": "http://42.192.112.223:8787/",
     "address": "42.192.112.223:8787",
-    "previewLabel": "SUBLINK · TENCENT",
+    "previewLabel": "SUBLINK · CN",
     "server": "42",
     "snapshot": {
       "src": "/assets/project-previews/sublink-tencent.4c3308c899.webp",
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "tieba-tencent",
     "name": "贴吧云签到",
-    "kind": "AUTOMATION / 日常工具",
-    "description": "贴吧签到任务的独立管理入口。",
+    "category": "utility",
+    "kind": "AUTOMATION / 定时任务",
+    "description": "无人值守的贴吧定时签到托管服务，自动执行每日打卡与运行状态巡检。",
     "tags": [
       "腾讯云",
       "端口 7070"
     ],
     "url": "http://42.192.112.223:7070/",
     "address": "42.192.112.223:7070",
-    "previewLabel": "TIEBA CLOUD SIGN",
+    "previewLabel": "TIEBA CRON",
     "server": "42",
     "snapshot": {
       "src": "/assets/project-previews/tieba-tencent.9a7b27c4ba.webp",
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "star-tencent",
     "name": "星星存折",
-    "kind": "LIFE / 日常记录",
-    "description": "一个独立的小应用，留住日常的点滴积累。",
+    "category": "utility",
+    "kind": "LIFE / 积分账本",
+    "description": "轻巧的习惯打卡与心愿积分小应用，用可量化的点滴记录日常正向反馈。",
     "tags": [
       "腾讯云",
       "端口 8009"
     ],
     "url": "http://42.192.112.223:8009/",
     "address": "42.192.112.223:8009",
-    "previewLabel": "STAR",
+    "previewLabel": "STAR LEDGER",
     "server": "42",
     "snapshot": {
       "src": "/assets/project-previews/star-tencent.0b0b0a1bbc.webp",
       "date": "2026-11-27",
       "width": 360,
       "height": 250,
-      "label": "界面局部"
+      "label": "界面局部快照"
     }
   },
   {
     "id": "deeplx-tencent",
     "name": "DeepLX",
-    "kind": "API / 翻译服务",
-    "description": "独立运行的翻译 API；入口返回服务信息，供应用接入。",
+    "category": "ai",
+    "kind": "API / 机器翻译接口",
+    "description": "自建低延迟翻译接口服务，供沉浸式翻译、阅读器及本地工具直接接入调用。",
     "tags": [
       "腾讯云",
       "端口 1188"
     ],
     "url": "http://42.192.112.223:1188/",
     "address": "42.192.112.223:1188",
-    "previewLabel": "DEEPLX API",
+    "previewLabel": "DEEPLX ENDPOINT",
     "server": "42",
     "snapshot": {
       "src": "/assets/project-previews/deeplx-tencent.5bcbece915.webp",
       "date": "2026-11-27",
       "width": 1120,
       "height": 158,
-      "label": "接口响应截图"
+      "label": "接口响应快照"
     }
   },
   {
     "id": "sub2api",
     "name": "Sub2API",
-    "kind": "AI / 另一种连接",
-    "description": "独立运行的 AI API 网关，与 New API 分开管理。",
+    "category": "ai",
+    "kind": "AI / 订阅转接口网关",
+    "description": "独立部署的订阅转标准 API 调度平台，支持多账号会话保持、故障自动切换与按量统计。",
     "tags": [
       "154 节点",
       "端口 8080"
@@ -220,14 +232,15 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "sui-jp",
-    "name": "S-UI · 日本",
-    "kind": "NETWORK / 服务管理",
-    "description": "日本节点的网络服务管理面板。",
+    "name": "S-UI · 东京",
+    "category": "network",
+    "kind": "NETWORK / 协议管理面板",
+    "description": "日本东京节点的 S-UI 入站与传输协议管理端，负责东亚线路配置与流量统计。",
     "tags": [
       "47 节点",
       "端口 2095"
@@ -241,14 +254,15 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "sui-us",
     "name": "S-UI · 美西",
-    "kind": "NETWORK / 服务管理",
-    "description": "美西节点的网络服务管理面板。",
+    "category": "network",
+    "kind": "NETWORK / 协议管理面板",
+    "description": "美西节点的 S-UI 多协议控制面板，管理跨太平洋主力传输通道与订阅分发。",
     "tags": [
       "154 节点",
       "端口 2095"
@@ -262,14 +276,15 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   },
   {
     "id": "sui-nl",
     "name": "S-UI · 荷兰",
-    "kind": "NETWORK / 服务管理",
-    "description": "荷兰节点的网络服务管理面板。",
+    "category": "network",
+    "kind": "NETWORK / 协议管理面板",
+    "description": "欧洲荷兰节点的 S-UI 传输服务面板，维护欧洲向连接状态与端口策略。",
     "tags": [
       "162 节点",
       "端口 2095"
@@ -283,7 +298,7 @@
       "date": "2026-11-27",
       "width": 1120,
       "height": 630,
-      "label": "页面截图"
+      "label": "页面快照"
     }
   }
 ]

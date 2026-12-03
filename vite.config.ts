@@ -21,6 +21,7 @@ export default defineConfig({
   ],
   server: { port: 5173, strictPort: true },
   build: {
+    chunkSizeWarningLimit: 650,
     rollupOptions: {
       input: { main: "index.html", projects: "projects/index.html" },
       output: {

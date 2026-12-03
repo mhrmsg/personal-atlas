@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f2efdf" />
+    <meta name="theme-color" content="#f3eed7" />
     <meta
       name="description"
-      content="MHR — A Life’s Journey. 求学、工作、协作与创作，一段留在手绘城市里的人生旅途。"
+      content="MHR — A Life’s Journey. 以钢笔与淡彩构筑微缩都市，收录求索、飞行、深耕与影像创作的四段旅程。"
     />
     <meta property="og:title" content="MHR — A Life’s Journey" />
     <meta
       property="og:description"
-      content="学院、科技园、办公街区与创意片场，在一座手绘城市中探索人生旅途。"
+      content="在手绘纸面与三维光影之间，漫游四幕人生坐标与云端数字工坊。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>MHR — A Life’s Journey</title>
@@ -26,19 +26,23 @@
         align-items: center;
         gap: 7px;
         min-height: 32px;
-        padding: 0 3px;
-        color: #656650;
+        padding: 0 4px;
+        color: #5b5e49;
         background: #f3eed7d9;
         font:
           11px/1.5 Georgia,
           "Songti SC",
           serif;
-        letter-spacing: 1.5px;
+        letter-spacing: 1.8px;
         text-decoration: none;
-        border-bottom: 1px solid #8c8c6e55;
+        border-bottom: 1px solid #8c8c6e66;
+        transition:
+          color 0.25s ease,
+          border-color 0.25s ease;
       }
       #project-entry:hover {
         color: #a75e47;
+        border-bottom-color: #a75e47;
       }
       #project-entry:focus-visible {
         outline: 2px solid #a75e47;
@@ -59,8 +63,8 @@
     </style>
   </head>
   <body>
-    <a id="project-entry" href="./projects/" aria-label="打开项目导航"
-      >项目 <span aria-hidden="true">↗</span></a
+    <a id="project-entry" href="./projects/" aria-label="打开项目与云端服务索引"
+      >工坊与项目 <span aria-hidden="true">↗</span></a
     >
     <div id="app"></div>
     <noscript
@@ -68,8 +72,8 @@
         <h1>MHR</h1>
         <p>A Life’s Journey</p>
         <p>
-          这是一个关于毕业、工作、会议与短视频创作的个人主页。请启用 JavaScript
-          以浏览人生旅途和交互地图。
+          这是一座以钢笔淡彩绘制的三维微缩城市，串联启程、逐风、朝夕与入镜四幕旅程。请启用
+          JavaScript 以进入交互漫游，或点击上方「工坊与项目」直接访问服务索引。
         </p>
       </main></noscript
     >

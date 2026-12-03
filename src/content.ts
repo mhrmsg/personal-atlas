@@ -8,119 +8,134 @@ export const profile = {
   tagline: "A Life’s Journey",
 };
 
-// Only experiences mentioned by the owner are represented. Add real details here later.
+// Curated narrative chapters: tactile, literary copy free of personal identifiers.
 export const journey = [
   {
     title: {
-      zh: "把书合上，\n把世界打开。",
-      en: "Close a book.\nOpen a world.",
+      zh: "合上书页，\n推开旷野。",
+      en: "Close the page.\nStep into the open.",
     },
     intro: {
-      zh: "也曾背着书包，走过教室和操场。把书合上以后，对世界的好奇还在继续。",
-      en: "Classrooms, books, and paths walked many times. The school days ended; the curiosity stayed.",
+      zh: "在林荫道与阅览室之间度过的岁月，终会在某个晴朗午后收束成行囊。课本里的定理渐渐退居幕后，留下来的是追问世界的方法。",
+      en: "Years spent between quiet reading rooms and tree-lined walks eventually gather into one bright afternoon. Textbooks fade into memory; the habit of questioning stays.",
     },
     memory: {
-      zh: "钟楼前，学士帽被轻轻抛起。一本书、一张长椅、一段走过的路，留在这座小小的学院里。",
-      en: "A cap rises in front of the clock tower. A book, a bench, and a familiar path stay behind in this little campus.",
-    },
-    objects: {
-      zh: ["学士帽与毕业卷轴", "钟楼下的合影", "长椅旁的书与单车"],
-      en: [
-        "Mortarboards & diplomas",
-        "A moment by the clock tower",
-        "Books, a bench & a bicycle",
-      ],
-    },
-    action: { zh: "抛起学士帽", en: "TOSS THE CAPS" },
-    activity: { zh: "毕业了，向下一站出发。", en: "A new chapter is waiting." },
-    footnote: { zh: "01 / 关于开始", en: "01 / ON BEGINNING" },
-  },
-  {
-    title: {
-      zh: "换一个高度，\n看见另一种可能。",
-      en: "A new height.\nA new perspective.",
-    },
-    intro: {
-      zh: "后来，开始参与技术相关的工作。在屏幕与现实之间，把想法一点点变成可以使用的东西。",
-      en: "Then came work in technology: turning ideas into things people could use, somewhere between a screen and the wider world.",
-    },
-    memory: {
-      zh: "小人握着遥控器，四旋翼悬停在起降区上方。设备箱、监看电脑和风向袋，记录工作的现场感。",
-      en: "A pilot holds the controller as a quadcopter hovers over the landing pad. A field laptop, a flight case, and a windsock complete the scene.",
-    },
-    objects: {
-      zh: ["四旋翼与云台镜头", "遥控器与现场监看", "起降区、器材箱与风向袋"],
-      en: [
-        "Quadcopter & gimbal camera",
-        "Controller & field monitor",
-        "Landing pad, case & windsock",
-      ],
-    },
-    action: { zh: "让无人机起飞", en: "TAKE FLIGHT" },
-    activity: {
-      zh: "从地面出发，向更远处看。",
-      en: "A little higher. A little further.",
-    },
-    footnote: { zh: "02 / 关于探索", en: "02 / ON EXPLORING" },
-  },
-  {
-    title: {
-      zh: "普通的日子，\n也有自己的分量。",
-      en: "Ordinary days.\nMeaningful moments.",
-    },
-    intro: {
-      zh: "一起开会、讨论，也独自对着电脑想办法。许多普通的日子，就这样在协作与专注中慢慢积累。",
-      en: "Conversations around a table, quiet time at a desk, and problems worked through together. Ordinary days gradually became experience.",
-    },
-    memory: {
-      zh: "有人在白板前讲解，有人在键盘上敲下想法。桌边的杯子、摊开的本子和慢慢走动的时针，让日常有了温度。",
-      en: "Someone presents at the board while others work at their laptops. Coffee cups, notebooks, and a moving clock add a little life to the room.",
-    },
-    objects: {
-      zh: ["会议桌与四位同事", "白板前的讲解", "笔记本、咖啡和书架"],
-      en: [
-        "A meeting table & four colleagues",
-        "A moment at the whiteboard",
-        "Notebooks, coffee & shelves",
-      ],
-    },
-    action: { zh: "开始这场讨论", en: "START THE DISCUSSION" },
-    activity: {
-      zh: "一个人的想法，在交流中继续生长。",
-      en: "An idea grows through conversation.",
-    },
-    footnote: { zh: "03 / 关于协作", en: "03 / ON WORKING TOGETHER" },
-  },
-  {
-    title: {
-      zh: "生活入镜，\n故事由我剪辑。",
-      en: "Life on camera.\nA story in every cut.",
-    },
-    intro: {
-      zh: "我也做过短视频。从一个想法开始，在镜头前试着表达，再把零散的素材剪成一段完整的故事。",
-      en: "I have made short videos, too. Starting with an idea, finding a way to express it on camera, and shaping the footage into a story.",
-    },
-    memory: {
-      zh: "这是一间小小的创作现场：出镜的小人、竖屏手机、环形灯和打板器。另一边，剪辑师正在时间线上，寻找下一次切点。",
-      en: "A miniature set: a person on camera, a portrait phone, a ring light, and a clapperboard. Across the room, an editor finds the next cut on the timeline.",
+      zh: "钟楼投下斜长的日影，高抛的学士帽在半空定格。石阶旁斜靠着单车，长椅上的旧书还留着折角——告别无需喧哗，转身便是山海。",
+      en: "Long shadows fall from the clocktower as mortarboards rise into clear air. A bicycle rests by the steps, a dog-eared book waits on the bench—a quiet farewell before the horizon widens.",
     },
     objects: {
       zh: [
-        "出镜、拍摄与剪辑的小人",
-        "竖屏手机、环形灯与柔光灯",
-        "分镜板与会移动的剪辑时间线",
+        "钟楼拱廊、庭院水池与石阶日影",
+        "高抛定格的学士礼帽与毕业卷轴",
+        "长椅旧书、暖黄街灯与单车",
       ],
       en: [
-        "Performer, camera operator & editor",
-        "Portrait phone, ring light & softbox",
-        "Storyboards & a moving edit timeline",
+        "Clocktower arcade, courtyard basin & sunlit steps",
+        "Mortarboards tossed skyward & diplomas",
+        "Dog-eared book, warm streetlamps & bicycle",
       ],
     },
-    action: { zh: "开拍这一镜", en: "ROLL THE CAMERA" },
+    action: { zh: "扬起学士帽", en: "TOSS THE CAPS" },
     activity: {
-      zh: "三、二、一，记录此刻。",
-      en: "Three, two, one. Capture this moment.",
+      zh: "帽穗掠过晴空，下一程已然铺展。",
+      en: "Tassels catch the wind; the next road unfolds.",
     },
-    footnote: { zh: "04 / 关于表达", en: "04 / ON MAKING STORIES" },
+    footnote: { zh: "01 / 序章 · 启程", en: "01 / ON DEPARTURE" },
+  },
+  {
+    title: {
+      zh: "借一阵长风，\n丈量未知的尺度。",
+      en: "Borrow the wind.\nMeasure a wider sky.",
+    },
+    intro: {
+      zh: "投身工程与技术现场后，思考不再只停留于屏幕。每一组参数都要经受真实风速与地形的检验，在反复校准中，将抽象逻辑化作可靠的航迹。",
+      en: "Stepping into engineering fieldwork meant testing every line of logic against real wind and terrain—turning abstract parameters into steady, dependable flight.",
+    },
+    memory: {
+      zh: "起降坪上旋翼轻鸣，四旋翼在测绘光束中稳稳悬停。外场终端跳动着遥测波形，风向袋顺着气流舒展，记录着代码与天空交汇的一瞬。",
+      en: "Rotors hum above the pad as the quadcopter holds steady over its survey beam. Telemetry ripples across the field monitor while the windsock leans into the breeze.",
+    },
+    objects: {
+      zh: [
+        "四旋翼飞行器与地面测绘扫描光束",
+        "外场遥测终端、信标灯与器材箱",
+        "H 字起降坪、测风仪与风向袋",
+      ],
+      en: [
+        "Quadcopter & ground survey scan beam",
+        "Field telemetry terminal, beacons & flight case",
+        "Helipad markings, anemometer & windsock",
+      ],
+    },
+    action: { zh: "升空巡航", en: "LAUNCH SURVEY" },
+    activity: {
+      zh: "旋翼破风升起，测绘光束掠过街巷经纬。",
+      en: "Rising into the slipstream to scan the streets below.",
+    },
+    footnote: { zh: "02 / 实境 · 逐风", en: "02 / ON ALTITUDE" },
+  },
+  {
+    title: {
+      zh: "于寻常朝夕，\n搭起秩序与默契。",
+      en: "In daily cadence,\nwe shape what endures.",
+    },
+    intro: {
+      zh: "真正扎实的作品，往往诞生于无数个看似寻常的工作日：独自面对复杂系统时的拆解推演，以及长桌两侧碰撞出的更优解。",
+      en: "Lasting work rarely arrives in a flash; it is built across ordinary days—unraveling complex systems alone at a desk, then sharpening ideas around a shared table.",
+    },
+    memory: {
+      zh: "白板前的架构图渐次清晰，立体线框模型在长桌中央缓缓旋转。键盘声错落，马克杯升起微热白雾，墙上的指针不疾不徐地丈量着专注。",
+      en: "Diagrams take form on the board while a wireframe model turns softly above the table. Keys click, steam curls from warm mugs, and the wall clock keeps unhurried time.",
+    },
+    objects: {
+      zh: [
+        "白板图表与桌面悬浮的立体结构",
+        "长桌讨论、便携电脑与热饮微雾",
+        "原木书架、暖光台灯与步进挂钟",
+      ],
+      en: [
+        "Whiteboard charts & floating wireframe polyhedron",
+        "Shared table, laptops & rising coffee steam",
+        "Open bookshelves, warm desk lamps & wall clock",
+      ],
+    },
+    action: { zh: "展开推演", en: "UNFOLD THE MODEL" },
+    activity: {
+      zh: "散落的构想彼此咬合，化作清晰的脉络。",
+      en: "Scattered thoughts align into clean architecture.",
+    },
+    footnote: { zh: "03 / 案头 · 朝夕", en: "03 / ON CADENCE" },
+  },
+  {
+    title: {
+      zh: "取一格光影，\n剪辑生活的热望。",
+      en: "Frame the light.\nCut a living story.",
+    },
+    intro: {
+      zh: "工程之外，也曾把表达交给竖屏镜头。从构思分镜、布光收音，到深夜在轨道上反复校准呼吸与切点——理性与叙事在此殊途同归。",
+      en: "Beyond engineering, expression found another medium through the vertical lens—sketching storyboards, shaping light, and pacing every cut on the midnight timeline.",
+    },
+    memory: {
+      zh: "柔光箱与环形灯照亮一隅布景，场记板清脆合拢。摄影滑轨平稳推进，不远处的剪辑屏上，波形与画面正沿着游标汇成完整的故事。",
+      en: "Softboxes and a ring light warm the backdrop as the clapperboard snaps shut. Nearby, audio peaks and color-graded clips lock together beneath the moving playhead.",
+    },
+    objects: {
+      zh: [
+        "竖屏摄影云台、轨道与双灯布光",
+        "清脆合拢的场记板与分镜手稿板",
+        "多轨非线性剪辑台与监听设备",
+      ],
+      en: [
+        "Vertical camera rig, dolly rail & studio lights",
+        "Clapperboard & pinned storyboard cards",
+        "Multi-track editing desk & studio monitors",
+      ],
+    },
+    action: { zh: "打板开拍", en: "SNAP THE SLATE" },
+    activity: {
+      zh: "场记板落声，光影与节奏定格成章。",
+      en: "Slate down—light and rhythm lock into frame.",
+    },
+    footnote: { zh: "04 / 片场 · 入镜", en: "04 / ON MONTAGE" },
   },
 ] as const;
