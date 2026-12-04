@@ -23,7 +23,7 @@ export const wildernessMeta: WildernessMeta = {
     en: "Wild stalks part as you step low through the grass; she leans gently down through the mist, blinking softly into your gaze.",
   },
   hint: {
-    zh: "滚轮低身拨草走近 · 看她俯身垂眸眨眼与轻抚鬓发（上滚回返城廓）",
+    zh: "滚轮低身拨草走近 · 点击看她俯身垂眸眨眼与碎发随风（上滚回返城廓）",
     en: "SCROLL TO CROUCH CLOSER IN THE GRASS · CLICK TO STIR HER GAZE",
   },
 };

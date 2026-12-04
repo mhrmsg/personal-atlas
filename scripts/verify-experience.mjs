@@ -144,8 +144,8 @@ const wilderness = new WildernessStage(4);
 wilderness.update(1.5, 0.016, true, { x: 0.1, y: -0.1 }, 0, 0, 0);
 assert(wilderness.stepWalk(0.25) === true, "Walking forward in wilderness succeeds");
 wilderness.dispose();
-const characterGlbUrl = new URL("../public/assets/wilderness/character.glb", import.meta.url);
-assert(fs.existsSync(characterGlbUrl) && fs.statSync(characterGlbUrl).size > 500000, "Rigged 3D character GLB present");
+const characterGlbUrl = new URL("../public/assets/wilderness/character_25d.glb", import.meta.url);
+assert(fs.existsSync(characterGlbUrl) && fs.statSync(characterGlbUrl).size > 500000, "Rigged 2.5D character GLB present");
 console.log(
   "PASS: arrival, cancellation, pause, replay, public identity, lamp geometry and animation checks",
 );
