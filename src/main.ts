@@ -70,6 +70,7 @@ interface MillenniumHudRefs {
   audioLabel: HTMLElement;
   audioWave: SVGPathElement | null;
   cameraToggleBtn: HTMLButtonElement;
+  vistaToggleBtn: HTMLButtonElement;
   moodBtn: HTMLButtonElement;
 }
 let millHud: MillenniumHudRefs | null = null;
@@ -331,6 +332,27 @@ function bindSwordMenu() {
 }
 
 function dispatchSaoSfx(cue: SaoSfxCue) {
+  if (cue.type === "mechKey") {
+    sharedSaoAudio.playMechSwitchSfx(
+      cue.profile,
+      cue.keyKind,
+      cue.up,
+      cue.seed,
+    );
+    return;
+  }
+  if (cue.type === "mechStroke") {
+    if (!saoRaidActive && !diveActive) {
+      xpSystem?.handleMechKeyStroke(cue);
+    }
+    return;
+  }
+  if (cue.type === "mechConfig") {
+    if (!saoRaidActive) {
+      xpSystem?.syncMechKeyboardConfig(cue);
+    }
+    return;
+  }
   if (!saoRaidActive) {
     if (cue.type === "tap") {
       sharedSaoAudio.playXpSfx("click");
@@ -384,14 +406,6 @@ function dispatchSaoSfx(cue: SaoSfxCue) {
       break;
     case "tap":
       sharedSaoAudio.playSaoMenuSelect();
-      break;
-    case "mechKey":
-      sharedSaoAudio.playMechSwitchSfx(
-        cue.profile,
-        cue.keyKind,
-        cue.up,
-        cue.seed,
-      );
       break;
   }
 }
@@ -480,8 +494,8 @@ function launchSaoLinkStartDive() {
   const onDiveFinished = () => {
     diveActive = false;
     world?.setSwordMenu(false);
-    // Gentle arrival into the open 3/4 Woodland Clearing & Custom 3D Keyboard Panorama (never prematurely locking onto the screen!)
-    world?.setWildernessWalk(0.18);
+    // Default Workstation Linkage Mode (0.52): frames BOTH the 19" HP Windows XP monitor AND the 82-key 3D custom mechanical keyboard together!
+    world?.setWildernessWalk(0.52);
     syncSaoAudioControls();
     syncXpVisibility();
     if (realm === "celestial") {
@@ -491,8 +505,8 @@ function launchSaoLinkStartDive() {
         sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
       }
       showWildernessToast({
-        zh: "林间草甸与客制机械键盘已就绪 · 可直接敲击键盘听轴、环视风景，或点击显示器走近屏幕",
-        en: "WOODLAND MEADOW & 3D CUSTOM KEYBOARD READY · TYPE TO TEST SWITCHES, ORBIT, OR CLICK MONITOR TO FOCUS",
+        zh: "屏幕与客制键盘联动已就绪 · 直接敲击实体键盘或点击 3D 键帽即可在电脑屏幕上打字",
+        en: "SCREEN & 3D KEYBOARD LINKED · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON WINDOWS XP",
       });
     }
   };
@@ -528,16 +542,28 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
   if (!proj) return;
 
   if (millHud) {
-    const label =
+    const camLabel =
       proj.viewMode !== "focus"
-        ? t("走近屏幕", "FOCUS SCREEN")
-        : t("退入林间", "FOREST VIEW");
-    if (millHud.cameraToggleBtn.textContent !== label) {
-      millHud.cameraToggleBtn.textContent = label;
+        ? t("贴近屏幕", "FOCUS SCREEN")
+        : t("屏幕与键盘", "DESK & SCREEN");
+    if (millHud.cameraToggleBtn.textContent !== camLabel) {
+      millHud.cameraToggleBtn.textContent = camLabel;
     }
     millHud.cameraToggleBtn.setAttribute(
       "aria-pressed",
-      String(proj.viewMode !== "focus"),
+      String(proj.viewMode === "focus"),
+    );
+
+    const vistaLabel =
+      proj.viewMode === "desk"
+        ? t("屏幕与键盘", "DESK & SCREEN")
+        : t("远眺林间", "FOREST VISTA");
+    if (millHud.vistaToggleBtn.textContent !== vistaLabel) {
+      millHud.vistaToggleBtn.textContent = vistaLabel;
+    }
+    millHud.vistaToggleBtn.setAttribute(
+      "aria-pressed",
+      String(proj.viewMode === "desk"),
     );
   }
 
@@ -1090,9 +1116,9 @@ function render() {
 
         <!-- Shared Frameless Top-Right Editorial Bar -->
         <div class="palace-top-right">
-          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("走近屏幕", "FOCUS SCREEN")}</button>
+          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("贴近屏幕", "FOCUS SCREEN")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button">${t("键盘试轴", "KEYBOARD")}</button>
+          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("远眺林间", "FOREST VISTA")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
@@ -1347,6 +1373,7 @@ function render() {
     audioLabel: q(".sao-hud-audio-label"),
     audioWave: document.querySelector<SVGPathElement>(".sao-hud-audio-wave"),
     cameraToggleBtn: q<HTMLButtonElement>(".xp-camera-toggle"),
+    vistaToggleBtn: q<HTMLButtonElement>(".xp-keyboard-focus"),
     moodBtn: q<HTMLButtonElement>(".palace-mood"),
   };
   cacheSaoHudRefs();
@@ -1367,11 +1394,15 @@ function render() {
       void enterSaoHiddenGame();
     },
     onZoomToMonitor: () => {
-      world?.setWildernessWalk(0.96);
+      world?.setWildernessWalk(0.52);
       showWildernessToast({
-        zh: "已走近千禧屏幕 · 点击显示器边框可随时退回林间全景",
-        en: "FOCUSED ON WINDOWS XP · CLICK MONITOR BEZEL FOR WOODLAND VIEW",
+        zh: "已回到「屏幕与键盘」联动视角 · 可直接敲击键盘或点按 3D 键帽在屏幕上打字",
+        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON SCREEN",
       });
+    },
+    onConfigureKeyboard: (cmd) => {
+      void sharedSaoAudio.unlock();
+      world?.configureWildernessKeyboard(cmd);
     },
     onAudioToggle: () => {
       q<HTMLButtonElement>(".sao-audio-toggle").click();
@@ -1524,7 +1555,7 @@ function render() {
         });
       } else {
         if (realm === "celestial" && !diveActive) {
-          world.setWildernessWalk(0.18);
+          world.setWildernessWalk(0.52);
         }
         if (wildernessSunbreak) world.toggleWildernessMood();
       }
@@ -1834,12 +1865,12 @@ function bind() {
     showWildernessToast(
       focusing
         ? {
-            zh: "视角已走近屏幕 · 可直接操作 Windows XP，点击银色边框退回林间",
-            en: "FOCUSED ON MONITOR · CLICK SILVER BEZEL TO PULL BACK INTO THE WOODS",
+            zh: "已贴近千禧屏幕 · 可全屏操作 Windows XP，点击银色边框回到屏幕与键盘联动视角",
+            en: "FULL SCREEN FOCUS · CLICK SILVER BEZEL FOR SCREEN & 3D KEYBOARD LINKAGE VIEW",
           }
         : {
-            zh: "已退入林间空地全景 · 拖拽画面可环视松林、苔石、蕨叶与千禧木桌",
-            en: "WOODLAND CLEARING VIEW · DRAG TO ORBIT PINES, MOSSY BOULDERS & 2004 DESK",
+            zh: "已回到「屏幕与键盘」默认联动视角 · 按下按键将同步驱动 3D 键帽与屏幕打字",
+            en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · PRESS KEYS TO DRIVE BOTH 3D KEYCAPS & XP SCREEN",
           },
     );
   });
@@ -1851,15 +1882,19 @@ function bind() {
 
   q(".xp-keyboard-focus").addEventListener("click", () => {
     void sharedSaoAudio.unlock();
-    const cur = world?.getWildernessWalk() ?? 0.18;
-    if (Math.abs(cur - 0.50) < 0.12) {
-      // Already viewing the keyboard -> cycle mechanical switch profile & trigger a demo chord!
-      world?.triggerSaoAction(1);
-    } else {
-      world?.setWildernessWalk(0.50);
+    sharedSaoAudio.playXpSfx("click");
+    const cur = world?.getWildernessWalk() ?? 0.52;
+    if (cur < 0.35) {
+      world?.setWildernessWalk(0.52);
       showWildernessToast({
-        zh: "已推近客制机械键盘 · 直接敲击物理键盘或点击键帽试轴，再次点击「键盘试轴」可切换轴体",
-        en: "FOCUSED ON 3D MECHANICAL KEYBOARD · TYPE OR CLICK KEYCAPS; CLICK 'KEYBOARD' AGAIN TO CYCLE SWITCHES",
+        zh: "已回到「屏幕与键盘」默认联动视角 · 直接敲击键盘或点按 3D 键帽即可在屏幕打字",
+        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE ON SCREEN",
+      });
+    } else {
+      world?.setWildernessWalk(0.12);
+      showWildernessToast({
+        zh: "已退入林间湖畔全景 · 拖拽可环视古橡树、风浪草甸与湖光，点击键盘可回工作台",
+        en: "WOODLAND LAKE VISTA · DRAG TO ORBIT OAKS, MEADOW & LAKE; CLICK KEYBOARD FOR WORKSTATION",
       });
     }
   });

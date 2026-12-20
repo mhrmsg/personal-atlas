@@ -1201,15 +1201,25 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     toggleApproachHalo() {
       void ensureWilderness();
       if (!wilderness) {
-        pendingWalk = pendingWalk < 0.65 ? 1.0 : 0.0;
+        pendingWalk = pendingWalk > 0.76 ? 0.52 : 0.96;
         options.onWildernessWalk?.(pendingWalk);
-        return pendingWalk > 0.5;
+        return pendingWalk > 0.76;
       }
       const approaching = wilderness.toggleApproachHalo();
       pendingWalk = wilderness.targetWalk;
       options.onWildernessWalk?.(pendingWalk);
       request();
       return approaching;
+    },
+    configureWildernessKeyboard(cmd: {
+      profile?: "oilking" | "mxblue" | "holypanda";
+      colorwayIdx?: number;
+      autoType?: boolean | "toggle";
+    }) {
+      void ensureWilderness().then((stage) => {
+        stage?.configureKeyboard(cmd);
+        request();
+      });
     },
     getWildernessWalk() {
       return wilderness ? wilderness.walkProgress : pendingWalk;

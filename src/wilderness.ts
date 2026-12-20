@@ -68,6 +68,22 @@ export type SaoSfxCue =
       keyKind: MechKeyKind;
       up: boolean;
       seed: number;
+    }
+  | {
+      type: "mechStroke";
+      code: string;
+      char: string;
+      label: string;
+      source: "physical" | "virtual3d" | "auto";
+      inNativeInput: boolean;
+      profile: MechSwitchProfile;
+      colorwayIdx: number;
+    }
+  | {
+      type: "mechConfig";
+      profile: MechSwitchProfile;
+      colorwayIdx: number;
+      autoTyping: boolean;
     };
 
 export interface FloatingDamageProjection {
@@ -1062,7 +1078,6 @@ class SwitchLabKeyboard3D {
   root = new THREE.Group();
   deckTiltGroup = new THREE.Group();
   keyMeshes: THREE.Mesh[] = [];
-  hudMesh!: THREE.Mesh;
 
   switchProfile: MechSwitchProfile = "oilking";
   colorwayIdx = 0;
@@ -1076,20 +1091,14 @@ class SwitchLabKeyboard3D {
   private caseTopMat!: THREE.MeshStandardMaterial;
   private caseBotMat!: THREE.MeshStandardMaterial;
   private keycapMat!: THREE.MeshStandardMaterial;
+  private activeGlowMesh!: THREE.Mesh;
+  private activeGlowMat!: THREE.MeshBasicMaterial;
+  private activeGlowAlpha = 0;
   private atlasCanvas: HTMLCanvasElement | null = null;
   private atlasTex: THREE.CanvasTexture | null = null;
 
-  private hudCanvas: HTMLCanvasElement | null = null;
-  private hudTex: THREE.CanvasTexture | null = null;
-  private hudDirty = true;
-
   private verseIdx = 0;
   private cursorIdx = 0;
-  private wrongFlashTimer = 0;
-  private typedCorrect = 0;
-  private typedTotal = 0;
-  private firstStrokeTime = 0;
-  private wpm = 0;
   private autoTimer = 0.25;
 
   private onSfx?: (cue: SaoSfxCue) => void;
@@ -1117,7 +1126,6 @@ class SwitchLabKeyboard3D {
 
     this._buildCaseAndPlate();
     this._buildSculptedKeysAndSwitches();
-    this._buildFloatingClicksTypingHud();
   }
 
   private _regGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -1201,7 +1209,24 @@ class SwitchLabKeyboard3D {
     plateMesh.rotation.x = -Math.PI * 0.5;
     plateMesh.position.set(0, 0.0025, 0);
 
-    this.deckTiltGroup.add(topBar, botBar, leftBar, rightBar, plateMesh);
+    // Per-key warm under-cap switch LED glow pulse (highlights whichever 3D keycap was just pressed!)
+    this.activeGlowMat = this._regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffb347,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.activeGlowMesh = new THREE.Mesh(
+      this._regGeo(new THREE.PlaneGeometry(U * 1.18, U * 1.18)),
+      this.activeGlowMat,
+    );
+    this.activeGlowMesh.rotation.x = -Math.PI * 0.5;
+    this.activeGlowMesh.position.set(0, 0.0046, 0);
+
+    this.deckTiltGroup.add(topBar, botBar, leftBar, rightBar, plateMesh, this.activeGlowMesh);
 
     // Custom Coiled USB + Chrome GX16 Aviator Connector on the Oak Desk behind the keyboard!
     const coilMat = this._regMat(
@@ -1491,129 +1516,6 @@ class SwitchLabKeyboard3D {
     this.atlasTex.needsUpdate = true;
   }
 
-  private _buildFloatingClicksTypingHud(): void {
-    if (typeof document !== "undefined") {
-      this.hudCanvas = document.createElement("canvas");
-      this.hudCanvas.width = 1024;
-      this.hudCanvas.height = 240;
-      this.hudTex = new THREE.CanvasTexture(this.hudCanvas);
-      this.hudTex.colorSpace = THREE.SRGBColorSpace;
-      this.texs.push(this.hudTex);
-    }
-
-    const hudMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        map: this.hudTex,
-        color: 0xd6d2c8,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-      }),
-    );
-    this.hudMesh = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(0.44, 0.088)),
-      hudMat,
-    );
-    // Hover gracefully right above the upper function row like clicks-type.vercel.app!
-    this.hudMesh.position.set(0.0, 0.074, -0.092);
-    this.hudMesh.rotation.x = -0.36;
-    this.hudMesh.name = "MechKeyboard_FloatingHud";
-    this.root.add(this.hudMesh);
-    this._paintFloatingHud();
-  }
-
-  private _paintFloatingHud(): void {
-    if (!this.hudCanvas || !this.hudTex) return;
-    const ctx = this.hudCanvas.getContext("2d");
-    if (!ctx) return;
-
-    const W = this.hudCanvas.width;
-    const H = this.hudCanvas.height;
-    ctx.clearRect(0, 0, W, H);
-
-    // Warm Xuan-paper mineral card (anti-bloom calibrated so typography reads razor-sharp in HDR daylight!)
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "rgba(240, 236, 228, 0.93)");
-    grad.addColorStop(1, "rgba(230, 226, 216, 0.88)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(16, 12, W - 32, H - 24);
-
-    ctx.strokeStyle = "rgba(21, 21, 20, 0.26)";
-    ctx.lineWidth = 2.0;
-    ctx.strokeRect(16, 12, W - 32, H - 24);
-
-    // Top 3 Interactive SwitchLab Controls + Live WPM/ACC Telemetry
-    ctx.fillStyle = "rgba(21, 21, 20, 0.18)";
-    ctx.fillRect(36, 74, W - 72, 1.5);
-
-    const swLabel =
-      this.switchProfile === "oilking"
-        ? "01 · OIL KING 麻将音"
-        : this.switchProfile === "mxblue"
-          ? "01 · CHERRY 青轴"
-          : "01 · HOLY PANDA 石子音";
-    const cwLabel = `02 · ${BOARD_COLORWAYS[this.colorwayIdx].nameZh}`;
-    const autoLabel = this.autoTyping ? "03 · 自动试轴 ON" : "03 · 自动试轴 OFF";
-
-    ctx.font = '600 22px "Segoe UI Variable Display", "HarmonyOS Sans SC", "Inter", sans-serif';
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-
-    ctx.fillStyle = "#2c5e4f";
-    ctx.fillText(swLabel, 42, 43);
-
-    ctx.fillStyle = "rgba(21, 21, 20, 0.22)";
-    ctx.fillRect(292, 30, 1.5, 26);
-
-    ctx.fillStyle = "#151514";
-    ctx.fillText(cwLabel, 312, 43);
-
-    ctx.fillStyle = "rgba(21, 21, 20, 0.22)";
-    ctx.fillRect(548, 30, 1.5, 26);
-
-    ctx.fillStyle = this.autoTyping ? "#a6372a" : "rgba(21, 21, 20, 0.72)";
-    ctx.fillText(autoLabel, 568, 43);
-
-    const acc =
-      this.typedTotal > 0
-        ? Math.round((this.typedCorrect / this.typedTotal) * 100)
-        : 100;
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(21, 21, 20, 0.65)";
-    ctx.font = '400 20px "Segoe UI Variable Display", "Inter", sans-serif';
-    ctx.fillText(`WPM ${this.wpm}  ·  ACC ${acc}%`, W - 42, 43);
-
-    // Center Clicks / SwitchLab Live Poetry Typing Stream
-    const verse = TYPING_VERSES[this.verseIdx];
-    ctx.font = '600 36px "Cormorant Garamond", "Georgia", serif';
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-
-    const totalMeasure = ctx.measureText(verse).width;
-    let curX = Math.max(42, (W - totalMeasure) * 0.5);
-    const cy = 148;
-
-    for (let i = 0; i < verse.length; i++) {
-      const ch = verse[i];
-      const cwChar = ctx.measureText(ch).width;
-      if (i < this.cursorIdx) {
-        ctx.fillStyle = "#2c5e4f";
-      } else if (i === this.cursorIdx) {
-        ctx.fillStyle = this.wrongFlashTimer > 0 ? "#c83e2b" : "#151514";
-        // Active bottom witness rule caret
-        ctx.fillRect(curX, cy + 20, Math.max(10, cwChar), 2.5);
-      } else {
-        ctx.fillStyle = "rgba(21, 21, 20, 0.40)";
-      }
-      ctx.fillText(ch, curX, cy);
-      curX += cwChar;
-    }
-
-    this.hudTex.needsUpdate = true;
-    this.hudDirty = false;
-  }
-
   private _keyKindOf(def: KeyDef): MechKeyKind {
     if (def.kind === "space") return "space";
     if (def.code === "Enter") return "enter";
@@ -1621,16 +1523,80 @@ class SwitchLabKeyboard3D {
     return "alpha";
   }
 
-  pressKeyByCode(code: string, charHint?: string): boolean {
+  private _flashKeyGlow(k: KeyRuntime): void {
+    this.activeGlowMesh.position.set(k.mesh.position.x, 0.0048, k.mesh.position.z);
+    this.activeGlowMesh.scale.set(k.def.u, 1, 1);
+    this.activeGlowMat.color.setHex(
+      this.switchProfile === "mxblue"
+        ? 0x56c8ff
+        : this.switchProfile === "holypanda"
+          ? 0xff8a4c
+          : 0xffc456,
+    );
+    this.activeGlowAlpha = 0.92;
+    this.activeGlowMat.opacity = 0.92;
+  }
+
+  private _emitStroke(
+    k: KeyRuntime,
+    charOverride: string | undefined,
+    source: "physical" | "virtual3d" | "auto",
+    inNativeInput: boolean,
+  ): void {
+    let ch = "";
+    if (k.def.code === "Enter") {
+      ch = "\n";
+    } else if (k.def.code === "Space") {
+      ch = " ";
+    } else if (k.def.code === "Tab") {
+      ch = "  ";
+    } else if (
+      charOverride &&
+      charOverride.length === 1 &&
+      charOverride !== "Dead"
+    ) {
+      ch = charOverride;
+    } else if (k.def.char && k.def.char.length === 1) {
+      ch = k.def.char;
+    }
+
+    this.onSfx?.({
+      type: "mechStroke",
+      code: k.def.code,
+      char: ch,
+      label: k.def.label || k.def.code.replace(/^Key|^Digit/, ""),
+      source,
+      inNativeInput,
+      profile: this.switchProfile,
+      colorwayIdx: this.colorwayIdx,
+    });
+  }
+
+  private _emitConfig(): void {
+    this.onSfx?.({
+      type: "mechConfig",
+      profile: this.switchProfile,
+      colorwayIdx: this.colorwayIdx,
+      autoTyping: this.autoTyping,
+    });
+  }
+
+  pressKeyByCode(code: string, charHint?: string, inNativeInput = false): boolean {
     let k = this.keyByCode.get(code);
-    if (!k && charHint) {
+    if (!k && charHint && charHint.length === 1) {
       k = this.keyByChar.get(charHint.toLowerCase());
     }
     if (!k) return false;
 
+    if (this.autoTyping) {
+      this.autoTyping = false;
+      this._emitConfig();
+    }
+
     if (!k.held) {
       k.held = true;
       k.vel = -0.095;
+      this._flashKeyGlow(k);
       this.onSfx?.({
         type: "mechKey",
         profile: this.switchProfile,
@@ -1640,13 +1606,13 @@ class SwitchLabKeyboard3D {
       });
     }
 
-    this._advanceTypingStream(code, charHint ?? k.def.char);
+    this._emitStroke(k, charHint, "physical", inNativeInput);
     return true;
   }
 
   releaseKeyByCode(code: string, charHint?: string): void {
     let k = this.keyByCode.get(code);
-    if (!k && charHint) {
+    if (!k && charHint && charHint.length === 1) {
       k = this.keyByChar.get(charHint.toLowerCase());
     }
     if (!k || !k.held) return;
@@ -1660,31 +1626,18 @@ class SwitchLabKeyboard3D {
     });
   }
 
-  clickKeyMesh(obj: THREE.Object3D, uv?: THREE.Vector2): boolean {
-    if (obj === this.hudMesh && uv) {
-      if (uv.y > 0.62) {
-        if (uv.x < 0.29) {
-          this.cycleSwitchProfile();
-        } else if (uv.x < 0.54) {
-          this.cycleColorway();
-        } else if (uv.x < 0.78) {
-          this.toggleAutoType();
-        } else {
-          this.cycleSwitchProfile();
-        }
-      } else {
-        this.toggleAutoType();
-      }
-      return true;
-    }
-
+  clickKeyMesh(obj: THREE.Object3D): boolean {
     const k = this.keyByMesh.get(obj);
     if (!k) return false;
 
-    if (this.autoTyping) this.autoTyping = false;
+    if (this.autoTyping) {
+      this.autoTyping = false;
+      this._emitConfig();
+    }
     k.held = false;
-    k.travel = 0.0036;
-    k.vel = -0.04;
+    k.travel = 0.0037;
+    k.vel = -0.045;
+    this._flashKeyGlow(k);
     this.onSfx?.({
       type: "mechKey",
       profile: this.switchProfile,
@@ -1692,14 +1645,13 @@ class SwitchLabKeyboard3D {
       up: false,
       seed: k.pitchSeed,
     });
-    this._advanceTypingStream(k.def.code, k.def.char);
+    this._emitStroke(k, k.def.char, "virtual3d", false);
     return true;
   }
 
-  cycleSwitchProfile(): void {
-    const order: MechSwitchProfile[] = ["oilking", "mxblue", "holypanda"];
-    this.switchProfile = order[(order.indexOf(this.switchProfile) + 1) % order.length];
-    this.hudDirty = true;
+  setSwitchProfile(next: MechSwitchProfile, announce = true): void {
+    this.switchProfile = next;
+    this._emitConfig();
     this.onSfx?.({
       type: "mechKey",
       profile: this.switchProfile,
@@ -1707,27 +1659,35 @@ class SwitchLabKeyboard3D {
       up: false,
       seed: 0.6,
     });
-    const labels: Record<MechSwitchProfile, WildernessInteractionNotice> = {
-      oilking: {
-        zh: "客制键盘轴体：佳达隆油王轴 (55g 线性深沉麻将音)",
-        en: "SWITCH LAB: GATERON OIL KING (55G DEEP POM THOCK)",
-      },
-      mxblue: {
-        zh: "客制键盘轴体：Cherry MX 青轴 (60g 清脆二段段落音)",
-        en: "SWITCH LAB: CHERRY MX BLUE (60G CRISP CLICK JACKET)",
-      },
-      holypanda: {
-        zh: "客制键盘轴体：圣熊猫轴 Holy Panda (67g 提前大段落石子音)",
-        en: "SWITCH LAB: DROP HOLY PANDA (67G TACTILE MARBLE POP)",
-      },
-    };
-    this.onNotice?.(labels[this.switchProfile]);
+    if (announce) {
+      const labels: Record<MechSwitchProfile, WildernessInteractionNotice> = {
+        oilking: {
+          zh: "客制键盘轴体：佳达隆油王轴 (55g 线性深沉麻将音)",
+          en: "SWITCH LAB: GATERON OIL KING (55G DEEP POM THOCK)",
+        },
+        mxblue: {
+          zh: "客制键盘轴体：Cherry MX 青轴 (60g 清脆二段段落音)",
+          en: "SWITCH LAB: CHERRY MX BLUE (60G CRISP CLICK JACKET)",
+        },
+        holypanda: {
+          zh: "客制键盘轴体：圣熊猫轴 Holy Panda (67g 提前大段落石子音)",
+          en: "SWITCH LAB: DROP HOLY PANDA (67G TACTILE MARBLE POP)",
+        },
+      };
+      this.onNotice?.(labels[this.switchProfile]);
+    }
   }
 
-  cycleColorway(): void {
-    this.colorwayIdx = (this.colorwayIdx + 1) % BOARD_COLORWAYS.length;
+  cycleSwitchProfile(): void {
+    const order: MechSwitchProfile[] = ["oilking", "mxblue", "holypanda"];
+    const next = order[(order.indexOf(this.switchProfile) + 1) % order.length];
+    this.setSwitchProfile(next, true);
+  }
+
+  setColorway(idx: number, announce = true): void {
+    this.colorwayIdx = ((idx % BOARD_COLORWAYS.length) + BOARD_COLORWAYS.length) % BOARD_COLORWAYS.length;
     this._paintKeycapAtlas();
-    this.hudDirty = true;
+    this._emitConfig();
     const th = BOARD_COLORWAYS[this.colorwayIdx];
     this.onSfx?.({
       type: "mechKey",
@@ -1736,95 +1696,85 @@ class SwitchLabKeyboard3D {
       up: false,
       seed: 0.5,
     });
-    this.onNotice?.({
-      zh: `已切换键帽与铝坨坨外壳主题：${th.nameZh}`,
-      en: `KEYBOARD THEME: ${th.nameEn}`,
-    });
+    if (announce) {
+      this.onNotice?.({
+        zh: `已切换键帽与铝坨坨外壳主题：${th.nameZh}`,
+        en: `KEYBOARD THEME: ${th.nameEn}`,
+      });
+    }
+  }
+
+  cycleColorway(): void {
+    this.setColorway(this.colorwayIdx + 1, true);
+  }
+
+  setAutoType(mode: boolean | "toggle", announce = true): void {
+    this.autoTyping = mode === "toggle" ? !this.autoTyping : mode;
+    this.autoTimer = 0.08;
+    this._emitConfig();
+    if (announce) {
+      this.onNotice?.(
+        this.autoTyping
+          ? {
+              zh: "已开启自动试轴联动 · 3D 键帽与千禧电脑屏幕正同步打字",
+              en: "AUTO-TYPE LINKAGE ON · 3D KEYCAPS & XP SCREEN TYPING IN SYNC",
+            }
+          : {
+              zh: "已停止自动试轴演示",
+              en: "AUTO-TYPE DEMO PAUSED",
+            },
+      );
+    }
   }
 
   toggleAutoType(): void {
-    this.autoTyping = !this.autoTyping;
-    this.autoTimer = 0.08;
-    this.hudDirty = true;
-    this.onNotice?.(
-      this.autoTyping
-        ? {
-            zh: "已开启 SwitchLab 自动试轴打字演示 · 可随时敲击实体键盘接管",
-            en: "AUTO-TYPE DEMO ON · PRESS ANY PHYSICAL KEY TO TAKE OVER",
-          }
-        : {
-            zh: "已停止自动试轴演示",
-            en: "AUTO-TYPE DEMO PAUSED",
-          },
-    );
-  }
-
-  private _advanceTypingStream(code: string, char?: string): void {
-    const now = typeof performance !== "undefined" ? performance.now() : 0;
-    if (this.firstStrokeTime === 0) {
-      this.firstStrokeTime = now;
-    }
-
-    if (code === "Backspace") {
-      if (this.cursorIdx > 0) this.cursorIdx--;
-      this.hudDirty = true;
-      return;
-    }
-    if (code === "Enter") {
-      this.verseIdx = (this.verseIdx + 1) % TYPING_VERSES.length;
-      this.cursorIdx = 0;
-      this.hudDirty = true;
-      return;
-    }
-
-    if (!char || char.length !== 1) return;
-
-    const verse = TYPING_VERSES[this.verseIdx];
-    const expected = verse[this.cursorIdx];
-    this.typedTotal++;
-
-    if (char.toLowerCase() === expected) {
-      this.typedCorrect++;
-      this.cursorIdx++;
-      if (this.cursorIdx >= verse.length) {
-        this.verseIdx = (this.verseIdx + 1) % TYPING_VERSES.length;
-        this.cursorIdx = 0;
-      }
-    } else {
-      this.wrongFlashTimer = 0.32;
-    }
-
-    const elapsedMin = Math.max(0.05, (now - this.firstStrokeTime) / 60000);
-    this.wpm = Math.min(220, Math.round(this.typedCorrect / 5 / elapsedMin));
-    this.hudDirty = true;
+    this.setAutoType("toggle", true);
   }
 
   update(dt: number, time: number): void {
-    if (this.wrongFlashTimer > 0) {
-      this.wrongFlashTimer = Math.max(0, this.wrongFlashTimer - dt);
-      if (this.wrongFlashTimer === 0) this.hudDirty = true;
-    }
-
-    // SwitchLab Auto-Type rhythmic poetry ghost-typer!
+    // SwitchLab Auto-Type rhythmic poetry ghost-typer -> drives BOTH 3D keycaps AND XP monitor screen!
     if (this.autoTyping) {
       this.autoTimer -= dt;
       if (this.autoTimer <= 0) {
         const verse = TYPING_VERSES[this.verseIdx];
-        const ch = verse[this.cursorIdx] ?? " ";
-        const k = this.keyByChar.get(ch);
-        if (k) {
-          k.travel = 0.0038;
-          k.vel = -0.02;
-          this.onSfx?.({
-            type: "mechKey",
-            profile: this.switchProfile,
-            keyKind: this._keyKindOf(k.def),
-            up: false,
-            seed: k.pitchSeed,
-          });
+        const isLineEnd = this.cursorIdx >= verse.length;
+        if (isLineEnd) {
+          this.verseIdx = (this.verseIdx + 1) % TYPING_VERSES.length;
+          this.cursorIdx = 0;
+          const enterKey = this.keyByCode.get("Enter");
+          if (enterKey) {
+            enterKey.travel = 0.0038;
+            enterKey.vel = -0.02;
+            this._flashKeyGlow(enterKey);
+            this.onSfx?.({
+              type: "mechKey",
+              profile: this.switchProfile,
+              keyKind: "enter",
+              up: false,
+              seed: enterKey.pitchSeed,
+            });
+            this._emitStroke(enterKey, "\n", "auto", false);
+          }
+          this.autoTimer = 0.34;
+        } else {
+          const ch = verse[this.cursorIdx];
+          this.cursorIdx++;
+          const k = ch === " " ? this.keyByCode.get("Space") : this.keyByChar.get(ch.toLowerCase());
+          if (k) {
+            k.travel = 0.0038;
+            k.vel = -0.02;
+            this._flashKeyGlow(k);
+            this.onSfx?.({
+              type: "mechKey",
+              profile: this.switchProfile,
+              keyKind: this._keyKindOf(k.def),
+              up: false,
+              seed: k.pitchSeed,
+            });
+            this._emitStroke(k, ch, "auto", false);
+          }
+          this.autoTimer = ch === " " ? 0.15 : 0.088 + (Math.sin(time * 7.3) * 0.5 + 0.5) * 0.05;
         }
-        this._advanceTypingStream(ch === " " ? "Space" : "", ch);
-        this.autoTimer = ch === " " ? 0.16 : 0.095 + (Math.sin(time * 7.3) * 0.5 + 0.5) * 0.055;
       }
     }
 
@@ -1839,13 +1789,9 @@ class SwitchLabKeyboard3D {
       k.mesh.position.y = k.restY - k.travel;
     }
 
-    // Subtle weightless hover on the floating 3D Clicks typing plane
-    if (this.hudMesh) {
-      this.hudMesh.position.y = 0.088 + Math.sin(time * 1.4) * 0.0025;
-    }
-
-    if (this.hudDirty) {
-      this._paintFloatingHud();
+    if (this.activeGlowAlpha > 0) {
+      this.activeGlowAlpha = Math.max(0, this.activeGlowAlpha - dt * 3.6);
+      this.activeGlowMat.opacity = this.activeGlowAlpha;
     }
   }
 
@@ -1899,9 +1845,9 @@ export class WildernessStage {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.06, 220);
 
-  // Start in the open, breathing 3/4 Sunlit Woodland Meadow & Custom Keyboard Panorama (NEVER slamming onto the screen!)
-  walkProgress = 0.04;
-  targetWalk = 0.18;
+  // Default Workstation Linkage Framing (0.52): showcases BOTH the 19" HP Windows XP monitor AND the 82-key 3D mechanical keyboard together!
+  walkProgress = 0.10;
+  targetWalk = 0.52;
   assetLoaded = true;
   hoveredInteractive = false;
   skillOrder: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
@@ -2324,13 +2270,14 @@ export class WildernessStage {
     if (typeof window !== "undefined") {
       this._onKeyDownBound = (e: KeyboardEvent) => {
         if (this.paused) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const target = e.target as HTMLElement | null;
         const inInput = Boolean(
           target?.closest("input,textarea,[contenteditable='true']"),
         );
-        // Always animate the physical 3D keycap + play mechanical switch sound!
-        const hit = this.mechKeyboard.pressKeyByCode(e.code, e.key);
-        if (hit && !inInput && e.code === "Space") {
+        // Animate the physical 3D keycap + play mechanical switch sound + stream keystroke to Windows XP screen!
+        const hit = this.mechKeyboard.pressKeyByCode(e.code, e.key, inInput);
+        if (hit && !inInput && (e.code === "Space" || e.code === "Backspace")) {
           e.preventDefault();
         }
       };
@@ -2808,9 +2755,9 @@ export class WildernessStage {
   }
 
   toggleApproachHalo(): boolean {
-    // Smoothly toggle between full Windows XP screen focus (0.96) and open 3/4 Woodland Meadow & Keyboard view (0.18)
-    this.targetWalk = this.targetWalk > 0.70 ? 0.18 : 0.96;
-    return this.targetWalk > 0.70;
+    // Smoothly toggle between Full Windows XP Screen Focus (0.96) and Default Screen+Keyboard Linkage Workstation (0.52)
+    this.targetWalk = this.targetWalk > 0.76 ? 0.52 : 0.96;
+    return this.targetWalk > 0.76;
   }
 
   stepWalk(delta: number): boolean {
@@ -2826,8 +2773,8 @@ export class WildernessStage {
   }
 
   resetWalk(): void {
-    this.walkProgress = 0.06;
-    this.targetWalk = 0.18;
+    this.walkProgress = 0.12;
+    this.targetWalk = 0.52;
   }
 
   suspendCombat(paused: boolean, preview = false): void {
@@ -2838,7 +2785,23 @@ export class WildernessStage {
   setSwordHand(_reversed: boolean): void {}
 
   setPortraitView(closeUp: boolean): void {
-    this.targetWalk = closeUp ? 0.96 : 0.18;
+    this.targetWalk = closeUp ? 0.96 : 0.52;
+  }
+
+  configureKeyboard(cmd: {
+    profile?: MechSwitchProfile;
+    colorwayIdx?: number;
+    autoType?: boolean | "toggle";
+  }): void {
+    if (cmd.profile) {
+      this.mechKeyboard.setSwitchProfile(cmd.profile, true);
+    }
+    if (typeof cmd.colorwayIdx === "number") {
+      this.mechKeyboard.setColorway(cmd.colorwayIdx, true);
+    }
+    if (cmd.autoType !== undefined) {
+      this.mechKeyboard.setAutoType(cmd.autoType, true);
+    }
   }
 
   setExternalMove(_dx: number, _dz: number): void {}
@@ -2858,14 +2821,11 @@ export class WildernessStage {
     this.queuePointer(ndc);
     this._raycastProps();
 
-    // 1. Direct click on any of the 82 3D mechanical keycaps or the floating 3D SwitchLab control strip!
+    // 1. Direct click on any of the 82 3D mechanical keycaps -> depresses keycap, plays switch sound & types live on the XP screen!
     if (this.hoveredKeyMesh) {
-      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-      const khits = this.raycaster.intersectObject(this.hoveredKeyMesh, false);
-      const uv = khits[0]?.uv;
-      if (this.mechKeyboard.clickKeyMesh(this.hoveredKeyMesh, uv)) {
-        if (this.targetWalk < 0.34) {
-          this.targetWalk = 0.46; // Gently lean closer to the ergonomic SwitchLab keyboard angle without locking screen!
+      if (this.mechKeyboard.clickKeyMesh(this.hoveredKeyMesh)) {
+        if (this.targetWalk < 0.36) {
+          this.targetWalk = 0.52; // Bring both monitor screen & 3D keyboard into clear linkage view!
         }
         return true;
       }
@@ -2873,34 +2833,34 @@ export class WildernessStage {
 
     const hit = this.hoveredHotspot;
 
-    // 2. When zoomed in on the monitor (focus mode): clicking silver bezel / outside screen pulls back to 0.18!
-    if (this.walkProgress > 0.72) {
+    // 2. When zoomed tightly on the monitor (focus mode): clicking silver bezel steps back to Default Screen+Keyboard Linkage view (0.52)!
+    if (this.walkProgress > 0.76) {
       if (hit && hit.id !== "monitor") {
         this.onSfx?.({ type: "tap" });
         if (hit.id === "crt") this.crtFilterOn = !this.crtFilterOn;
         else if (hit.id === "lamp") this.nightMode = !this.nightMode;
         else if (hit.id === "music") this.bloomPulse = 0.55;
-        else if (hit.id === "keyboard") this.targetWalk = 0.48;
+        else if (hit.id === "keyboard") this.targetWalk = 0.52;
         this.onInteract?.(hit.notice);
         return true;
       }
-      this.targetWalk = 0.18;
+      this.targetWalk = 0.52;
       this.onSfx?.({ type: "tap" });
       this.onInteract?.({
-        zh: "已退入林间草甸全景 · 可敲击 3D 机械键盘试轴，或点击屏幕再次走近",
-        en: "STEPPED BACK INTO THE SUNLIT MEADOW · TYPE ON 3D KEYBOARD OR CLICK MONITOR TO FOCUS",
+        zh: "已回到「屏幕与键盘」联动视角 · 敲击键盘或点按 3D 键帽可实时在屏幕记事本打字",
+        en: "SCREEN & KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON SCREEN",
       });
       return true;
     }
 
-    // 3. In 3/4 Forest Meadow or Keyboard Close-Up view:
+    // 3. In Forest Panorama (0.12) or Default Screen+Keyboard Linkage (0.52) view:
     if (!hit) return false;
     this.onSfx?.({ type: "tap" });
 
     if (hit.id === "monitor") {
-      this.targetWalk = 0.96;
+      this.targetWalk = this.walkProgress < 0.36 ? 0.52 : 0.96;
     } else if (hit.id === "keyboard") {
-      this.targetWalk = 0.50;
+      this.targetWalk = 0.52;
     } else if (hit.id === "crt") {
       this.crtFilterOn = !this.crtFilterOn;
     } else if (hit.id === "lamp") {
@@ -2947,12 +2907,11 @@ export class WildernessStage {
     if (typeof window === "undefined") return;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // Priority 1: Check 82 individual 3D keycaps + floating 3D SwitchLab control bar
-    const keyTargets: THREE.Object3D[] = [
-      this.mechKeyboard.hudMesh,
-      ...this.mechKeyboard.keyMeshes,
-    ];
-    const keyHits = this.raycaster.intersectObjects(keyTargets, false);
+    // Priority 1: Check 82 individual 3D sculpted keycaps
+    const keyHits = this.raycaster.intersectObjects(
+      this.mechKeyboard.keyMeshes,
+      false,
+    );
     if (keyHits.length > 0) {
       this.hoveredKeyMesh = keyHits[0].object;
       this.hoveredHotspot = null;
@@ -2988,9 +2947,9 @@ export class WildernessStage {
     const w = this.walkProgress;
 
     // 3-Stage Poetic Camera Spline:
-    //   w = 0.00..0.22: Wide Sunlit Woodland Meadow & Lake Vista -> 3/4 Desk & Keyboard Clearing
-    //   w = 0.50:       SwitchLab / Clicks Ergonomic 3D Mechanical Keyboard & Lower Monitor Framing
-    //   w = 0.96..1.00: Full 19" HP TCO '03 Windows XP Screen Focus (all 4 silver bezels clickable!)
+    //   w = 0.00..0.14 ("desk"):     Wide Sunlit Woodland Meadow, Ancient Oaks & Lake Vista
+    //   w = 0.52 ("balanced"):       DEFAULT Screen + 3D Keyboard Linkage Framing (BOTH full 19" XP monitor AND full 82-key 3D keyboard centered!)
+    //   w = 0.96..1.00 ("focus"):    Full 19" HP TCO '03 Windows XP Screen Close-Up (all 4 silver bezels clickable!)
     let baseX: number;
     let baseY: number;
     let baseZ: number;
@@ -2999,30 +2958,30 @@ export class WildernessStage {
     let lookZ: number;
     let fov: number;
 
-    if (w <= 0.50) {
-      const t1 = smooth(0.02, 0.50, w);
-      baseX = THREE.MathUtils.lerp(1.95, 0.22, t1);
-      baseY = THREE.MathUtils.lerp(1.46, 0.58, t1);
-      baseZ = THREE.MathUtils.lerp(3.95, 1.12, t1);
+    if (w <= 0.52) {
+      const t1 = smooth(0.02, 0.52, w);
+      baseX = THREE.MathUtils.lerp(1.95, 0.10, t1);
+      baseY = THREE.MathUtils.lerp(1.46, 0.635, t1);
+      baseZ = THREE.MathUtils.lerp(3.95, 1.36, t1);
 
-      lookX = THREE.MathUtils.lerp(-0.16, -0.03, t1);
-      lookY = THREE.MathUtils.lerp(0.28, 0.14, t1);
-      lookZ = THREE.MathUtils.lerp(-0.14, 0.06, t1);
-      fov = THREE.MathUtils.lerp(43, 39, t1);
+      lookX = THREE.MathUtils.lerp(-0.16, -0.01, t1);
+      lookY = THREE.MathUtils.lerp(0.28, 0.302, t1);
+      lookZ = THREE.MathUtils.lerp(-0.14, 0.02, t1);
+      fov = THREE.MathUtils.lerp(43, 43, t1);
     } else {
-      const t2 = smooth(0.50, 0.96, w);
-      baseX = THREE.MathUtils.lerp(0.22, 0.0, t2);
-      baseY = THREE.MathUtils.lerp(0.58, 0.466, t2);
-      baseZ = THREE.MathUtils.lerp(1.12, 0.748, t2);
+      const t2 = smooth(0.52, 0.96, w);
+      baseX = THREE.MathUtils.lerp(0.10, 0.0, t2);
+      baseY = THREE.MathUtils.lerp(0.635, 0.466, t2);
+      baseZ = THREE.MathUtils.lerp(1.36, 0.748, t2);
 
-      lookX = THREE.MathUtils.lerp(-0.03, 0.0, t2);
-      lookY = THREE.MathUtils.lerp(0.14, MONITOR_SCREEN_Y - 0.004, t2);
-      lookZ = THREE.MathUtils.lerp(0.06, MONITOR_SCREEN_Z, t2);
-      fov = THREE.MathUtils.lerp(39, 36, t2);
+      lookX = THREE.MathUtils.lerp(-0.01, 0.0, t2);
+      lookY = THREE.MathUtils.lerp(0.302, MONITOR_SCREEN_Y - 0.004, t2);
+      lookZ = THREE.MathUtils.lerp(0.02, MONITOR_SCREEN_Z, t2);
+      fov = THREE.MathUtils.lerp(43, 36, t2);
     }
 
-    const focusCurve = smooth(0.50, 0.96, w);
-    const orbitScale = THREE.MathUtils.lerp(1.0, 0.08, focusCurve);
+    const focusCurve = smooth(0.52, 0.96, w);
+    const orbitScale = THREE.MathUtils.lerp(0.75, 0.08, focusCurve);
     const effOrbit = orbit * orbitScale;
     const effTilt = tilt * THREE.MathUtils.lerp(0.24, 0.025, focusCurve);
 

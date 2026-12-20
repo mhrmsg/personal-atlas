@@ -41,9 +41,15 @@ export interface XpDesktopCallbacks {
       | "victory",
   ) => void;
   onMusicStateChange: (playing: boolean, trackIndex: number, volume: number) => void;
+  onConfigureKeyboard?: (cmd: {
+    profile?: "oilking" | "mxblue" | "holypanda";
+    colorwayIdx?: number;
+    autoType?: boolean | "toggle";
+  }) => void;
 }
 
 type AppId =
+  | "notepad"
   | "realplayer"
   | "ttplayer"
   | "explorer"
@@ -164,6 +170,8 @@ function xpSvgIcon(key: string): string {
       return `<svg viewBox="0 0 36 36" fill="none"><ellipse cx="18" cy="18" rx="12" ry="13.5" fill="#D92323" stroke="#7E0D0D" stroke-width="1.4"/><ellipse cx="18" cy="18" rx="5.5" ry="10.2" fill="#DCE8F8"/></svg>`;
     case "sao":
       return `<svg viewBox="0 0 36 36" fill="none"><rect x="4" y="4" width="28" height="28" rx="5" fill="#132238" stroke="#53C7F0" stroke-width="1.5"/><path d="M9 27L26 10M21 9H27V15M27 27L10 10M15 9H9V15" stroke="#8CEBFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><polygon points="18,14 21.5,18 18,22 14.5,18" fill="#FFD36E"/></svg>`;
+    case "notepad":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="6" y="5" width="24" height="27" rx="2.2" fill="#FFFDF6" stroke="#2D5F9A" stroke-width="1.5"/><rect x="6" y="5" width="24" height="6" rx="1.6" fill="#4696E8" stroke="#1E4E8C" stroke-width="1.2"/><path d="M11 3.5V7.5M16 3.5V7.5M21 3.5V7.5M26 3.5V7.5" stroke="#143766" stroke-width="1.7" stroke-linecap="round"/><path d="M10.5 15.5H25.5M10.5 19.5H25.5M10.5 23.5H21.5M10.5 27.5H17.5" stroke="#4D7FB8" stroke-width="1.4" stroke-linecap="round"/></svg>`;
     default:
       return `<svg viewBox="0 0 36 36" fill="none"><rect x="5" y="7" width="26" height="22" rx="3" fill="#4A8DF2" stroke="#1A4B9C" stroke-width="1.5"/><rect x="8" y="11" width="20" height="14" fill="#EAF3FF"/></svg>`;
   }
@@ -453,6 +461,24 @@ export class MillenniumXpSystem {
   private csHits = 0;
   private csTargetPos = { x: 52, y: 48 };
 
+  // SwitchLab × Windows XP Notepad Diegetic Screen Typing State
+  private npMode: "free" | "verse" = "free";
+  private npSwitch: "oilking" | "mxblue" | "holypanda" = "oilking";
+  private npColorway = 0;
+  private npAutoType = false;
+  private npText = "Hello, 2004 Woodland! ";
+  private npVerseIdx = 0;
+  private npVerseCursor = 0;
+  private npVerseErrFlash = false;
+  private npLastKey = "READY";
+  private npLastSource: "physical" | "virtual3d" | "auto" = "physical";
+  private npStrokeCount = 0;
+  private npCorrectCount = 0;
+  private npFirstStrokeAt = 0;
+  private npWpm = 0;
+  private npBadgeTimer = 0;
+  private npErrTimer = 0;
+
   // Window Dragging State
   private dragWin: {
     win: WinState;
@@ -503,11 +529,13 @@ export class MillenniumXpSystem {
       },
     });
 
-    // Boot default XP windows matching reference photo:
-    // 1) "本地磁盘 (E:)" minimized in taskbar (just like photo!)
-    // 2) "RealPlayer: The.Time.Machine.2002" open & playing in foreground!
+    // Boot default XP windows:
+    // 1) "本地磁盘 (E:)" minimized in taskbar
+    // 2) "RealPlayer: The.Time.Machine.2002" open upper-left & playing Dreamcore BGM
+    // 3) "林间试轴记事本.txt - 记事本" open in foreground so 3D keyboard typing streams live onto the XP screen!
     this.openApp("explorer", { minimized: true, silent: true });
     this.openApp("realplayer", { silent: true });
+    this.openApp("notepad", { silent: true });
 
     window.addEventListener("pointermove", this._onGlobalPointerMove);
     window.addEventListener("pointerup", this._onGlobalPointerUp);
@@ -617,6 +645,7 @@ export class MillenniumXpSystem {
             </button>
             <div class="xp-quick-launch">
               <button type="button" class="xp-ql-btn" data-ql="desktop" title="${this.t("显示桌面", "Show Desktop")}">${xpSvgIcon("mycomp")}</button>
+              <button type="button" class="xp-ql-btn" data-ql="notepad" title="${this.t("试轴记事本 · 键盘屏幕联动", "SwitchLab Typing Notepad")}">${xpSvgIcon("notepad")}</button>
               <button type="button" class="xp-ql-btn" data-ql="ie6" title="MHRpedia / IE 6">${xpSvgIcon("ie6")}</button>
               <button type="button" class="xp-ql-btn" data-ql="ttplayer" title="${this.t("千千静听 · 梦核电台", "TTPlayer Dreamcore BGM")}">${xpSvgIcon("ttplayer")}</button>
               <button type="button" class="xp-ql-btn" data-ql="mascots" title="${this.t("召唤 3D 萌宠起跳", "Summon 3D Mascots")}">${xpSvgIcon("mascots")}</button>
@@ -828,6 +857,14 @@ export class MillenniumXpSystem {
         },
       },
       {
+        id: "notepad",
+        labelZh: "试轴记事本",
+        labelEn: "SwitchLab Pad",
+        icon: "notepad",
+        shortcut: true,
+        action: () => this.openApp("notepad"),
+      },
+      {
         id: "oicq",
         labelZh: "OICQ 伙伴群聊",
         labelEn: "OICQ AI Chat",
@@ -899,6 +936,10 @@ export class MillenniumXpSystem {
       </div>
       <div class="xp-start-columns">
         <div class="xp-start-col-left">
+          <button type="button" class="xp-start-item" data-sm="notepad">
+            ${xpSvgIcon("notepad")}
+            <span><b>${this.t("试轴记事本 (SwitchLab)", "SwitchLab Typing Notepad")}</b><small>${this.t("3D 机械键盘 ↔ 屏幕实时打字", "Live 3D Keyboard Screen Typing")}</small></span>
+          </button>
           <button type="button" class="xp-start-item" data-sm="ie6">
             ${xpSvgIcon("ie6")}
             <span><b>Internet Explorer</b><small>${this.t("千禧冲浪与站点导航", "Millennium Web Portal")}</small></span>
@@ -977,6 +1018,7 @@ export class MillenniumXpSystem {
           const cmd = btn.dataset.sm!;
           this._closeMenus();
           switch (cmd) {
+            case "notepad":
             case "ie6":
             case "realplayer":
             case "oicq":
@@ -1204,6 +1246,9 @@ export class MillenniumXpSystem {
       if (id === "ranger" && existing.el) {
         this._populateRangerBody(existing.el.querySelector(".xp-win-body")!);
       }
+      if (id === "notepad" && existing.el) {
+        this._syncNotepadDom();
+      }
       this._syncActiveWindowChrome();
       this._renderTaskbarTabs();
       if (!opts?.silent) this.cb.onPlaySfx("open");
@@ -1214,14 +1259,23 @@ export class MillenniumXpSystem {
       AppId,
       Omit<WinState, "id" | "minimized" | "maximized" | "z">
     > = {
+      notepad: {
+        titleZh: "林间试轴打字台.txt - 记事本 (SwitchLab × Clicks)",
+        titleEn: "Woodland_SwitchLab.txt - Notepad",
+        iconKey: "notepad",
+        leftPct: 23,
+        topPct: 20,
+        widthPct: 73,
+        heightPct: 70,
+      },
       realplayer: {
         titleZh: "RealPlayer: The.Time.Machine.2002",
         titleEn: "RealPlayer: The.Time.Machine.2002",
         iconKey: "realplayer",
-        leftPct: 26,
-        topPct: 12,
-        widthPct: 62,
-        heightPct: 68,
+        leftPct: 12,
+        topPct: 4,
+        widthPct: 52,
+        heightPct: 52,
       },
       ttplayer: {
         titleZh: "千千静听 4.6 · 梦核与千禧合成器电台",
@@ -1833,7 +1887,8 @@ export class MillenniumXpSystem {
     this._bindWinButtons(el, win);
 
     const body = el.querySelector<HTMLElement>(".xp-win-body")!;
-    if (win.id === "explorer") this._populateExplorerBody(body);
+    if (win.id === "notepad") this._populateNotepadBody(body);
+    else if (win.id === "explorer") this._populateExplorerBody(body);
     else if (win.id === "ttplayer") this._populateTtPlayerBody(body);
     else if (win.id === "oicq") this._populateOicqBody(body);
     else if (win.id === "ranger") this._populateRangerBody(body);
@@ -2608,6 +2663,348 @@ export class MillenniumXpSystem {
   }
 
   // ==========================================================================
+  // SwitchLab × Windows XP Notepad Diegetic Screen Typing & 3D Key Linkage
+  // ==========================================================================
+
+  private static readonly SWITCHLAB_VERSES = [
+    "sunlight dapples the warm oak desk in summer breeze",
+    "custom mechanical switches sing beneath woodland leaves",
+    "welcome back to 2004 dreamcore afternoon reverie",
+    "blue sky white cumulus clouds over the sparkling lake",
+  ];
+
+  private _populateNotepadBody(body: HTMLElement): void {
+    body.innerHTML = `
+      <div class="xp-notepad-wrap">
+        <div class="xp-np-ribbon">
+          <div class="xp-np-group">
+            <span class="xp-np-group-label">${this.t("轴体", "Switch")}:</span>
+            <button type="button" class="xp-np-btn" data-np-sw="oilking">${this.t("Oil King 麻将音", "Oil King")}</button>
+            <button type="button" class="xp-np-btn" data-np-sw="mxblue">${this.t("Cherry 青轴", "MX Blue")}</button>
+            <button type="button" class="xp-np-btn" data-np-sw="holypanda">${this.t("Holy Panda 石子音", "Holy Panda")}</button>
+          </div>
+          <span class="xp-np-sep"></span>
+          <div class="xp-np-group">
+            <span class="xp-np-group-label">${this.t("键帽", "Caps")}:</span>
+            <button type="button" class="xp-np-btn" data-np-cw="0">${this.t("复古灰白", "Retro")}</button>
+            <button type="button" class="xp-np-btn" data-np-cw="1">${this.t("林间青瓷", "Celadon")}</button>
+            <button type="button" class="xp-np-btn" data-np-cw="2">${this.t("暗夜客制", "Dolch")}</button>
+          </div>
+          <span class="xp-np-sep"></span>
+          <div class="xp-np-group">
+            <button type="button" class="xp-np-btn" data-np-mode="free">${this.t("自由打字", "Free Pad")}</button>
+            <button type="button" class="xp-np-btn" data-np-mode="verse">${this.t("跟打测速", "Speed Test")}</button>
+            <button type="button" class="xp-np-btn is-auto" data-np-act="auto">${this.t("自动试轴", "Auto-Type")}</button>
+            <button type="button" class="xp-np-btn" data-np-act="clear">${this.t("清空", "Clear")}</button>
+          </div>
+        </div>
+
+        <div class="xp-np-linkage-bar">
+          <div class="xp-np-linkage-left">
+            <span class="xp-np-keycap-badge">READY</span>
+            <span class="xp-np-link-desc"></span>
+          </div>
+          <span class="xp-np-metrics">WPM 0 · 0 KEYS</span>
+        </div>
+
+        <div class="xp-np-paper" tabindex="0" aria-label="${this.t("屏幕打字区", "Screen typing paper")}">
+          <div class="xp-np-free-view">
+            <span class="xp-np-free-hint">${this.t("直接敲击实体键盘或用鼠标点按下方 3D 机械键帽，文字将实时输入到屏幕：", "Type on your keyboard or click the 3D keycaps below to type live on screen:")}</span>
+            <pre class="xp-np-free-sheet"><span class="xp-np-free-content"></span><i class="xp-np-caret"></i></pre>
+          </div>
+          <div class="xp-np-verse-stage" hidden>
+            <span class="xp-np-verse-kicker">CLICKS × SWITCHLAB GUIDED TYPING STREAM</span>
+            <div class="xp-np-verse-line"></div>
+          </div>
+        </div>
+
+        <div class="xp-np-statusbar">
+          <span class="xp-np-status-left"></span>
+          <span class="xp-np-status-right">UTF-8 · Windows XP Professional</span>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>("[data-np-sw]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const sw = btn.dataset.npSw as "oilking" | "mxblue" | "holypanda";
+        this.npSwitch = sw;
+        this.cb.onConfigureKeyboard?.({ profile: sw });
+        this._syncNotepadDom();
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-np-cw]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const cw = Number(btn.dataset.npCw);
+        this.npColorway = cw;
+        this.cb.onConfigureKeyboard?.({ colorwayIdx: cw });
+        this._syncNotepadDom();
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-np-mode]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.npMode = btn.dataset.npMode as "free" | "verse";
+        this.cb.onPlaySfx("click");
+        this._syncNotepadDom();
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-np-act]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.npAct!;
+        if (act === "auto") {
+          this.npAutoType = !this.npAutoType;
+          this.cb.onConfigureKeyboard?.({ autoType: this.npAutoType });
+          this._syncNotepadDom();
+        } else if (act === "clear") {
+          this.npText = "";
+          this.npVerseCursor = 0;
+          this.npStrokeCount = 0;
+          this.npCorrectCount = 0;
+          this.npFirstStrokeAt = 0;
+          this.npWpm = 0;
+          this.npLastKey = "CLEAR";
+          this.cb.onPlaySfx("click");
+          this._syncNotepadDom();
+        }
+      });
+    });
+
+    this._syncNotepadDom();
+  }
+
+  private _syncNotepadDom(pulseBadge = false): void {
+    const win = this.windows.get("notepad");
+    if (!win?.el) return;
+    const el = win.el;
+
+    el.querySelectorAll<HTMLButtonElement>("[data-np-sw]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.npSw === this.npSwitch);
+    });
+    el.querySelectorAll<HTMLButtonElement>("[data-np-cw]").forEach((b) => {
+      b.classList.toggle("is-active", Number(b.dataset.npCw) === this.npColorway);
+    });
+    el.querySelectorAll<HTMLButtonElement>("[data-np-mode]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.npMode === this.npMode);
+    });
+    const autoBtn = el.querySelector<HTMLButtonElement>("[data-np-act='auto']");
+    if (autoBtn) {
+      autoBtn.classList.toggle("is-active", this.npAutoType);
+      autoBtn.textContent = this.npAutoType
+        ? this.t("自动试轴 ON", "Auto ON")
+        : this.t("自动试轴", "Auto-Type");
+    }
+
+    const badge = el.querySelector<HTMLElement>(".xp-np-keycap-badge");
+    if (badge) {
+      badge.textContent = this.npLastKey;
+      if (pulseBadge) {
+        badge.classList.add("is-pressed");
+        clearTimeout(this.npBadgeTimer);
+        this.npBadgeTimer = window.setTimeout(() => {
+          badge.classList.remove("is-pressed");
+        }, 115);
+      }
+    }
+
+    const swNames = {
+      oilking: this.t("佳达隆油王轴 55g 麻将音", "Gateron Oil King 55g"),
+      mxblue: this.t("Cherry MX 青轴 60g 段落音", "Cherry MX Blue 60g"),
+      holypanda: this.t("Holy Panda 圣熊猫 67g 石子音", "Holy Panda 67g"),
+    };
+    const srcNames = {
+      physical: this.t("实体键盘联动", "Physical Key"),
+      virtual3d: this.t("3D 键帽点按联动", "3D Keycap Click"),
+      auto: this.t("自动试轴联动", "Auto-Type Stream"),
+    };
+    const descEl = el.querySelector<HTMLElement>(".xp-np-link-desc");
+    if (descEl) {
+      descEl.innerHTML = `<strong>${srcNames[this.npLastSource]}</strong> · ${swNames[this.npSwitch]}`;
+    }
+
+    const metricsEl = el.querySelector<HTMLElement>(".xp-np-metrics");
+    if (metricsEl) {
+      const acc =
+        this.npMode === "verse" && this.npStrokeCount > 0
+          ? ` · ACC ${Math.round((this.npCorrectCount / this.npStrokeCount) * 100)}%`
+          : "";
+      metricsEl.textContent = `WPM ${this.npWpm}${acc} · ${this.npStrokeCount} ${this.t("键", "KEYS")}`;
+    }
+
+    const freeView = el.querySelector<HTMLElement>(".xp-np-free-view");
+    const verseView = el.querySelector<HTMLElement>(".xp-np-verse-stage");
+    if (freeView && verseView) {
+      freeView.hidden = this.npMode !== "free";
+      verseView.hidden = this.npMode !== "verse";
+    }
+
+    if (this.npMode === "free") {
+      const contentEl = el.querySelector<HTMLElement>(".xp-np-free-content");
+      if (contentEl) {
+        contentEl.textContent = this.npText;
+      }
+      const paper = el.querySelector<HTMLElement>(".xp-np-paper");
+      if (paper) {
+        paper.scrollTop = paper.scrollHeight;
+      }
+    } else {
+      const verse =
+        MillenniumXpSystem.SWITCHLAB_VERSES[this.npVerseIdx] ??
+        MillenniumXpSystem.SWITCHLAB_VERSES[0];
+      const lineEl = el.querySelector<HTMLElement>(".xp-np-verse-line");
+      if (lineEl) {
+        const done = verse.slice(0, this.npVerseCursor);
+        const cur = verse[this.npVerseCursor] ?? " ";
+        const todo = verse.slice(this.npVerseCursor + 1);
+        const escHtml = (s: string) =>
+          s
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+        lineEl.innerHTML =
+          `<span class="xp-np-ch-done">${escHtml(done)}</span>` +
+          `<span class="xp-np-ch-cur${this.npVerseErrFlash ? " is-err" : ""}">${cur === " " ? "&nbsp;" : escHtml(cur)}</span>` +
+          `<span class="xp-np-ch-todo">${escHtml(todo)}</span>`;
+      }
+    }
+
+    const statusLeft = el.querySelector<HTMLElement>(".xp-np-status-left");
+    if (statusLeft) {
+      const lines = this.npText.split("\n");
+      const ln = lines.length;
+      const col = (lines[lines.length - 1]?.length ?? 0) + 1;
+      statusLeft.textContent =
+        this.npMode === "free"
+          ? this.t(`第 ${ln} 行，第 ${col} 列 · 3D 机械键盘实时联机中`, `Ln ${ln}, Col ${col} · 3D Mechanical Keyboard Linked`)
+          : this.t(`跟打第 ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length} 句 · 进度 ${this.npVerseCursor} 字符`, `Verse ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length}`);
+    }
+  }
+
+  syncMechKeyboardConfig(cfg: {
+    profile: "oilking" | "mxblue" | "holypanda";
+    colorwayIdx: number;
+    autoTyping: boolean;
+  }): void {
+    this.npSwitch = cfg.profile;
+    this.npColorway = cfg.colorwayIdx;
+    this.npAutoType = cfg.autoTyping;
+    this._syncNotepadDom(false);
+  }
+
+  handleMechKeyStroke(ev: {
+    code: string;
+    char: string;
+    label: string;
+    source: "physical" | "virtual3d" | "auto";
+    inNativeInput: boolean;
+    profile: "oilking" | "mxblue" | "holypanda";
+    colorwayIdx: number;
+  }): void {
+    this.npSwitch = ev.profile;
+    this.npColorway = ev.colorwayIdx;
+    this.npLastKey = ev.label || ev.code;
+    this.npLastSource = ev.source;
+
+    const now = performance.now();
+    if (this.npFirstStrokeAt === 0) this.npFirstStrokeAt = now;
+    this.npStrokeCount++;
+    const mins = Math.max(0.04, (now - this.npFirstStrokeAt) / 60000);
+    this.npWpm = Math.min(220, Math.round(this.npStrokeCount / 5 / mins));
+
+    // 1) If user is physically typing inside a native XP <input>/<textarea> (e.g. OICQ chat box),
+    //    update our telemetry badge without double-inserting the character.
+    if (ev.inNativeInput && ev.source === "physical") {
+      this._syncNotepadDom(true);
+      return;
+    }
+
+    // 2) If an XP <input> (like OICQ chat) is actively focused and the user clicked a 3D keycap on the desk,
+    //    type directly into that focused XP <input>!
+    const activeEl = document.activeElement as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | null;
+    if (
+      ev.source === "virtual3d" &&
+      activeEl &&
+      this.screenMount.contains(activeEl) &&
+      (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")
+    ) {
+      if (ev.code === "Backspace") {
+        activeEl.value = activeEl.value.slice(0, -1);
+      } else if (ev.code === "Enter") {
+        activeEl.form?.requestSubmit?.();
+      } else if (ev.char) {
+        activeEl.value += ev.char;
+      }
+      activeEl.dispatchEvent(new Event("input", { bubbles: true }));
+      this._syncNotepadDom(true);
+      return;
+    }
+
+    // 3) Ensure the Windows XP "林间试轴打字台 - 记事本" window is open & visible on the monitor screen!
+    const npWin = this.windows.get("notepad");
+    if (!npWin || npWin.minimized) {
+      this.openApp("notepad", { silent: true });
+    } else {
+      this._focusWindow("notepad");
+    }
+
+    // 4) Apply keystroke directly to the active XP screen mode ("free" Notepad or "verse" Speed Test)!
+    if (this.npMode === "free") {
+      if (ev.code === "Backspace") {
+        this.npText = this.npText.slice(0, -1);
+      } else if (ev.code === "Escape") {
+        // Keep text intact; flash ESC badge on screen
+      } else if (ev.char) {
+        this.npText += ev.char;
+        if (this.npText.length > 420) {
+          this.npText = this.npText.slice(this.npText.length - 340);
+        }
+      }
+    } else {
+      const verse =
+        MillenniumXpSystem.SWITCHLAB_VERSES[this.npVerseIdx] ??
+        MillenniumXpSystem.SWITCHLAB_VERSES[0];
+      if (ev.code === "Backspace") {
+        if (this.npVerseCursor > 0) this.npVerseCursor--;
+      } else if (ev.code === "Enter") {
+        this.npVerseIdx =
+          (this.npVerseIdx + 1) % MillenniumXpSystem.SWITCHLAB_VERSES.length;
+        this.npVerseCursor = 0;
+      } else if (ev.char && ev.char.length === 1) {
+        const expected = verse[this.npVerseCursor];
+        if (ev.char.toLowerCase() === expected) {
+          this.npCorrectCount++;
+          this.npVerseCursor++;
+          this.npVerseErrFlash = false;
+          if (this.npVerseCursor >= verse.length) {
+            this.npVerseIdx =
+              (this.npVerseIdx + 1) %
+              MillenniumXpSystem.SWITCHLAB_VERSES.length;
+            this.npVerseCursor = 0;
+          }
+        } else {
+          this.npVerseErrFlash = true;
+          clearTimeout(this.npErrTimer);
+          this.npErrTimer = window.setTimeout(() => {
+            this.npVerseErrFlash = false;
+            this._syncNotepadDom(false);
+          }, 260);
+        }
+      }
+    }
+
+    this._syncNotepadDom(true);
+  }
+
+  // ==========================================================================
   // Per-Frame Sync with 3D Monitor Projection & 3D Mascots Overlay
   // ==========================================================================
 
@@ -2709,6 +3106,8 @@ export class MillenniumXpSystem {
 
   dispose(): void {
     clearTimeout(this.bubbleTimer);
+    clearTimeout(this.npBadgeTimer);
+    clearTimeout(this.npErrTimer);
     clearInterval(this.clockTimer);
     window.removeEventListener("pointermove", this._onGlobalPointerMove);
     window.removeEventListener("pointerup", this._onGlobalPointerUp);
