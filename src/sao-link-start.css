@@ -1,0 +1,615 @@
+/* ==========================================================================
+   SAO NerveGear "LINK START" Opening Engine Stylesheet (sao-link-start.css)
+   Zero-dependency, High-DPI vector HUD & 3D WebGL viewport choreography
+   ========================================================================== */
+
+.sao-stage-root {
+  --sao-sans: 'Segoe UI Variable Display', 'HarmonyOS Sans', 'Inter', -apple-system,
+              BlinkMacSystemFont, 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans SC',
+              'Microsoft YaHei', sans-serif;
+  --sao-serif: 'Garamond 3 LT Std', 'Cormorant Garamond', 'Palatino Linotype', 'Georgia',
+               'Noto Serif SC', 'Songti SC', serif;
+  --sao-mono: 'Cascadia Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
+
+  --sao-ink: #171A1F;
+  --sao-ink-mid: rgba(23, 26, 31, 0.74);
+  --sao-ink-muted: rgba(23, 26, 31, 0.54);
+  --sao-line: rgba(23, 26, 31, 0.14);
+  --sao-ok: #1D9E78;
+  --sao-cyan: #189AB4;
+  --sao-indigo: #28486E;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--sao-sans);
+  background: #F4F6F9;
+  isolation: isolate;
+}
+
+.sao-stage-root.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+}
+
+.sao-stage-root.is-exiting {
+  pointer-events: none;
+  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transform: scale(1.032);
+}
+
+.sao-gl-canvas,
+.sao-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.sao-gl-canvas {
+  z-index: 1;
+}
+
+.sao-fx-canvas {
+  z-index: 2;
+}
+
+.sao-hud-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background-color: #F3F5F8;
+  background-image:
+    linear-gradient(to right, rgba(24, 32, 44, 0.042) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 32, 44, 0.042) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.92) 0%, rgba(240, 243, 248, 0.4) 72%);
+  background-size: 48px 48px, 48px 48px, 100% 100%;
+}
+
+/* ==========================================================================
+   ACT 01: NerveGear Reticle Ignition ("LINK START")
+   ========================================================================== */
+.sao-act-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.sao-stage-root.is-fullscreen .sao-act-boot {
+  background: radial-gradient(ellipse 68% 58% at 50% 50%, #161A20 0%, #0C0E12 100%);
+  color: #F0F3F7;
+}
+
+.sao-stage-root.is-inline .sao-act-boot {
+  background: radial-gradient(ellipse 72% 62% at 50% 48%, #FFFFFF 0%, #EBEEF3 100%);
+  color: #15171A;
+}
+
+.sao-boot-reticle {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sao-boot-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sao-boot-countdown {
+  font-family: var(--sao-sans);
+  font-size: 28px;
+  font-weight: 200;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sao-boot-title {
+  margin-top: 22px;
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 300;
+  letter-spacing: 0.56em;
+  padding-left: 0.56em;
+  text-transform: uppercase;
+}
+
+.sao-boot-sub {
+  margin-top: 10px;
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  opacity: 0.66;
+  text-transform: uppercase;
+}
+
+.sao-boot-bar-track {
+  margin-top: 22px;
+  width: 200px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.22;
+  position: relative;
+}
+
+.sao-boot-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1px;
+  width: 0%;
+  background: #1CC4E0;
+}
+
+.sao-boot-prompt {
+  margin-top: 16px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  opacity: 0.68;
+}
+
+/* ==========================================================================
+   ACT 04: Twin Interlocking Five-Sense Calibration Dials & Right Rail
+   ========================================================================== */
+.sao-act-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.sao-twin-dials {
+  position: absolute;
+  left: 48%;
+  top: 50%;
+  width: min(640px, 76%);
+  aspect-ratio: 2.08 / 1;
+  height: auto;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  will-change: transform, opacity;
+}
+
+.sao-dial-unit {
+  position: relative;
+  width: 47%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.sao-dial-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sao-dial-chip {
+  position: relative;
+  z-index: 2;
+  min-width: 112px;
+  padding: 7px 14px;
+  transform: scale(var(--sao-scale, 1));
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(23, 26, 31, 0.24);
+  box-shadow: 0 8px 24px rgba(18, 24, 34, 0.06);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: border-color 0.18s ease;
+}
+
+.sao-dial-chip.is-ok {
+  border-color: var(--sao-ok);
+}
+
+.sao-chip-sense {
+  font-family: var(--sao-sans);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: var(--sao-ink);
+}
+
+.sao-chip-state {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--sao-ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sao-dial-chip.is-ok .sao-chip-state {
+  color: var(--sao-ok);
+  font-weight: 600;
+}
+
+.sao-ok-pip {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+}
+
+.sao-rail-host {
+  position: absolute;
+  top: 9%;
+  bottom: 9%;
+  right: 3.4%;
+  width: 156px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  transform: scale(var(--sao-scale, 1));
+  transform-origin: right center;
+}
+
+.sao-rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  opacity: 0;
+  transform: translateX(18px);
+  will-change: transform, opacity;
+}
+
+.sao-rail-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.sao-rail-name {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--sao-ink-mid);
+}
+
+.sao-rail-ok {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--sao-ok);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sao-rail-leader {
+  width: 22px;
+  height: 1px;
+  background: rgba(29, 158, 120, 0.55);
+}
+
+.sao-rail-ring {
+  width: 46px;
+  height: 46px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.sao-rail-ring svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ==========================================================================
+   ACT 05: Language Split Capsule & NerveGear "Log in_::" Card
+   ========================================================================== */
+.sao-act-auth {
+  position: absolute;
+  inset: 0;
+  padding-right: 14%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sao-lang-capsule {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid rgba(23, 26, 31, 0.28);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 36px rgba(18, 24, 34, 0.08);
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.sao-lang-left {
+  padding: 11px 22px;
+  background: #1C2026;
+  color: #F6F8FB;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+}
+
+.sao-lang-right {
+  padding: 11px 26px;
+  color: var(--sao-ink);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.sao-lang-capsule.is-locked .sao-lang-right {
+  background: rgba(29, 158, 120, 0.08);
+  color: var(--sao-ok);
+}
+
+.sao-login-card {
+  position: absolute;
+  width: min(360px, 64%);
+  transform-origin: center center;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(23, 26, 31, 0.24);
+  box-shadow: 0 20px 52px rgba(16, 22, 32, 0.10);
+  padding: 22px 26px 20px;
+  will-change: transform, opacity;
+}
+
+.sao-login-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sao-line);
+  margin-bottom: 16px;
+}
+
+.sao-login-title {
+  font-family: var(--sao-sans);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--sao-ink);
+}
+
+.sao-login-proto {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--sao-ink-muted);
+}
+
+.sao-login-row {
+  margin-bottom: 13px;
+}
+
+.sao-login-label {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--sao-ink-muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+}
+
+.sao-login-input {
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(23, 26, 31, 0.26);
+  background: rgba(243, 245, 248, 0.72);
+  display: flex;
+  align-items: center;
+  font-family: var(--sao-mono);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: var(--sao-ink);
+}
+
+.sao-caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  background: var(--sao-indigo);
+  margin-left: 3px;
+  opacity: 0;
+}
+
+.sao-login-foot {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sao-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--sao-ink-muted);
+}
+
+.sao-login-card.is-confirmed {
+  border-color: var(--sao-ok);
+}
+
+.sao-login-card.is-confirmed .sao-login-foot {
+  color: var(--sao-ok);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   ACT 06: Arrival Lockup ("Welcome to Sword Art Online!")
+   ========================================================================== */
+.sao-act-arrival {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 24px;
+  text-align: center;
+  background: radial-gradient(ellipse 46% 36% at 50% 50%, rgba(250, 251, 253, 0.92) 0%, rgba(250, 251, 253, 0.55) 58%, rgba(250, 251, 253, 0) 100%);
+}
+
+.sao-arrival-kicker {
+  font-family: var(--sao-mono);
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: var(--sao-indigo);
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+.sao-arrival-main {
+  font-family: var(--sao-serif);
+  font-size: clamp(26px, 3.8vw, 48px);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--sao-ink);
+  line-height: 1.22;
+}
+
+.sao-arrival-rule {
+  margin-top: 18px;
+  height: 1px;
+  width: 0px;
+  background: var(--sao-indigo);
+}
+
+.sao-arrival-sub {
+  margin-top: 14px;
+  font-family: var(--sao-sans);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.22em;
+  color: var(--sao-ink-mid);
+}
+
+.sao-flash-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: #FFFFFF;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sao-overlay-bar {
+  position: absolute;
+  top: 24px;
+  right: 32px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.sao-text-ctrl {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 4px 0;
+  font-family: var(--sao-sans);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(23, 26, 31, 0.72);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.sao-text-ctrl svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.sao-text-ctrl:hover {
+  color: #151514;
+}
+
+.sao-stage-root.is-visor-dark .sao-text-ctrl {
+  color: rgba(242, 244, 248, 0.78);
+}
+
+.sao-stage-root.is-visor-dark .sao-text-ctrl:hover {
+  color: #FFFFFF;
+}
+
+.sao-ctrl-sep {
+  width: 1px;
+  height: 13px;
+  background: currentColor;
+  opacity: 0.24;
+}
+
+.sao-stage-root.is-visor-dark .sao-ctrl-sep {
+  color: #F2F4F8;
+}
+
+@media (max-width: 720px) {
+  .sao-rail-host {
+    right: 2.5%;
+    width: 120px;
+  }
+  .sao-rail-leader {
+    display: none;
+  }
+  .sao-twin-dials {
+    width: 92vw;
+  }
+  .sao-dial-chip {
+    min-width: 108px;
+    padding: 7px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sao-stage-root.is-exiting {
+    transition-duration: 0.2s;
+    transform: none;
+  }
+}

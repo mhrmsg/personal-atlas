@@ -509,11 +509,42 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
     box(aircraft, [0.35, 0.3, 0.32], [0, -0.52, 0.65], ink);
     cyl(aircraft, 0.11, 0.08, [0, -0.52, 0.84], warm).rotation.x = Math.PI / 2;
 
+    // Ground LiDAR survey scan ring & downward gimbal laser cone
+    const scanFootprint = group(g, [-1, 0.215, 0.3], true);
+    ring(scanFootprint, 1.24, 0.022, [0, 0, 0], water).rotation.x = Math.PI / 2;
+    ring(scanFootprint, 0.68, 0.018, [0, 0.008, 0], warm).rotation.x =
+      Math.PI / 2;
+    box(scanFootprint, [2.32, 0.014, 0.042], [0, 0.012, 0], warm);
+    const laserCone = group(aircraft, [0, -0.58, 0.5], true);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        rod(
+          laserCone,
+          [0, 0, 0],
+          [sx * 0.72, -1.55, sz * 0.62],
+          0.011,
+          water,
+        );
+
     person(g, [3.1, 0.1, 2.5], { coat: clay, pose: "remote", yaw: -0.65 });
     person(g, [3.2, 0.1, -1.2], { coat: sage, yaw: -0.5, phase: 2 });
     table(g, [-3.3, 0, -3.2], 3, 1.3, 1.3);
     deskLamp(g, [-2.2, 1.43, -3.5]);
     laptop(g, [-3.5, 1.43, -3.2], -0.15);
+
+    // Rugged field telemetry display with live rippling waveform bars
+    const telemetry = group(g, [-2.72, 1.43, -3.32]);
+    telemetry.rotation.y = -0.22;
+    box(telemetry, [0.32, 0.03, 0.24], [0, 0.015, 0], ink);
+    rod(telemetry, [0, 0.02, -0.04], [0, 0.28, -0.04], 0.024, ink);
+    box(telemetry, [0.68, 0.44, 0.045], [0, 0.36, 0], ink);
+    box(telemetry, [0.58, 0.34, 0.012], [0, 0.36, 0.026], paper);
+    const telemetryBars: THREE.Group[] = [];
+    for (let i = 0; i < 5; i++) {
+      const bar = group(telemetry, [-0.18 + i * 0.09, 0.23, 0.036], true);
+      box(bar, [0.048, 0.22, 0.014], [0, 0.11, 0], i % 2 ? warm : water);
+      telemetryBars.push(bar);
+    }
 
     // Spinning weather anemometer alongside field desk
     rod(g, [-5.2, 0, -3.2], [-5.2, 2.8, -3.2], 0.035, ink);
@@ -576,6 +607,18 @@ export function createLandmarks(materials: THREE.ShaderMaterial[]) {
         Math.cos(time) * 0.03 - Math.sin(arc) * flight * 0.1,
       );
       rotors.forEach((r, i) => (r.rotation.y = time * (i % 2 ? 36 : -36)));
+      const scanPulse = 0.92 + Math.sin(time * 2.6) * 0.1 + flight * 0.32;
+      scanFootprint.position.x = aircraft.position.x;
+      scanFootprint.position.z = aircraft.position.z;
+      scanFootprint.scale.set(scanPulse, 1, scanPulse);
+      scanFootprint.rotation.y = time * (0.75 + flight * 1.4);
+      laserCone.rotation.y = Math.sin(time * 1.6) * 0.18;
+      telemetryBars.forEach((bar, i) => {
+        bar.scale.y =
+          0.28 +
+          (0.5 + 0.5 * Math.sin(time * (4.2 + flight * 3.5) + i * 1.15)) *
+            (0.55 + flight * 0.35);
+      });
       anemometer.rotation.y = time * (3.2 + flight * 4);
       sock.rotation.y = Math.sin(time * 1.4) * 0.18;
       sock.rotation.z = Math.sin(time * 2) * 0.07;

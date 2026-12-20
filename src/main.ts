@@ -6,6 +6,13 @@ import { wildernessMeta } from "./celestial-content";
 import { arrow, atlasMark } from "./artwork";
 import { cityMapArtwork } from "./city-artwork";
 import type { createWorld, PaletteMode, RealmMode } from "./scene";
+import type { SaoGameSnapshot, SaoSfxCue } from "./wilderness";
+import { sharedSaoAudio } from "./sao-audio";
+import {
+  mountSAOLinkStartOverlay,
+  type SAOLinkStartInstance,
+} from "./sao-link-start";
+import { MillenniumXpSystem } from "./xp-desktop";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -14,20 +21,39 @@ let locale: Locale = "zh",
   realm: RealmMode = "city",
   chapter = -1,
   wildernessSunbreak = false,
+  saoRaidSunbreak = false,
+  saoRaidActive = false,
   mapMode = false,
   detail = false,
   motion = !reduce.matches,
   effects = true,
   palette: PaletteMode = "morning";
 let world: ReturnType<typeof createWorld> | undefined;
+let saoIntro: SAOLinkStartInstance | null = null;
+let xpSystem: MillenniumXpSystem | null = null;
+let hasPlayedInitialDive = false;
+let diveActive = false;
+let bgmWantedPlaying = true;
+let bgmTrackIndex = 0;
+let bgmVolume = 0.78;
+let lastFrameStamp = performance.now();
+
+let reverseHands = false;
+let skillOrder: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+let selectedSlot = -1;
+let lastWeaponLevel = 0;
+
 let version = 0,
   ready = false,
   failed = false,
   menuFocus: HTMLElement | null = null;
 let titleTimer = 0,
   panelTimer = 0,
-  loadingTimer = 0;
+  loadingTimer = 0,
+  portalTimer = 0,
+  toastTimer = 0;
 let restoreStoryFocus = false;
+
 const t = (zh: string, en: string) => (locale === "zh" ? zh : en);
 const esc = (s: string) =>
   s.replace(
@@ -40,6 +66,68 @@ const esc = (s: string) =>
 const q = <T extends Element = HTMLElement>(s: string) =>
   document.querySelector<T>(s)!;
 
+interface MillenniumHudRefs {
+  audioLabel: HTMLElement;
+  audioWave: SVGPathElement | null;
+  cameraToggleBtn: HTMLButtonElement;
+  moodBtn: HTMLButtonElement;
+}
+let millHud: MillenniumHudRefs | null = null;
+
+interface SaoHudRefs {
+  toast: HTMLElement;
+  hpFill: HTMLElement;
+  hpGhost: HTMLElement;
+  hpPip: HTMLElement;
+  hpText: HTMLElement;
+  spFill: HTMLElement;
+  spText: HTMLElement;
+  overdriveFill: HTMLElement;
+  lvlText: HTMLElement;
+  floorWaveText: HTMLElement;
+  colExpText: HTMLElement;
+  comboBox: HTMLElement;
+  comboNum: HTMLElement;
+  comboBar: HTMLElement;
+  skillCutin: HTMLElement;
+  skillCutinName: HTMLElement;
+  lockReticle: HTMLElement;
+  targetWrap: HTMLElement;
+  targetKicker: HTMLElement;
+  targetName: HTMLElement;
+  targetFill: HTMLElement;
+  targetGhost: HTMLElement;
+  targetHpText: HTMLElement;
+  targetBars: HTMLElement;
+  bannerWrap: HTMLElement;
+  bannerTitle: HTMLElement;
+  bannerSub: HTMLElement;
+  bannerCta: HTMLButtonElement;
+  skillBtns: HTMLButtonElement[];
+  skillCurtains: HTMLElement[];
+  skillTimers: HTMLElement[];
+  dodgeCurtain: HTMLElement;
+  crystalBtn: HTMLButtonElement;
+  crystalCost: HTMLElement;
+  overdriveBtn: HTMLButtonElement;
+  overdriveCurtain: HTMLElement;
+  overdriveCost: HTMLElement;
+  menuLvl: HTMLElement;
+  menuAtk: HTMLElement;
+  menuTemper: HTMLElement;
+  menuCol: HTMLElement;
+  menuTemperTier: HTMLElement;
+  menuTemperBtn: HTMLButtonElement;
+  menuCrystalHeld: HTMLElement;
+  menuCrystalBtn: HTMLButtonElement;
+  dmgPool: HTMLElement[];
+}
+let saoHud: SaoHudRefs | null = null;
+const damageBounds = new Float32Array(16 * 3);
+let ghostHpPct = 100;
+let ghostBossPct = 100;
+let lastHudTime = 0;
+
 function paletteLabel(mode: PaletteMode) {
   if (mode === "twilight") return t("暮色", "TWILIGHT");
   if (mode === "blueprint") return t("蓝图", "BLUEPRINT");
@@ -49,13 +137,16 @@ function paletteLabel(mode: PaletteMode) {
 function syncThemeAttributes() {
   document.documentElement.dataset.palette = palette;
   document.documentElement.dataset.realm = realm;
+  document.documentElement.dataset.saoRaid = String(saoRaidActive);
   const meta = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]',
   );
   if (meta) {
     meta.content =
       realm === "celestial"
-        ? "#2a3128"
+        ? saoRaidActive
+          ? "#F4F5F7"
+          : "#EBE5DA"
         : palette === "twilight"
           ? "#1d242f"
           : palette === "blueprint"
@@ -64,10 +155,800 @@ function syncThemeAttributes() {
   }
 }
 
+function syncMoodButtonLabel() {
+  if (!millHud) return;
+  const pressed = saoRaidActive ? saoRaidSunbreak : wildernessSunbreak;
+  millHud.moodBtn.setAttribute("aria-pressed", String(pressed));
+  millHud.moodBtn.textContent = saoRaidActive
+    ? pressed
+      ? t("暮光攻略", "SUNSET RAID")
+      : t("天光圣殿", "DAYLIGHT")
+    : pressed
+      ? t("梦核暮夜", "DREAMCORE NIGHT")
+      : t("千禧午后", "2004 SUNBEAM");
+}
+
+function showWildernessToast(notice: { zh: string; en: string }) {
+  const el = document.querySelector<HTMLElement>(".palace-toast");
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.textContent = notice[locale];
+  el.dataset.visible = "true";
+  toastTimer = window.setTimeout(() => {
+    el.dataset.visible = "false";
+  }, 3400);
+}
+
+function syncLoadout() {
+  world?.setLoadout(reverseHands, skillOrder);
+  const rightEl = document.querySelector<HTMLElement>(".sao-right-hand");
+  const leftEl = document.querySelector<HTMLElement>(".sao-left-hand");
+  const rows = document.querySelector<HTMLElement>(".sao-remap");
+  const deck = document.querySelector<HTMLElement>(".sao-skill-bar");
+  const dodge = document.querySelector<HTMLElement>("[data-sao-act='dodge']");
+  if (!rightEl || !leftEl || !rows || !deck || !dodge) return;
+
+  const plus = lastWeaponLevel > 0 ? ` +${lastWeaponLevel}` : "";
+  const weapons = [
+    `${t("阐释者", "Elucidator")}${plus}`,
+    `${t("逐暗者", "Dark Repulser")}${plus}`,
+  ];
+  rightEl.textContent = weapons[Number(reverseHands)];
+  leftEl.textContent = weapons[Number(!reverseHands)];
+  rows.replaceChildren();
+  skillOrder.forEach((id, i) => {
+    const slot = q<HTMLButtonElement>(`[data-sao-skill="${id}"]`);
+    slot.querySelector(".sao-slot-key")!.textContent = String(i + 1);
+    deck.insertBefore(slot, dodge);
+    const row = document.createElement("button");
+    row.type = "button";
+    row.dataset.slot = String(i);
+    row.setAttribute("aria-pressed", String(i === selectedSlot));
+    const label = slot.querySelector(".sao-slot-name")!.textContent;
+    const cost = slot.querySelector(".sao-slot-cost")!.textContent;
+    row.innerHTML = `<b>0${i + 1}</b><span>${label}</span><small>${cost}</small>`;
+    rows.append(row);
+  });
+}
+
+function showSwordMenu(open: boolean) {
+  const dialog = document.querySelector<HTMLDialogElement>(".sao-menu");
+  if (!dialog) return;
+  if (
+    open === dialog.open ||
+    (open &&
+      (realm !== "celestial" || !saoRaidActive || diveActive || !world))
+  )
+    return;
+  selectedSlot = -1;
+  q(".sao-portrait").setAttribute("aria-pressed", "false");
+  if (open) {
+    syncLoadout();
+    dialog.showModal();
+    sharedSaoAudio.playSaoMenuOpen();
+  } else {
+    dialog.close();
+    sharedSaoAudio.playMenuClose();
+  }
+  q(".palace-hud").classList.toggle("inspecting", open);
+  world?.setSwordMenu(open || diveActive, open);
+}
+
+function bindSwordMenu() {
+  const dialog = q<HTMLDialogElement>(".sao-menu");
+  let backdropDrag = false;
+  let dragMoved = 0;
+  let prevX = 0;
+  let prevY = 0;
+  let ignoreBackdropClick = false;
+
+  q(".sao-open-menu").addEventListener("click", () => showSwordMenu(true));
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    showSwordMenu(false);
+  });
+
+  dialog.addEventListener("pointerdown", (e) => {
+    if ((e.target as HTMLElement).closest(".sao-menu-inner")) return;
+    backdropDrag = true;
+    dragMoved = 0;
+    prevX = e.clientX;
+    prevY = e.clientY;
+    dialog.setPointerCapture(e.pointerId);
+  });
+  dialog.addEventListener("pointermove", (e) => {
+    if (!backdropDrag) return;
+    const dx = e.clientX - prevX;
+    const dy = e.clientY - prevY;
+    prevX = e.clientX;
+    prevY = e.clientY;
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    if (dragMoved >= 4) {
+      world?.stepInspectOrbit(dx, dy);
+    }
+  });
+  const endBackdropDrag = (e: PointerEvent) => {
+    if (!backdropDrag) return;
+    backdropDrag = false;
+    ignoreBackdropClick = dragMoved >= 7;
+    if (dialog.hasPointerCapture(e.pointerId)) {
+      dialog.releasePointerCapture(e.pointerId);
+    }
+  };
+  dialog.addEventListener("pointerup", endBackdropDrag);
+  dialog.addEventListener("pointercancel", endBackdropDrag);
+
+  dialog.addEventListener("click", (e) => {
+    const el = e.target as HTMLElement;
+    if (el === dialog) {
+      if (ignoreBackdropClick) {
+        ignoreBackdropClick = false;
+        return;
+      }
+      showSwordMenu(false);
+      return;
+    }
+    if (el.closest(".sao-resume")) {
+      showSwordMenu(false);
+      return;
+    }
+    const button = el.closest("button");
+    if (!button) return;
+    if (button.matches(".sao-forge-btn")) {
+      world?.triggerSaoAction("temper");
+      return;
+    }
+    if (button.matches(".sao-crystal-btn")) {
+      world?.triggerSaoAction("buyCrystal");
+      return;
+    }
+    sharedSaoAudio.playSaoMenuSelect();
+    if (button.dataset.pane) {
+      dialog.dataset.pane = button.dataset.pane;
+      dialog
+        .querySelectorAll("button[data-pane]")
+        .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    } else if (button.matches(".sao-portrait")) {
+      const closeUp = button.getAttribute("aria-pressed") !== "true";
+      button.setAttribute("aria-pressed", String(closeUp));
+      world?.setPortraitView(closeUp);
+    } else if (button.matches(".sao-swap")) {
+      reverseHands = !reverseHands;
+      syncLoadout();
+    } else if (button.dataset.slot) {
+      const i = Number(button.dataset.slot);
+      if (selectedSlot >= 0) {
+        [skillOrder[i], skillOrder[selectedSlot]] = [
+          skillOrder[selectedSlot],
+          skillOrder[i],
+        ];
+        selectedSlot = -1;
+      } else selectedSlot = i;
+      syncLoadout();
+      q(`.sao-remap [data-slot="${i}"]`).focus();
+    }
+  });
+}
+
+function dispatchSaoSfx(cue: SaoSfxCue) {
+  if (!saoRaidActive) {
+    if (cue.type === "tap") {
+      sharedSaoAudio.playXpSfx("click");
+    } else {
+      sharedSaoAudio.playSaoMenuSelect();
+    }
+    return;
+  }
+  switch (cue.type) {
+    case "slash":
+      sharedSaoAudio.playSwordSlash(cue.step, cue.heavy);
+      break;
+    case "skill":
+      sharedSaoAudio.playSwordSkillActivate(cue.index);
+      break;
+    case "hit":
+      sharedSaoAudio.playHitImpact(cue.critical);
+      break;
+    case "parry":
+      sharedSaoAudio.playParrySpark();
+      break;
+    case "shatter":
+      sharedSaoAudio.playPolygonShatter(cue.boss);
+      break;
+    case "dodge":
+      sharedSaoAudio.playStepDodge();
+      break;
+    case "playerHit":
+      sharedSaoAudio.playPlayerHit();
+      break;
+    case "slam":
+      sharedSaoAudio.playBossSlam();
+      break;
+    case "bossWarn":
+      sharedSaoAudio.playBossWarning();
+      break;
+    case "enrage":
+      sharedSaoAudio.playBossEnrage();
+      break;
+    case "heal":
+      sharedSaoAudio.playHealCrystal();
+      break;
+    case "overdrive":
+      sharedSaoAudio.playOverdriveAwaken();
+      break;
+    case "temper":
+      sharedSaoAudio.playWeaponTemper();
+      break;
+    case "clear":
+      sharedSaoAudio.playFloorClearedFanfare();
+      break;
+    case "tap":
+      sharedSaoAudio.playSaoMenuSelect();
+      break;
+  }
+}
+
+function syncSaoAudioControls() {
+  if (millHud) {
+    millHud.audioLabel.textContent = sharedSaoAudio.enabled
+      ? saoRaidActive
+        ? t("潜行声效", "SAO AUDIO")
+        : t("梦核声效", "DREAMCORE ON")
+      : t("静音运行", "MUTED");
+    if (millHud.audioWave) {
+      millHud.audioWave.style.opacity = sharedSaoAudio.enabled ? "1" : "0.22";
+    }
+  }
+  saoIntro?.syncAudioButtonUI();
+}
+
+function syncXpVisibility() {
+  if (!xpSystem) return;
+  xpSystem.setVisible(realm === "celestial" && !diveActive && !saoRaidActive);
+}
+
+async function enterSaoHiddenGame() {
+  if (realm !== "celestial" || saoRaidActive) return;
+  void sharedSaoAudio.unlock();
+  sharedSaoAudio.stopDreamcoreBgm();
+  sharedSaoAudio.playSaoMenuOpen();
+  saoRaidActive = true;
+  syncThemeAttributes();
+  syncMoodButtonLabel();
+  syncSaoAudioControls();
+  syncXpVisibility();
+  await world?.setSaoRaidMode(true);
+  syncLoadout();
+  if (sharedSaoAudio.enabled) {
+    sharedSaoAudio.startArenaAmbience();
+  }
+  showWildernessToast({
+    zh: "已从千禧 XP 隐藏秘境潜入 · 艾恩葛朗特第 74 层二刀流实战开启（右上角可随时登出返回 XP）",
+    en: "HIDDEN D:\\ FULL-DIVE LAUNCHED · AINCRAD FLOOR 74 RAID ACTIVE (LOG OUT TOP-RIGHT TO RETURN TO XP)",
+  });
+}
+
+async function exitSaoHiddenGame(silent = false) {
+  if (!saoRaidActive) return;
+  if (document.querySelector<HTMLDialogElement>(".sao-menu")?.open) {
+    showSwordMenu(false);
+  }
+  saoRaidActive = false;
+  sharedSaoAudio.stopArenaAmbience();
+  syncThemeAttributes();
+  syncMoodButtonLabel();
+  syncSaoAudioControls();
+  await world?.setSaoRaidMode(false);
+  syncXpVisibility();
+  if (realm === "celestial" && !diveActive) {
+    if (!silent) sharedSaoAudio.playXpSfx("open");
+    if (bgmWantedPlaying && sharedSaoAudio.enabled) {
+      sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
+    }
+    if (!silent) {
+      showWildernessToast({
+        zh: "已安全登出艾恩葛朗特 · 回到 2004 千禧梦核书房与 Windows XP",
+        en: "LOGGED OUT OF AINCRAD · RETURNED TO 2004 DREAMCORE ROOM & WINDOWS XP",
+      });
+    }
+  }
+}
+
+function launchSaoLinkStartDive() {
+  if (saoRaidActive) {
+    void exitSaoHiddenGame(true);
+  }
+  diveActive = true;
+  syncXpVisibility();
+  world?.setSwordMenu(true);
+  world?.setWildernessWalk(0.16);
+  sharedSaoAudio.stopDreamcoreBgm();
+  sharedSaoAudio.stopArenaAmbience();
+  if (navigator.userActivation?.hasBeenActive) void sharedSaoAudio.unlock();
+
+  const onDiveFinished = () => {
+    diveActive = false;
+    world?.setSwordMenu(false);
+    // Smooth Henry-Heffernan / Yuming-style 3/4 childhood room diorama -> monitor screen dolly!
+    world?.setWildernessWalk(0.92);
+    syncSaoAudioControls();
+    syncXpVisibility();
+    if (realm === "celestial") {
+      sharedSaoAudio.playXpStartupChord();
+      xpSystem?.notifyBootComplete();
+      if (bgmWantedPlaying && sharedSaoAudio.enabled) {
+        sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
+      }
+    }
+  };
+
+  if (!saoIntro) {
+    saoIntro = mountSAOLinkStartOverlay({
+      autoPlay: true,
+      locale,
+      accountText: "MHR // Windows XP",
+      welcomeTitle: "Welcome to Millennium XP!",
+      welcomeSub:
+        locale === "zh"
+          ? "HP TCO '03 // 2004 千禧梦核小屋与二次元手办已唤醒"
+          : "HP TCO '03 // 2004 DREAMCORE ROOM & 3D ANIME GIRLS ONLINE",
+      soundEngine: sharedSaoAudio,
+      onAudioToggle: () => {
+        syncSaoAudioControls();
+      },
+      onComplete: onDiveFinished,
+    });
+  } else {
+    saoIntro.setLocale(locale);
+    saoIntro.restart();
+  }
+}
+
+function updateMillenniumFrame(snap: SaoGameSnapshot) {
+  const now = performance.now();
+  const rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrameStamp) * 0.001));
+  lastFrameStamp = now;
+
+  const proj = snap.millennium;
+  if (!proj) return;
+
+  if (millHud) {
+    const label =
+      proj.viewMode === "desk"
+        ? t("拉近操作电脑", "FOCUS MONITOR")
+        : t("环视梦核书房", "3D DREAMCORE ROOM");
+    if (millHud.cameraToggleBtn.textContent !== label) {
+      millHud.cameraToggleBtn.textContent = label;
+    }
+    millHud.cameraToggleBtn.setAttribute(
+      "aria-pressed",
+      String(proj.viewMode === "desk"),
+    );
+  }
+
+  const beat = sharedSaoAudio.getDreamcoreBeat();
+  if (beat > 0.65) {
+    world?.triggerSaoAction(0);
+  }
+  if (!diveActive && !saoRaidActive) {
+    xpSystem?.updateFrame(proj, now * 0.001, rawDt, beat);
+  }
+}
+
+function updateSaoHudFromSnapshot(snap: SaoGameSnapshot) {
+  if (!saoHud) return;
+
+  const now = performance.now();
+  const frames = Math.min(3, (now - lastHudTime) * 0.06);
+  lastHudTime = now;
+  const hpPct = Math.max(
+    0,
+    Math.min(100, (snap.playerHp / Math.max(1, snap.playerMaxHp)) * 100),
+  );
+  ghostHpPct =
+    hpPct > ghostHpPct
+      ? hpPct
+      : hpPct + (ghostHpPct - hpPct) * Math.pow(0.92, frames);
+
+  const hpZone = hpPct < 24 ? "danger" : hpPct < 52 ? "warn" : "ok";
+  if (ghostHpPct - hpPct > 1.2) {
+    sharedSaoAudio.tickHpGaugeDrain(hpZone, false);
+  }
+  saoHud.hpFill.style.width = `${hpPct.toFixed(1)}%`;
+  saoHud.hpFill.dataset.zone = hpZone;
+  saoHud.hpPip.dataset.zone = hpZone;
+  saoHud.hpGhost.style.width = `${ghostHpPct.toFixed(1)}%`;
+
+  const hpStr = `${snap.playerHp.toLocaleString()} / ${snap.playerMaxHp.toLocaleString()}`;
+  if (saoHud.hpText.textContent !== hpStr) saoHud.hpText.textContent = hpStr;
+
+  const spPct = Math.max(
+    0,
+    Math.min(100, (snap.playerSp / Math.max(1, snap.playerMaxSp)) * 100),
+  );
+  saoHud.spFill.style.width = `${spPct.toFixed(1)}%`;
+  const spStr = `SP ${snap.playerSp}`;
+  if (saoHud.spText.textContent !== spStr) saoHud.spText.textContent = spStr;
+
+  const odPct = Math.max(0, Math.min(100, snap.overdrive));
+  saoHud.overdriveFill.style.width = `${odPct.toFixed(1)}%`;
+  saoHud.overdriveFill.dataset.active = String(snap.overdriveActive);
+
+  const lvlStr = `LV.${snap.playerLevel}`;
+  if (saoHud.lvlText.textContent !== lvlStr)
+    saoHud.lvlText.textContent = lvlStr;
+
+  const fwStr = `FL.${snap.floor} · W0${snap.wave}/0${snap.maxWaves}`;
+  if (saoHud.floorWaveText.textContent !== fwStr)
+    saoHud.floorWaveText.textContent = fwStr;
+
+  const ceStr = `COL ${snap.scoreCol.toLocaleString()} · ATK ${snap.playerAtk}`;
+  if (saoHud.colExpText.textContent !== ceStr)
+    saoHud.colExpText.textContent = ceStr;
+
+  const cryStr = `×${snap.healCrystals}`;
+  if (saoHud.crystalCost.textContent !== cryStr)
+    saoHud.crystalCost.textContent = cryStr;
+  saoHud.crystalBtn.dataset.lowsp = String(snap.healCrystals <= 0);
+
+  const odReady = !snap.overdriveActive && snap.overdrive >= 100;
+  saoHud.overdriveBtn.dataset.ready = String(odReady);
+  saoHud.overdriveBtn.dataset.active = String(snap.overdriveActive);
+  saoHud.overdriveCurtain.style.height = snap.overdriveActive
+    ? "0%"
+    : `${(100 - odPct).toFixed(1)}%`;
+  const odLabel = snap.overdriveActive
+    ? t("觉醒中", "ACTIVE")
+    : odReady
+      ? "READY"
+      : `${snap.overdrive}%`;
+  if (saoHud.overdriveCost.textContent !== odLabel)
+    saoHud.overdriveCost.textContent = odLabel;
+
+  if (snap.weaponLevel !== lastWeaponLevel) {
+    lastWeaponLevel = snap.weaponLevel;
+    const plus = lastWeaponLevel > 0 ? ` +${lastWeaponLevel}` : "";
+    const weapons = [
+      `${t("阐释者", "Elucidator")}${plus}`,
+      `${t("逐暗者", "Dark Repulser")}${plus}`,
+    ];
+    q(".sao-right-hand").textContent = weapons[Number(reverseHands)];
+    q(".sao-left-hand").textContent = weapons[Number(!reverseHands)];
+  }
+  const menuLvlStr = `LV.${snap.playerLevel} · FL.${snap.floor}`;
+  if (saoHud.menuLvl.textContent !== menuLvlStr)
+    saoHud.menuLvl.textContent = menuLvlStr;
+  const atkStr = String(snap.playerAtk);
+  if (saoHud.menuAtk.textContent !== atkStr)
+    saoHud.menuAtk.textContent = atkStr;
+  const tmpStr = `+${snap.weaponLevel}`;
+  if (saoHud.menuTemper.textContent !== tmpStr)
+    saoHud.menuTemper.textContent = tmpStr;
+  const colStr = snap.scoreCol.toLocaleString();
+  if (saoHud.menuCol.textContent !== colStr)
+    saoHud.menuCol.textContent = colStr;
+  const tierStr =
+    snap.weaponLevel >= 5
+      ? t("MAX (+5 满阶)", "MAX (+5)")
+      : `+${snap.weaponLevel} → +${snap.weaponLevel + 1}`;
+  if (saoHud.menuTemperTier.textContent !== tierStr)
+    saoHud.menuTemperTier.textContent = tierStr;
+  const forgeBtnLabel =
+    snap.weaponLevel >= 5
+      ? t("双剑已臻满阶 +5", "MAX TEMPER REACHED")
+      : `${t("锻造强化双剑", "TEMPER DUAL BLADES")} · ${snap.temperCost.toLocaleString()} COL`;
+  if (saoHud.menuTemperBtn.textContent !== forgeBtnLabel)
+    saoHud.menuTemperBtn.textContent = forgeBtnLabel;
+  saoHud.menuTemperBtn.disabled =
+    snap.weaponLevel >= 5 || snap.scoreCol < snap.temperCost;
+
+  const heldStr = `${snap.healCrystals} / ${snap.maxHealCrystals}`;
+  if (saoHud.menuCrystalHeld.textContent !== heldStr)
+    saoHud.menuCrystalHeld.textContent = heldStr;
+  const cryBtnLabel =
+    snap.healCrystals >= snap.maxHealCrystals
+      ? t("治愈水晶携行已满", "CRYSTAL POUCH FULL")
+      : `${t("合成治愈水晶", "SYNTHESIZE CRYSTAL")} · ${snap.crystalCost.toLocaleString()} COL`;
+  if (saoHud.menuCrystalBtn.textContent !== cryBtnLabel)
+    saoHud.menuCrystalBtn.textContent = cryBtnLabel;
+  saoHud.menuCrystalBtn.disabled =
+    snap.healCrystals >= snap.maxHealCrystals || snap.scoreCol < snap.crystalCost;
+
+  if (snap.combo >= 2) {
+    saoHud.comboBox.dataset.active = "true";
+    const cStr = String(snap.combo);
+    if (saoHud.comboNum.textContent !== cStr)
+      saoHud.comboNum.textContent = cStr;
+    const cTimerPct = Math.max(0, Math.min(100, (snap.comboTimer / 4.5) * 100));
+    saoHud.comboBar.style.width = `${cTimerPct.toFixed(1)}%`;
+  } else {
+    saoHud.comboBox.dataset.active = "false";
+  }
+
+  if (snap.activeSkillName) {
+    saoHud.skillCutin.dataset.active = "true";
+    const sLabel =
+      locale === "zh" ? snap.activeSkillName.zh : snap.activeSkillName.en;
+    if (saoHud.skillCutinName.textContent !== sLabel) {
+      saoHud.skillCutinName.textContent = sLabel;
+    }
+  } else {
+    saoHud.skillCutin.dataset.active = "false";
+  }
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const mobile = vw <= 700;
+  const short = vh <= 560;
+  const top = mobile ? 136 : 119;
+  const bottom = vh - (short ? 71 : mobile ? 184 : 126);
+  const notice =
+    snap.banner && !short ? (mobile ? 188 : vw <= 1120 ? 204 : 174) : top;
+  const left =
+    snap.combo >= 2 || snap.activeSkillName ? (mobile ? 262 : 395) : 0;
+  const clear = (x: number, y: number, w: number, h: number) =>
+    y - h >= notice &&
+    y + h <= bottom &&
+    x - w >= 4 &&
+    x + w <= vw - 4 &&
+    (short || x - w > left || y - h > (mobile ? 322 : 380));
+  let lockX = -100,
+    lockY = -100;
+  if (snap.targetEnemy) {
+    const te = snap.targetEnemy;
+    saoHud.targetWrap.dataset.visible = "true";
+    saoHud.targetWrap.dataset.stagger = String(te.staggered);
+    saoHud.targetWrap.dataset.enraged = String(te.enraged);
+
+    if (
+      te.onScreen &&
+      snap.phase === "combat" &&
+      clear(te.screenX * vw, te.screenY * vh, 29, 29) &&
+      (saoHud.toast.dataset.visible !== "true" || te.screenY * vh < bottom - 75)
+    ) {
+      lockX = te.screenX * vw;
+      lockY = te.screenY * vh;
+      saoHud.lockReticle.dataset.visible = "true";
+      saoHud.lockReticle.dataset.stagger = String(te.staggered);
+      saoHud.lockReticle.style.transform = `translate3d(${(te.screenX * vw).toFixed(1)}px, ${(te.screenY * vh).toFixed(1)}px, 0) translate(-50%, -50%)`;
+    } else {
+      saoHud.lockReticle.dataset.visible = "false";
+    }
+
+    const totalPct = Math.max(0, Math.min(1, te.hp / Math.max(1, te.maxHp)));
+    const barSpan = 1 / Math.max(1, te.bars);
+    const activeBars = Math.max(1, Math.ceil(totalPct * te.bars));
+    const currentBarPct = Math.max(
+      0,
+      Math.min(
+        100,
+        te.bars > 1
+          ? ((totalPct - (activeBars - 1) * barSpan) / barSpan) * 100
+          : totalPct * 100,
+      ),
+    );
+    ghostBossPct =
+      currentBarPct > ghostBossPct
+        ? currentBarPct
+        : currentBarPct +
+          (ghostBossPct - currentBarPct) * Math.pow(0.9, frames);
+    if (ghostBossPct - currentBarPct > 1.5) {
+      sharedSaoAudio.tickHpGaugeDrain("ok", true);
+    }
+
+    saoHud.targetFill.style.width = `${currentBarPct.toFixed(1)}%`;
+    saoHud.targetGhost.style.width = `${ghostBossPct.toFixed(1)}%`;
+    const tName = locale === "zh" ? te.nameZh : te.nameEn;
+    if (saoHud.targetName.textContent !== tName)
+      saoHud.targetName.textContent = tName;
+
+    const kicker = te.staggered
+      ? mobile
+        ? "×1.6"
+        : t("破防 ×1.6", "STAGGER ×1.6")
+      : te.enraged
+        ? mobile
+          ? t("暴走", "PHASE II")
+          : t("魔眼暴走", "PHASE II")
+        : te.isBoss
+          ? mobile
+            ? "BOSS"
+            : `FL.${snap.floor} BOSS`
+          : "TARGET";
+    if (saoHud.targetKicker.textContent !== kicker)
+      saoHud.targetKicker.textContent = kicker;
+
+    const tHp = `${te.hp.toLocaleString()} / ${te.maxHp.toLocaleString()}`;
+    if (saoHud.targetHpText.textContent !== tHp)
+      saoHud.targetHpText.textContent = tHp;
+
+    const barKey = `${activeBars}/${te.bars}`;
+    if (saoHud.targetBars.dataset.key !== barKey) {
+      saoHud.targetBars.dataset.key = barKey;
+      let pipsHtml = "";
+      for (let b = 0; b < te.bars; b++) {
+        pipsHtml += `<i class="sao-bar-diamond${b < activeBars ? " is-full" : ""}"></i>`;
+      }
+      saoHud.targetBars.innerHTML = pipsHtml;
+    }
+  } else {
+    saoHud.targetWrap.dataset.visible = "false";
+    saoHud.lockReticle.dataset.visible = "false";
+  }
+
+  if (snap.banner) {
+    saoHud.bannerWrap.dataset.visible = "true";
+    saoHud.bannerWrap.dataset.phase = snap.phase;
+    const bTitle = locale === "zh" ? snap.banner.zh : snap.banner.en;
+    const bSub = locale === "zh" ? snap.banner.subZh : snap.banner.subEn;
+    if (saoHud.bannerTitle.textContent !== bTitle)
+      saoHud.bannerTitle.textContent = bTitle;
+    if (saoHud.bannerSub.textContent !== bSub)
+      saoHud.bannerSub.textContent = bSub;
+
+    const showCta = snap.phase === "victory" || snap.phase === "defeated";
+    saoHud.bannerCta.hidden = !showCta;
+    if (showCta) {
+      const ctaText =
+        snap.phase === "victory"
+          ? t(
+              `进入第 ${snap.floor + 1} 层讨伐 · NEXT FLOOR`,
+              `CHALLENGE FLOOR ${snap.floor + 1}`,
+            )
+          : t("重新挑战本层 · RETRY RAID", "RETRY FLOOR RAID");
+      if (saoHud.bannerCta.textContent !== ctaText)
+        saoHud.bannerCta.textContent = ctaText;
+    }
+  } else {
+    saoHud.bannerWrap.dataset.visible = "false";
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const cd = snap.skillCooldowns[i];
+    const maxCd = snap.skillMaxCooldowns[i];
+    const cost = snap.skillSpCosts[i];
+    const pct = cd > 0 ? Math.min(100, (cd / maxCd) * 100) : 0;
+    saoHud.skillCurtains[i].style.height = `${pct.toFixed(1)}%`;
+    saoHud.skillBtns[i].dataset.lowsp = String(cd <= 0 && snap.playerSp < cost);
+    const cdStr = cd > 0.05 ? `${cd.toFixed(1)}s` : "";
+    if (saoHud.skillTimers[i].textContent !== cdStr) {
+      saoHud.skillTimers[i].textContent = cdStr;
+    }
+  }
+  const dodgePct =
+    snap.dodgeCooldown > 0
+      ? Math.min(100, (snap.dodgeCooldown / 0.75) * 100)
+      : 0;
+  saoHud.dodgeCurtain.style.height = `${dodgePct.toFixed(1)}%`;
+
+  let used = 0;
+  const firstHit = snap.damages.length - (mobile ? 4 : 7);
+  for (let i = 0; i < saoHud.dmgPool.length; i++) {
+    const el = saoHud.dmgPool[i];
+    const d = snap.damages[i];
+    if (
+      !d ||
+      (i < firstHit &&
+        d.kind !== "parry" &&
+        d.kind !== "player" &&
+        d.kind !== "heal")
+    ) {
+      if (el.style.opacity !== "0") el.style.opacity = "0";
+      continue;
+    }
+    const hw =
+      d.kind === "parry"
+        ? 114
+        : Math.ceil(d.value.length * (mobile ? 6.5 : 8.8)) + 6;
+    const hh = mobile ? 14 : 18;
+    let x = 0,
+      y = 0,
+      placed = false;
+    for (let k = 0; k < 13; k++) {
+      const row = k === 0 ? 0 : Math.ceil(k / 2) * (k % 2 ? -1 : 1);
+      x = Math.max(hw + 5, Math.min(vw - hw - 5, d.x * vw));
+      y = d.y * vh + row * hh * 2.1;
+      if (
+        !clear(x, y, hw, hh) ||
+        (Math.abs(lockX - x) < hw + 31 && Math.abs(lockY - y) < hh + 31)
+      )
+        continue;
+      if (y + hh > bottom - 45 && saoHud.toast.dataset.visible === "true")
+        continue;
+      let fits = true;
+      for (let j = 0; j < used; j += 3) {
+        if (
+          Math.abs(x - damageBounds[j]) < hw + damageBounds[j + 2] &&
+          Math.abs(y - damageBounds[j + 1]) < 2 * hh
+        ) {
+          fits = false;
+          break;
+        }
+      }
+      if (!fits) continue;
+      damageBounds[used++] = x;
+      damageBounds[used++] = y;
+      damageBounds[used++] = hw;
+      placed = true;
+      break;
+    }
+    if (!placed) {
+      el.style.opacity = "0";
+      continue;
+    }
+    if (el.textContent !== d.value) el.textContent = d.value;
+    el.dataset.kind = d.kind;
+    el.style.opacity = d.alpha.toFixed(2);
+    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+  }
+}
+
+function cacheSaoHudRefs() {
+  const skillBtns = [0, 1, 2, 3].map((i) =>
+    q<HTMLButtonElement>(`[data-sao-skill="${i}"]`),
+  );
+  saoHud = {
+    toast: q(".palace-toast"),
+    hpFill: q(".sao-hp-fill"),
+    hpGhost: q(".sao-hp-ghost"),
+    hpPip: q(".sao-hp-pip"),
+    hpText: q(".sao-hp-val"),
+    spFill: q(".sao-sp-fill"),
+    spText: q(".sao-sp-val"),
+    overdriveFill: q(".sao-od-fill"),
+    lvlText: q(".sao-player-lvl"),
+    floorWaveText: q(".sao-player-floor"),
+    colExpText: q(".sao-player-economy"),
+    comboBox: q(".sao-combo-box"),
+    comboNum: q(".sao-combo-num"),
+    comboBar: q(".sao-combo-decay-fill"),
+    skillCutin: q(".sao-skill-cutin"),
+    skillCutinName: q(".sao-cutin-name"),
+    lockReticle: q(".sao-lock-reticle"),
+    targetWrap: q(".sao-boss-hud"),
+    targetKicker: q(".sao-boss-kicker"),
+    targetName: q(".sao-boss-title"),
+    targetFill: q(".sao-boss-fill"),
+    targetGhost: q(".sao-boss-ghost"),
+    targetHpText: q(".sao-boss-hp-num"),
+    targetBars: q(".sao-boss-bars"),
+    bannerWrap: q(".sao-system-banner"),
+    bannerTitle: q(".sao-banner-title"),
+    bannerSub: q(".sao-banner-sub"),
+    bannerCta: q<HTMLButtonElement>(".sao-primary-cta"),
+    skillBtns,
+    skillCurtains: skillBtns.map(
+      (b) => b.querySelector<HTMLElement>(".sao-cd-curtain")!,
+    ),
+    skillTimers: skillBtns.map(
+      (b) => b.querySelector<HTMLElement>(".sao-cd-timer")!,
+    ),
+    dodgeCurtain: q(".sao-dodge-curtain"),
+    crystalBtn: q<HTMLButtonElement>("[data-sao-act='heal']"),
+    crystalCost: q(".sao-crystal-cost"),
+    overdriveBtn: q<HTMLButtonElement>("[data-sao-act='overdrive']"),
+    overdriveCurtain: q(".sao-od-curtain"),
+    overdriveCost: q(".sao-od-cost"),
+    menuLvl: q(".sao-menu-lvl"),
+    menuAtk: q(".sao-menu-atk"),
+    menuTemper: q(".sao-menu-temper"),
+    menuCol: q(".sao-menu-col"),
+    menuTemperTier: q(".sao-menu-temper-tier"),
+    menuTemperBtn: q<HTMLButtonElement>(".sao-forge-btn"),
+    menuCrystalHeld: q(".sao-menu-crystal-held"),
+    menuCrystalBtn: q<HTMLButtonElement>(".sao-crystal-btn"),
+    dmgPool: [...document.querySelectorAll<HTMLElement>(".sao-dmg-float")],
+  };
+}
+
 function render() {
   const token = ++version;
   restoreStoryFocus = false;
-  [titleTimer, panelTimer, loadingTimer].forEach(clearTimeout);
+  [titleTimer, panelTimer, loadingTimer, portalTimer, toastTimer].forEach(
+    clearTimeout,
+  );
+  xpSystem?.dispose();
+  xpSystem = null;
   world?.dispose();
   world = undefined;
   ready = false;
@@ -85,10 +966,16 @@ function render() {
     );
   }
 
+  const dmgPoolHtml = Array.from(
+    { length: 16 },
+    () => `<span class="sao-dmg-float" style="opacity:0"></span>`,
+  ).join("");
+
   app.innerHTML = `
-    <main class="experience" aria-label="${t("MHR，人间城廓与山海旷野", "MHR, Urban Chapters & Misty Wilderness")}" data-view="world" data-realm="${realm}">
+    <main class="experience" aria-label="${t("MHR，人间城廓与千禧梦核书房", "MHR, Urban Chapters & Millennium Dreamcore XP Room")}" data-view="world" data-realm="${realm}">
       <div class="static-background" aria-hidden="true">${cityMapArtwork()}</div>
-      <canvas class="world-canvas" aria-label="${t("三维漫游画布。在城廓入镜章继续下翻即可步入全屏山海旷野。", "3D canvas. Scroll past Chapter 04 to enter the full-screen Misty Wilderness.")}"></canvas>
+      <canvas class="world-canvas" aria-label="${t("三维微缩城廓与2004千禧梦核电脑画布", "3D miniature city and 2004 Millennium Dreamcore computer canvas")}"></canvas>
+      <div class="portal-mist" aria-hidden="true"></div>
       <div class="paper-overlay" aria-hidden="true"></div>
       <div class="frame-lines" aria-hidden="true"></div>
 
@@ -97,7 +984,7 @@ function render() {
         <button class="menu-button" aria-label="${t("打开卷目", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("卷目", "INDEX")}</span></button>
         <button class="wordmark" data-home aria-label="${t("返回城市总览", "Return to city overview")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
         <div class="header-right">
-          <button class="enter-palace-top" aria-label="${t("前往山海旷野", "Enter Misty Wilderness")}">${t("旷野", "WILDERNESS")} <span aria-hidden="true">↗</span></button>
+          <button class="enter-palace-top" aria-label="${t("启动 LINK START 潜入千禧梦核桌面", "Launch LINK START into Millennium Dreamcore XP")}">LINK START<span class="dive-name">· ${t("千禧旧梦", "XP 2004")}</span><span aria-hidden="true">↗</span></button>
           <span class="separator"></span>
           <button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
           <span class="separator"></span>
@@ -105,20 +992,222 @@ function render() {
         </div>
       </header>
 
-      <!-- Volume II: Ultra-Minimal Full-Bleed Misty Grass Portrait Stage (no 1,2,3,4 bar, 100vw x 100vh unobstructed) -->
-      <section class="palace-hud" aria-label="${t("山海旷野全屏实景", "Misty Meadow Fullscreen Stage")}">
+      <!-- Volume II: Frameless Editorial Top Bar + Hidden SAO Floor 74 Combat HUD -->
+      <section class="palace-hud" aria-label="${t("千禧梦核书房与隐藏潜行战场控制栏", "Millennium Dreamcore XP & Hidden SAO Raid Interface")}">
+        <!-- Hidden SAO Raid Only: Target-Lock Reticle & Damage Layer -->
+        <div class="sao-lock-reticle sao-raid-only" data-visible="false" data-stagger="false" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle class="sao-lock-ring" cx="32" cy="32" r="22" stroke="currentColor" stroke-width="1.2" stroke-dasharray="18 8 6 8"/>
+            <path d="M10 18V10H18M46 10H54V18M54 46V54H46M18 54H10V46" stroke="currentColor" stroke-width="1.3"/>
+            <circle cx="32" cy="32" r="2.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="sao-damage-layer sao-raid-only" aria-hidden="true">${dmgPoolHtml}</div>
+
+        <!-- Hidden SAO Raid Only: Top-Left Kirito HP/SP Blade -->
+        <div class="sao-player-hud sao-raid-only">
+          <div class="sao-player-spine">
+            <div class="sao-name-tag">
+              <i class="sao-hp-pip" data-zone="ok"></i>
+              <span class="sao-callsign-text">KIRITO</span>
+            </div>
+            <div class="sao-blade-column">
+              <div class="sao-hp-chamfer">
+                <div class="sao-hp-ghost" style="width:100%"></div>
+                <div class="sao-hp-fill" data-zone="ok" style="width:100%"></div>
+              </div>
+              <div class="sao-sp-chamfer">
+                <div class="sao-sp-fill" style="width:100%"></div>
+              </div>
+              <div class="sao-od-chamfer" aria-hidden="true">
+                <div class="sao-od-fill" data-active="false" style="width:38%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="sao-player-submeta">
+            <span class="sao-hp-val">14,200 / 14,200</span>
+            <span class="sao-meta-dot"></span>
+            <span class="sao-sp-val">SP 100</span>
+            <span class="sao-meta-dot"></span>
+            <span class="sao-player-lvl">LV.78</span>
+            <span class="sao-meta-dot"></span>
+            <span class="sao-player-floor">FL.74 · W01/03</span>
+          </div>
+          <div class="sao-player-economy">COL 12,500 · EXP 48,600</div>
+        </div>
+
+        <!-- Hidden SAO Raid Only: Combo & Skill Cut-In -->
+        <div class="sao-left-telemetry sao-raid-only">
+          <div class="sao-combo-box" data-active="false">
+            <div class="sao-combo-row">
+              <span class="sao-combo-num">0</span>
+              <div class="sao-combo-meta">
+                <span class="sao-combo-unit">HITS</span>
+                <span class="sao-combo-sub">SWORD CHAIN</span>
+              </div>
+            </div>
+            <div class="sao-combo-decay"><div class="sao-combo-decay-fill"></div></div>
+          </div>
+          <div class="sao-skill-cutin" data-active="false">
+            <span class="sao-cutin-kicker">SWORD SKILL ACTIVATED</span>
+            <span class="sao-cutin-name"></span>
+            <i class="sao-cutin-rule"></i>
+          </div>
+        </div>
+
+        <!-- Hidden SAO Raid Only: Top-Center Boss Gauge -->
+        <div class="sao-boss-hud sao-raid-only" data-visible="true" data-stagger="false">
+          <div class="sao-boss-header">
+            <div class="sao-boss-name-wrap">
+              <span class="sao-boss-kicker">TARGET</span>
+              <span class="sao-boss-title">FRENZY BOAR</span>
+            </div>
+            <div class="sao-boss-right">
+              <span class="sao-boss-bars" data-key=""></span>
+              <span class="sao-boss-hp-num">950 / 950</span>
+            </div>
+          </div>
+          <div class="sao-boss-blade-outer">
+            <div class="sao-boss-ghost" style="width:100%"></div>
+            <div class="sao-boss-fill" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Shared Frameless Top-Right Editorial Bar -->
         <div class="palace-top-right">
-          <button class="palace-approach" type="button" aria-pressed="false">${t("✦ 走近凝望", "✦ STEP CLOSER")}</button>
-          <button class="palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("◌ 深雾", "◌ OVERCAST") : t("☼ 微曦", "☼ WARM MIST")}</button>
-          <button class="palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "RETURN TO CITY")}</button>
-          <button class="palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
+          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("环视梦核书房", "3D DREAMCORE ROOM")}</button>
+          <span class="sao-hud-sep xp-desk-only"></span>
+          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("召唤二次元手办", "3D ANIME GIRLS")}</button>
+          <span class="sao-hud-sep xp-desk-only"></span>
+
+          <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
+          <span class="sao-hud-sep sao-raid-only"></span>
+          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("登出潜行 · 返回千禧 XP", "LOG OUT TO XP")}</button>
+          <span class="sao-hud-sep sao-raid-only"></span>
+
+          <button class="sao-top-link sao-replay-dive" type="button">${t("重播 LINK START", "REPLAY DIVE")}</button>
+          <span class="sao-hud-sep"></span>
+          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换梦核音乐与声效", "Toggle Dreamcore BGM & audio")}">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+              <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z"/>
+              <path class="sao-hud-audio-wave" style="opacity:${sharedSaoAudio.enabled ? "1" : "0.22"}" d="M11.2 5.4C12.2 6.6 12.2 9.4 11.2 10.6M13.2 3.8C14.9 6.0 14.9 10.0 13.2 12.2"/>
+            </svg>
+            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("梦核声效", "DREAMCORE ON") : t("静音运行", "MUTED")}</span>
+          </button>
+          <span class="sao-hud-sep"></span>
+          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("梦核暮夜", "DREAMCORE NIGHT") : t("千禧午后", "2004 SUNBEAM")}</button>
+          <span class="sao-hud-sep"></span>
+          <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "CITY")}</button>
+          <span class="sao-hud-sep"></span>
+          <button class="sao-top-link palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
         </div>
-        <div class="palace-inscription" aria-live="polite">
-          <span class="palace-seal">${esc(wildernessMeta.seal[locale])}</span>
-          <h2 class="palace-title">${esc(wildernessMeta.title[locale])}</h2>
-          <p class="palace-poem">${esc(wildernessMeta.poem[locale])}</p>
+
+        <!-- Hidden SAO Raid Only: System Announcement Banner -->
+        <div class="sao-system-banner sao-raid-only" data-visible="false" data-phase="combat" role="status">
+          <div class="sao-banner-kicker">CARDINAL SYSTEM // AINCRAD REALM</div>
+          <h2 class="sao-banner-title"></h2>
+          <p class="sao-banner-sub"></p>
+          <button type="button" class="sao-primary-cta" hidden></button>
         </div>
-        <p class="palace-whisper">${esc(wildernessMeta.hint[locale])}</p>
+
+        <p class="palace-toast" role="status" data-visible="false"></p>
+
+        <!-- Hidden SAO Raid Only: Bottom-Center 8-Slot Dual-Blades Sword Skill Deck -->
+        <div class="sao-bottom-deck sao-raid-only">
+          <div class="sao-skill-bar" role="group" aria-label="${t("二刀流剑技指令槽", "Dual-Blades Sword Skill Slots")}">
+            <button type="button" class="sao-skill-slot" data-sao-act="attack">
+              <span class="sao-slot-key">J</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M5 23L22 6M18 5H23V10M6 9L9 6M23 23L6 6M10 5H5V10M22 9L19 6"/>
+                <circle cx="14" cy="14" r="2.2"/>
+              </svg>
+              <span class="sao-slot-name">${t("二刀连斩", "SLASH")}</span>
+              <span class="sao-slot-cost">SP +8</span>
+            </button>
+
+            <button type="button" class="sao-skill-slot" data-sao-skill="0">
+              <span class="sao-cd-curtain"></span>
+              <span class="sao-slot-key">1</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M4 22C9 14 15 8 24 4M7 24C12 17 17 12 24 8"/>
+                <path d="M19 4H24V9"/>
+              </svg>
+              <span class="sao-slot-name">${t("倾斜斩", "SLANT")}</span>
+              <span class="sao-slot-cost">SP 14</span>
+              <span class="sao-cd-timer"></span>
+            </button>
+
+            <button type="button" class="sao-skill-slot" data-sao-skill="1">
+              <span class="sao-cd-curtain"></span>
+              <span class="sao-slot-key">2</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M14 3V25M9 10L14 3L19 10M7 16L14 11L21 16M10 22H18"/>
+              </svg>
+              <span class="sao-slot-name">${t("锐爪", "VORPAL")}</span>
+              <span class="sao-slot-cost">SP 24</span>
+              <span class="sao-cd-timer"></span>
+            </button>
+
+            <button type="button" class="sao-skill-slot" data-sao-skill="2">
+              <span class="sao-cd-curtain"></span>
+              <span class="sao-slot-key">3</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M14 3L25 14L14 25L3 14Z"/>
+                <path d="M14 8L20 14L14 20L8 14Z"/>
+                <circle cx="14" cy="14" r="1.6" fill="currentColor"/>
+              </svg>
+              <span class="sao-slot-name">${t("水平四方斩", "SQUARE")}</span>
+              <span class="sao-slot-cost">SP 32</span>
+              <span class="sao-cd-timer"></span>
+            </button>
+
+            <button type="button" class="sao-skill-slot is-ultimate" data-sao-skill="3">
+              <span class="sao-cd-curtain"></span>
+              <span class="sao-slot-key">4</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M14 2V26M2 14H26M5.5 5.5L22.5 22.5M22.5 5.5L5.5 22.5"/>
+                <polygon points="14,8 20,14 14,20 8,14"/>
+              </svg>
+              <span class="sao-slot-name">${t("星爆气流斩", "STARBURST")}</span>
+              <span class="sao-slot-cost">SP 48</span>
+              <span class="sao-cd-timer"></span>
+            </button>
+
+            <button type="button" class="sao-skill-slot" data-sao-act="dodge">
+              <span class="sao-cd-curtain sao-dodge-curtain"></span>
+              <span class="sao-slot-key">SPC</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <polygon points="14,3 23,8 23,18 14,25 5,18 5,8"/>
+                <path d="M9 18L19 8M19 18L9 8"/>
+              </svg>
+              <span class="sao-slot-name">${t("闪避 · 弹反", "PARRY")}</span>
+              <span class="sao-slot-cost">SWITCH</span>
+            </button>
+
+            <button type="button" class="sao-skill-slot is-crystal" data-sao-act="heal">
+              <span class="sao-slot-key">H</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <polygon points="14,3 22,11 14,25 6,11"/>
+                <path d="M6 11H22M14 3V25"/>
+              </svg>
+              <span class="sao-slot-name">${t("治愈水晶", "CRYSTAL")}</span>
+              <span class="sao-slot-cost sao-crystal-cost">×3</span>
+            </button>
+
+            <button type="button" class="sao-skill-slot is-overdrive" data-sao-act="overdrive" data-ready="false" data-active="false">
+              <span class="sao-cd-curtain sao-od-curtain"></span>
+              <span class="sao-slot-key">F</span>
+              <svg class="sao-slot-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <circle cx="14" cy="14" r="9.5" stroke-dasharray="6 3"/>
+                <path d="M14 3L16.8 11.2L25 14L16.8 16.8L14 25L11.2 16.8L3 14L11.2 11.2Z"/>
+              </svg>
+              <span class="sao-slot-name">${t("二刀觉醒", "AWAKEN")}</span>
+              <span class="sao-slot-cost sao-od-cost">38%</span>
+            </button>
+          </div>
+          <p class="sao-controls-hint">${t("WASD / 点击地面移动 · J 连斩 · 1-4 二刀流剑技 · SPACE 弹反 · M 角色菜单 · 右上角可返回 XP", "WASD / Click Move · J Slash · 1-4 Sword Skills · SPACE Parry · M Menu · Top-Right Return to XP")}</p>
+          <p class="sao-controls-hint-mobile">${t("点击地面走位 · 点触下方剑技槽释放二刀流与弹反", "Tap ground to move · Tap skill nodes below for Dual-Blades & Parry")}</p>
+        </div>
       </section>
 
       <div class="loading" role="status"><span>INKING THE ATLAS</span><i></i><small>${t("墨线铺陈，微缩之城正在显影", "Inking lines across the miniature city")}</small></div>
@@ -150,26 +1239,154 @@ function render() {
       </footer>
       <p class="fallback-notice" role="status" hidden>${t("当前设备启用静态手绘视图，仍可通过下方导航展读全部章节。", "Static illustrated map active. All chapters remain available below.")}</p>
     </main>
+
+    <dialog class="sao-menu" data-pane="equipment" aria-label="${t("刀剑神域全息角色菜单", "SAO Cardinal System Menu")}">
+      <div class="sao-menu-inner">
+        <nav aria-label="${t("全息主菜单环", "Cardinal Ring Navigation")}">
+          <button type="button" data-pane="equipment" aria-pressed="true" aria-label="${t("角色与武装", "Status & Arms")}" title="${t("角色与武装", "Status & Arms")}">
+            <svg viewBox="0 0 24 24"><path d="m4 20 4-4m-3-3 6 6M7 14 16 4l5-1-1 5-10 9"/></svg>
+          </button>
+          <button type="button" data-pane="skills" aria-pressed="false" aria-label="${t("二刀流剑技", "Sword Skills")}" title="${t("二刀流剑技", "Sword Skills")}">
+            <svg viewBox="0 0 24 24"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+          </button>
+          <button type="button" data-pane="forge" aria-pressed="false" aria-label="${t("锻造与水晶", "Forge & Crystals")}" title="${t("锻造与水晶", "Forge & Crystals")}">
+            <svg viewBox="0 0 24 24"><polygon points="12,2 20,9 12,22 4,9"/><path d="M4 9h16M12 2v20"/></svg>
+          </button>
+          <button type="button" class="sao-resume" aria-label="${t("返回战场", "Resume Raid")}" title="${t("返回战场", "Resume Raid")}">
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </nav>
+        <div class="sao-menu-sheet">
+          <header class="sao-sheet-head">
+            <div>
+              <span class="sao-sheet-kicker">CARDINAL SYSTEM // PLAYER</span>
+              <strong class="sao-sheet-callsign">KIRITO</strong>
+            </div>
+            <small class="sao-menu-lvl">LV.78 · FL.74</small>
+          </header>
+          <div class="sao-stat-strip" aria-label="${t("实时战斗属性", "Live Combat Telemetry")}">
+            <div><small>ATK</small><strong class="sao-menu-atk">780</strong></div>
+            <i class="sao-stat-sep"></i>
+            <div><small>${t("锻造", "FORGE")}</small><strong class="sao-menu-temper">+0</strong></div>
+            <i class="sao-stat-sep"></i>
+            <div><small>COL</small><strong class="sao-menu-col">12,500</strong></div>
+          </div>
+          <section class="sao-equipment">
+            <div class="sao-sec-head">
+              <h2>01 · ${t("角色与武装", "ARMS & COAT")}</h2>
+              <a class="sao-credits" href="/assets/wilderness/credits.html" target="_blank" rel="noopener">${t("模型署名", "Credits")} ↗</a>
+            </div>
+            <div class="sao-equip-list">
+              <p><small>${t("右手主剑", "MAIN HAND")}</small><strong class="sao-right-hand"></strong></p>
+              <p><small>${t("左手副剑", "OFF HAND")}</small><strong class="sao-left-hand"></strong></p>
+              <p><small>${t("防具", "COAT")}</small><strong>${t("黑龙皮大衣 · 夜空银肩", "Blackwyrm Coat")}</strong></p>
+            </div>
+            <div class="sao-view-actions">
+              <button type="button" class="sao-swap">${t("互换左右手双剑", "Swap Hands")}</button>
+              <span class="sao-action-sep" aria-hidden="true"></span>
+              <button type="button" class="sao-portrait" aria-pressed="false">${t("近景特写", "Portrait")}</button>
+            </div>
+            <p class="sao-turntable-hint">${t("拖拽左侧角色画面可 360° 环视检视细节", "Drag character viewport to orbit 360°")}</p>
+          </section>
+          <section class="sao-skills">
+            <div class="sao-sec-head">
+              <h2>02 · ${t("二刀流剑技序列", "SWORD SKILLS")}</h2>
+              <small>DUAL BLADES</small>
+            </div>
+            <div class="sao-remap"></div>
+            <p class="sao-turntable-hint">${t("依次点选两项剑技即可互换 1–4 快捷键位", "Select two skills sequentially to swap keys 1–4")}</p>
+          </section>
+          <section class="sao-forge">
+            <div class="sao-sec-head">
+              <h2>03 · ${t("莉兹工坊与水晶", "FORGE & CRYSTALS")}</h2>
+              <small>LISBETH</small>
+            </div>
+            <div class="sao-equip-list">
+              <p><small>${t("双剑锻造阶位", "BLADE TEMPER")}</small><strong class="sao-menu-temper-tier">+0 → +1</strong></p>
+              <p><small>${t("强化增益", "BONUS")}</small><strong>${t("每阶剑技伤害 +16% · 光子刃芒", "+16% ATK & HDR Photon Edge")}</strong></p>
+              <p><small>${t("携行治愈水晶", "HEAL CRYSTALS")}</small><strong class="sao-menu-crystal-held">3 / 5</strong></p>
+            </div>
+            <button type="button" class="sao-forge-btn">${t("锻造强化双剑", "TEMPER DUAL BLADES")} · 6,000 COL</button>
+            <button type="button" class="sao-crystal-btn">${t("合成治愈水晶", "SYNTHESIZE CRYSTAL")} · 4,500 COL</button>
+          </section>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="index-dialog" aria-labelledby="index-title">
       <button class="index-close" aria-label="${t("关闭卷目", "Close index")}">×</button>
       <div class="index-inner">
-        <p class="eyebrow">CITY &amp; MISTY WILDERNESS</p>
-        <h2 id="index-title">${t("人间城廓 · 山海旷野", "Urban Chapters & Misty Wilderness")}</h2>
+        <p class="eyebrow">CITY &amp; MILLENNIUM DREAMCORE XP</p>
+        <h2 id="index-title">${t("人间城廓 · 千禧旧梦", "Urban Chapters & Millennium XP")}</h2>
         <p class="index-section-label">${t("上卷 · 人间城廓", "VOLUME I · URBAN CHAPTERS")}</p>
         <nav>${locations.map((l, i) => `<button data-index-realm="city" data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav>
-        <p class="index-section-label">${t("下卷 · 山海旷野（全屏实时草海）", "BEYOND THE CITY · MISTY WILDERNESS")}</p>
-        <nav><button data-index-realm="celestial" data-index="0"><small>—</small><span>${esc(wildernessMeta.title[locale])}</span><em>MISTY WILDERNESS</em>${arrow}</button></nav>
-        <p class="index-foot">${t("在「04 入镜」继续向下滚动，即可褪去凡城界面、步入十万青芒随风起伏的山海旷野。", "Scroll past Chapter 04 In Frame to enter the full-screen windswept meadow.")}</p>
+        <p class="index-section-label">${t("下卷 · 完全潜行（NerveGear LINK START & 2004 千禧梦核 Windows XP）", "VOLUME II · NERVEGEAR LINK START & 2004 DREAMCORE WINDOWS XP")}</p>
+        <nav><button data-index-realm="celestial" data-index="0"><small>2004</small><span>${esc(wildernessMeta.title[locale])}</span><em>LINK START</em>${arrow}</button></nav>
+        <p class="index-foot">${t("在「04 入镜」继续向下滚动或点击右上角 LINK START，即可穿过三维跃迁隧道唤醒 2004 千禧梦核书房电脑：完整可操作的 Windows XP 系统、梦核合成器电台、破屏跳出的 DeepSeek女仆/Claude/GPT 二次元手办，以及隐藏在 D 盘中的《刀剑神域·第74层》3D 实战彩蛋。", "Scroll past Chapter 04 or click LINK START to dive into a 2004 Dreamcore childhood computer running interactive Windows XP, procedural Dreamcore BGM, 3D pop-out AI anime girls, and a hidden SAO Floor 74 3D action game on Drive D:.")}</p>
       </div>
     </dialog>`;
+
+  millHud = {
+    audioLabel: q(".sao-hud-audio-label"),
+    audioWave: document.querySelector<SVGPathElement>(".sao-hud-audio-wave"),
+    cameraToggleBtn: q<HTMLButtonElement>(".xp-camera-toggle"),
+    moodBtn: q<HTMLButtonElement>(".palace-mood"),
+  };
+  cacheSaoHudRefs();
+  syncMoodButtonLabel();
+  syncSaoAudioControls();
+
+  xpSystem = new MillenniumXpSystem(q(".experience"), locale, {
+    onToggleCrtShader: () => {
+      world?.triggerSaoAction("dodge");
+    },
+    onReplayLinkStart: () => {
+      launchSaoLinkStartDive();
+    },
+    onReturnToCity: () => {
+      switchRealm("city", 3);
+    },
+    onEnterSaoHiddenGame: () => {
+      void enterSaoHiddenGame();
+    },
+    onAudioToggle: () => {
+      q<HTMLButtonElement>(".sao-audio-toggle").click();
+    },
+    isAudioEnabled: () => sharedSaoAudio.enabled,
+    onPlaySfx: (kind) => {
+      sharedSaoAudio.playXpSfx(kind);
+    },
+    onMusicStateChange: (playing, trackIdx, vol) => {
+      bgmWantedPlaying = playing;
+      bgmTrackIndex = trackIdx;
+      bgmVolume = vol;
+      if (!saoRaidActive) {
+        sharedSaoAudio.setDreamcoreBgm(playing, trackIdx, vol);
+      }
+    },
+  });
+
   bind();
   updateUI();
+
+  if (realm === "celestial" && !hasPlayedInitialDive) {
+    hasPlayedInitialDive = true;
+    launchSaoLinkStartDive();
+  } else {
+    syncXpVisibility();
+    if (realm === "celestial" && !diveActive && !saoRaidActive) {
+      xpSystem.notifyBootComplete();
+    }
+  }
+
   const fallback = () => {
     if (token !== version) return;
     failed = true;
     ready = true;
     realm = "city";
+    saoRaidActive = false;
     syncThemeAttributes();
+    syncXpVisibility();
     q(".experience").dataset.realm = "city";
     q(".experience").classList.add("is-ready", "is-fallback");
     q(".loading").setAttribute("hidden", "");
@@ -217,6 +1434,25 @@ function render() {
           q(".experience").dataset.hover = String(index);
         },
         onFailure: fallback,
+        onWildernessInteract: (notice) => {
+          if (token !== version) return;
+          showWildernessToast(notice);
+        },
+        onSwordMenu: () => {
+          if (saoRaidActive) showSwordMenu(true);
+        },
+        onSaoState: (snapshot) => {
+          if (token !== version || realm !== "celestial") return;
+          if (saoRaidActive) {
+            updateSaoHudFromSnapshot(snapshot);
+          } else {
+            updateMillenniumFrame(snapshot);
+          }
+        },
+        onSaoSfx: (cue) => {
+          if (token !== version || realm !== "celestial") return;
+          dispatchSaoSfx(cue);
+        },
         onReady: () => {
           if (!ready) {
             ready = true;
@@ -234,15 +1470,6 @@ function render() {
           if (realm === "city") {
             q(".coordinates").textContent =
               `X ${x.toFixed(1)} · Z ${z.toFixed(1)}`;
-          } else {
-            const nearPortrait = z < -1.1;
-            const approachBtn = document.querySelector<HTMLButtonElement>(".palace-approach");
-            if (approachBtn && approachBtn.getAttribute("aria-pressed") !== String(nearPortrait)) {
-              approachBtn.setAttribute("aria-pressed", String(nearPortrait));
-              approachBtn.textContent = nearPortrait
-                ? t("↺ 退回草海", "↺ STEP BACK")
-                : t("✦ 走近凝望", "✦ STEP CLOSER");
-            }
           }
           const travelling = progress < 0.62;
           q(".experience").classList.toggle("is-travelling", travelling);
@@ -265,7 +1492,18 @@ function render() {
           }
         },
       });
-      if (wildernessSunbreak) world.toggleWildernessMood();
+      world.setSwordMenu(diveActive);
+      syncLoadout();
+      if (saoRaidActive) {
+        void world.setSaoRaidMode(true).then(() => {
+          if (saoRaidSunbreak) world?.toggleWildernessMood();
+        });
+      } else {
+        if (realm === "celestial" && !diveActive) {
+          world.setWildernessWalk(0.92);
+        }
+        if (wildernessSunbreak) world.toggleWildernessMood();
+      }
       if (realm === "city" && chapter >= 0) world.select(chapter);
       if (realm === "city" && mapMode) world.setMap(true);
     })
@@ -301,12 +1539,43 @@ function switchRealm(nextRealm: RealmMode, targetIndex = 0) {
   restoreStoryFocus = false;
   closePanel(false, false);
   mapMode = false;
+  if (document.querySelector<HTMLDialogElement>(".sao-menu")?.open) {
+    showSwordMenu(false);
+  }
+  const changing = realm !== nextRealm;
   realm = nextRealm;
   if (realm === "city") {
+    diveActive = false;
+    if (saoRaidActive) {
+      saoRaidActive = false;
+      void world?.setSaoRaidMode(false);
+    }
+    world?.setSwordMenu(false);
     chapter = Math.max(-1, Math.min(3, targetIndex));
+    sharedSaoAudio.stopDreamcoreBgm();
+    sharedSaoAudio.stopArenaAmbience();
+    if (saoIntro && !saoIntro.exited) {
+      saoIntro.dismissOverlay(true);
+    }
+  } else if (changing) {
+    hasPlayedInitialDive = true;
+    launchSaoLinkStartDive();
   }
   syncThemeAttributes();
-  q(".experience").dataset.realm = realm;
+  syncMoodButtonLabel();
+  syncXpVisibility();
+  const exp = q(".experience");
+  exp.dataset.realm = realm;
+  if (changing && nextRealm === "city" && ready && motion && !failed) {
+    clearTimeout(portalTimer);
+    exp.classList.remove("is-portalling");
+    void exp.offsetWidth;
+    exp.classList.add("is-portalling");
+    portalTimer = window.setTimeout(
+      () => exp.classList.remove("is-portalling"),
+      980,
+    );
+  }
   world?.setRealm(realm, realm === "celestial" ? 0 : chapter);
   updateHash();
   updateUI(true);
@@ -359,7 +1628,7 @@ function updateUI(animate = false) {
     const portal = q<HTMLButtonElement>(".portal-button");
     if (!mapMode && chapter === 3 && !failed) {
       portal.hidden = false;
-      portal.innerHTML = `${t("继续下翻 · 步入山海旷野", "SCROLL DOWN · ENTER MISTY WILDERNESS")} <span aria-hidden="true">↓</span>`;
+      portal.innerHTML = `${t("继续下翻 · LINK START 唤醒千禧梦核电脑", "SCROLL DOWN · LINK START DREAMCORE XP")} <span aria-hidden="true">↓</span>`;
     } else {
       portal.hidden = true;
     }
@@ -392,13 +1661,10 @@ function updateUI(animate = false) {
       )
     : chapter === 3
       ? t(
-          "继续下滚翻篇入旷野 · 拖拽环视",
-          "SCROLL DOWN TO ENTER WILDERNESS · DRAG TO ORBIT",
+          "继续下滚启动 NerveGear LINK START · 进入千禧梦核 Windows XP 书房",
+          "SCROLL DOWN FOR NERVEGEAR LINK START · ENTER DREAMCORE XP",
         )
-      : t(
-          "滚轮漫游 · 拖拽环视",
-          "SCROLL TO TRAVEL · DRAG TO ORBIT",
-        );
+      : t("滚轮漫游 · 拖拽环视", "SCROLL TO TRAVEL · DRAG TO ORBIT");
   if (failed)
     q(".interaction-hint").textContent = t(
       "通过下方章节导航浏览",
@@ -410,7 +1676,7 @@ function panelContent() {
   const story = journey[chapter];
   const isLast = chapter === 3;
   const nextLabel = isLast
-    ? t("翻开下卷 · 步入山海旷野", "BEYOND THE CITY · MISTY WILDERNESS")
+    ? t("启动 NerveGear · 唤醒千禧梦核 XP", "LINK START · DREAMCORE XP")
     : t("下一幕 · ", "NEXT · ") + locations[chapter + 1].name[locale];
   return `<p class="eyebrow">${story.footnote[locale]}</p>
     <h2 tabindex="-1">${esc(story.title[locale]).replace(/\n/g, "<br>")}</h2>
@@ -420,6 +1686,7 @@ function panelContent() {
     <ul class="scene-inventory">${story.objects[locale].map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
     <button class="panel-next" data-next="${isLast ? "portal" : String(chapter + 1)}">${nextLabel} ${arrow}</button>`;
 }
+
 function openPanel() {
   restoreStoryFocus = false;
   if (realm !== "city" || chapter < 0) return;
@@ -442,6 +1709,7 @@ function openPanel() {
     else choose(Number(val));
   });
 }
+
 function closePanel(returnFocus = true, moveCamera = true) {
   if (!detail) return;
   detail = false;
@@ -461,6 +1729,7 @@ function closePanel(returnFocus = true, moveCamera = true) {
     else q<HTMLButtonElement>(".discover").focus({ preventScroll: true });
   }
 }
+
 function cyclePalette() {
   const nextIndex = (palettes.indexOf(palette) + 1) % palettes.length;
   palette = palettes[nextIndex];
@@ -470,12 +1739,46 @@ function cyclePalette() {
   q(".palette-label").textContent = paletteLabel(palette);
   world?.setPalette(palette);
 }
+
 function toggleLocale() {
   locale = locale === "zh" ? "en" : "zh";
   detail = false;
+  saoIntro?.setLocale(locale);
   render();
 }
+
 function bind() {
+  bindSwordMenu();
+
+  const engageCelestialAudio = () => {
+    void sharedSaoAudio.unlock().then((ok) => {
+      if (
+        ok &&
+        realm === "celestial" &&
+        !diveActive &&
+        (!saoIntro || saoIntro.exited) &&
+        sharedSaoAudio.enabled
+      ) {
+        if (saoRaidActive) {
+          sharedSaoAudio.startArenaAmbience();
+        } else if (bgmWantedPlaying) {
+          sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
+        }
+      }
+    });
+  };
+  q(".experience").addEventListener("pointerdown", engageCelestialAudio, {
+    passive: true,
+  });
+
+  document
+    .querySelectorAll<HTMLButtonElement>(".sao-skill-slot, .sao-top-link")
+    .forEach((btn) => {
+      btn.addEventListener("pointerenter", () => {
+        sharedSaoAudio.playSaoHoverTick();
+      });
+    });
+
   document
     .querySelectorAll<HTMLButtonElement>("button[data-chapter],[data-place]")
     .forEach((b) => {
@@ -487,31 +1790,146 @@ function bind() {
       b.addEventListener("blur", () => world?.highlight(-1));
     });
   q("[data-home]").addEventListener("click", () => choose(-1));
+  const prewarmWilderness = () => world?.preloadWilderness();
+  q(".enter-palace-top").addEventListener("pointerenter", prewarmWilderness);
+  q(".enter-palace-top").addEventListener("focus", prewarmWilderness);
   q(".enter-palace-top").addEventListener("click", () =>
     switchRealm("celestial", 0),
   );
+  q(".portal-button").addEventListener("pointerenter", prewarmWilderness);
+  q(".portal-button").addEventListener("focus", prewarmWilderness);
   q(".portal-button").addEventListener("click", () =>
     switchRealm("celestial", 0),
   );
-  q(".palace-approach").addEventListener("click", () => {
-    if (!world) return;
-    const approaching = world.toggleApproachHalo();
-    const btn = q<HTMLButtonElement>(".palace-approach");
-    btn.setAttribute("aria-pressed", String(approaching));
-    btn.textContent = approaching
-      ? t("↺ 退回草海", "↺ STEP BACK")
-      : t("✦ 走近凝望", "✦ STEP CLOSER");
+
+  // Millennium Desk Top-Right Controls
+  q(".xp-camera-toggle").addEventListener("click", () => {
+    void sharedSaoAudio.unlock();
+    sharedSaoAudio.playXpSfx("click");
+    const focusing = world?.toggleApproachHalo() ?? true;
+    showWildernessToast(
+      focusing
+        ? {
+            zh: "视角已拉近至 HP TCO '03 液晶屏幕 · 可直接操作 Windows XP",
+            en: "CAMERA FOCUSED ON HP TCO '03 MONITOR · OPERATE WINDOWS XP",
+          }
+        : {
+            zh: "已切换至 3/4 千禧梦核小屋全景 · 拖拽背景可环视绿墙裙、老书桌与窗外七彩肥皂泡",
+            en: "3/4 DREAMCORE ROOM DIORAMA · DRAG BACKGROUND TO ORBIT DESK, FAN & DREAM SKY",
+          },
+    );
   });
+
+  q(".xp-summon-mascots").addEventListener("click", () => {
+    void sharedSaoAudio.unlock();
+    xpSystem?.mascots3D.summonOrCelebrateAll();
+  });
+
+  q(".sao-logout-xp").addEventListener("click", () => {
+    void exitSaoHiddenGame(false);
+  });
+
+  q(".sao-replay-dive").addEventListener("click", () => {
+    launchSaoLinkStartDive();
+  });
+
+  q(".sao-audio-toggle").addEventListener("click", () => {
+    void sharedSaoAudio.unlock().then(() => {
+      sharedSaoAudio.setEnabled(!sharedSaoAudio.enabled);
+      syncSaoAudioControls();
+      if (sharedSaoAudio.enabled) {
+        if (saoRaidActive) {
+          sharedSaoAudio.playSaoMenuOpen();
+          if (realm === "celestial" && (!saoIntro || saoIntro.exited)) {
+            sharedSaoAudio.startArenaAmbience();
+          }
+        } else {
+          sharedSaoAudio.playXpSfx("balloon");
+          if (
+            realm === "celestial" &&
+            !diveActive &&
+            (!saoIntro || saoIntro.exited) &&
+            bgmWantedPlaying
+          ) {
+            sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
+          }
+        }
+      }
+    });
+  });
+
   q(".palace-mood").addEventListener("click", () => {
-    wildernessSunbreak = world
+    void sharedSaoAudio.unlock().then(() => {
+      if (saoRaidActive) sharedSaoAudio.playSaoMenuSelect();
+      else sharedSaoAudio.playXpSfx("click");
+    });
+    const nextState = world
       ? world.toggleWildernessMood()
-      : !wildernessSunbreak;
-    const btn = q<HTMLButtonElement>(".palace-mood");
-    btn.setAttribute("aria-pressed", String(wildernessSunbreak));
-    btn.textContent = wildernessSunbreak
-      ? t("◌ 深雾", "◌ OVERCAST")
-      : t("☼ 微曦", "☼ WARM MIST");
+      : saoRaidActive
+        ? !saoRaidSunbreak
+        : !wildernessSunbreak;
+    if (saoRaidActive) {
+      saoRaidSunbreak = nextState;
+    } else {
+      wildernessSunbreak = nextState;
+    }
+    syncMoodButtonLabel();
+    showWildernessToast(
+      saoRaidActive
+        ? nextState
+          ? {
+              zh: "艾恩葛朗特第 74 层 · 暮光浮游城光照已激活",
+              en: "AINCRAD FLOOR 74 · GOLDEN-HOUR RAID LIGHTING ACTIVE",
+            }
+          : {
+              zh: "艾恩葛朗特第 74 层 · 晴空大理石圣殿光照已恢复",
+              en: "AINCRAD FLOOR 74 · DAYLIGHT SANCTUM RESTORED",
+            }
+        : nextState
+          ? {
+              zh: "梦核暮夜氛围已开启 · 紫罗兰阈限天穹与老式黄铜绿罩台灯亮起",
+              en: "DREAMCORE TWILIGHT ACTIVE · LIMINAL VIOLET SKY & BANKER LAMP",
+            }
+          : {
+              zh: "2004 千禧午后晴光已恢复 · 白纱窗帘微风与七彩肥皂泡洒满书桌",
+              en: "2004 DREAMCORE DAYLIGHT RESTORED · LACE CURTAIN & SOAP BUBBLES",
+            },
+    );
   });
+
+  // Hidden SAO Raid Sword Skill Slots & Retry/Next CTA
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-sao-skill]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!saoRaidActive) return;
+        void sharedSaoAudio.unlock();
+        const idx = Number(btn.dataset.saoSkill) as 0 | 1 | 2 | 3;
+        world?.triggerSaoAction(idx);
+      });
+    });
+
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-sao-act]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!saoRaidActive) return;
+        void sharedSaoAudio.unlock();
+        const act = btn.dataset.saoAct as
+          | "attack"
+          | "dodge"
+          | "heal"
+          | "overdrive";
+        world?.triggerSaoAction(act);
+      });
+    });
+
+  q(".sao-primary-cta").addEventListener("click", () => {
+    if (!saoRaidActive) return;
+    void sharedSaoAudio.unlock();
+    world?.triggerSaoAction("restart");
+  });
+
   q(".palace-return").addEventListener("click", () => switchRealm("city", 3));
   q(".map-button").addEventListener("click", () => {
     restoreStoryFocus = false;
@@ -546,16 +1964,21 @@ function bind() {
   });
   q(".index-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => menuFocus?.focus());
-  document.querySelectorAll<HTMLButtonElement>("[data-index]").forEach((b) =>
+  document.querySelectorAll<HTMLButtonElement>("[data-index]").forEach((b) => {
+    if (b.dataset.indexRealm === "celestial") {
+      b.addEventListener("pointerenter", prewarmWilderness);
+      b.addEventListener("focus", prewarmWilderness);
+    }
     b.addEventListener("click", () => {
       dialog.close();
       const targetRealm = (b.dataset.indexRealm as RealmMode) || "city";
       const idx = Number(b.dataset.index);
       if (targetRealm !== realm) switchRealm(targetRealm, idx);
       else if (realm === "city") choose(idx);
-    }),
-  );
+    });
+  });
 }
+
 function syncMotion() {
   document.documentElement.dataset.motion = String(motion);
   world?.setMotion(motion);
@@ -580,8 +2003,32 @@ function syncMotion() {
     ),
   );
 }
+
 function keyboard(e: KeyboardEvent) {
   if (q<HTMLDialogElement>(".index-dialog").open) return;
+  if (diveActive || (saoIntro && !saoIntro.exited)) return;
+  if (
+    (e.target as HTMLElement)?.closest(
+      "input,textarea,[contenteditable='true']",
+    )
+  ) {
+    return;
+  }
+  if (realm === "celestial" && saoRaidActive) {
+    const menu = q<HTMLDialogElement>(".sao-menu");
+    if (e.code === "KeyM" || (menu.open && e.key === "Escape")) {
+      e.preventDefault();
+      if (!e.repeat) showSwordMenu(!menu.open);
+      return;
+    }
+    if (menu.open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      void exitSaoHiddenGame(false);
+      return;
+    }
+    return;
+  }
   if (e.key === "Escape") {
     if (realm === "celestial") {
       switchRealm("city", 3);
@@ -594,13 +2041,16 @@ function keyboard(e: KeyboardEvent) {
       updateUI();
     }
   }
-  if ((e.target as HTMLElement).closest("button,a,summary,.content-panel"))
+  if (realm === "celestial") {
+    return;
+  }
+  if (
+    (e.target as HTMLElement).closest("button,a,input,summary,.content-panel")
+  )
     return;
   if (e.key === "ArrowRight" || e.key === "ArrowDown") {
     e.preventDefault();
-    if (realm === "celestial") {
-      world?.stepWilderness(0.24);
-    } else if (chapter === 3) {
+    if (chapter === 3) {
       switchRealm("celestial", 0);
     } else {
       choose(chapter + 1);
@@ -608,49 +2058,72 @@ function keyboard(e: KeyboardEvent) {
   }
   if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
     e.preventDefault();
-    if (realm === "celestial") {
-      if (!world || !world.stepWilderness(-0.24)) {
-        switchRealm("city", 3);
-      }
-    } else {
-      choose(Math.max(-1, chapter - 1));
-    }
+    choose(Math.max(-1, chapter - 1));
   }
 }
+
 const onReduce = (e: MediaQueryListEvent) => {
   motion = !e.matches;
   syncMotion();
 };
+
+const WILDERNESS_HASHES = [
+  "#wilderness",
+  "#xp",
+  "#millennium",
+  "#sao",
+  "#aincrad",
+  "#celestial",
+  "#jade-pillars",
+  "#snow-eaves",
+  "#celestial-gate",
+];
+const LEGACY_CITY_HASHES = ["#origin", "#atelier", "#grove", "#shore"];
+
+function parseHashRoute(hash: string): {
+  nextRealm: RealmMode;
+  nextChapter: number;
+} {
+  if (WILDERNESS_HASHES.includes(hash)) {
+    return { nextRealm: "celestial", nextChapter: 0 };
+  }
+  const legacy = LEGACY_CITY_HASHES.indexOf(hash);
+  if (legacy >= 0) {
+    return { nextRealm: "city", nextChapter: legacy };
+  }
+  const found = locations.findIndex((l) => `#${l.id}` === hash);
+  return { nextRealm: "city", nextChapter: found >= 0 ? found : -1 };
+}
+
+const onHashChange = () => {
+  const { nextRealm, nextChapter } = parseHashRoute(location.hash);
+  if (nextRealm !== realm) {
+    switchRealm(nextRealm, nextChapter);
+  } else if (realm === "city" && nextChapter !== chapter) {
+    choose(nextChapter);
+  }
+};
+
 reduce.addEventListener("change", onReduce);
 window.addEventListener("keydown", keyboard);
+window.addEventListener("hashchange", onHashChange);
 
-// Initial URL hash routing
-if (
-  [
-    "#wilderness",
-    "#celestial",
-    "#jade-pillars",
-    "#snow-eaves",
-    "#celestial-gate",
-  ].includes(location.hash)
-) {
-  realm = "celestial";
-} else {
-  const legacy = ["#origin", "#atelier", "#grove", "#shore"].indexOf(
-    location.hash,
-  );
-  const initial =
-    legacy >= 0
-      ? legacy
-      : locations.findIndex((l) => `#${l.id}` === location.hash);
-  if (initial >= 0) chapter = initial;
-}
+const initialRoute = parseHashRoute(location.hash);
+realm = initialRoute.nextRealm;
+chapter = initialRoute.nextChapter;
 render();
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     version++;
-    [titleTimer, panelTimer, loadingTimer].forEach(clearTimeout);
+    [titleTimer, panelTimer, loadingTimer, portalTimer, toastTimer].forEach(
+      clearTimeout,
+    );
+    xpSystem?.dispose();
+    xpSystem = null;
     world?.dispose();
+    saoIntro?.destroy();
+    saoIntro = null;
     reduce.removeEventListener("change", onReduce);
     window.removeEventListener("keydown", keyboard);
+    window.removeEventListener("hashchange", onHashChange);
   });

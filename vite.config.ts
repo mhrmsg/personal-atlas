@@ -25,8 +25,16 @@ export default defineConfig({
     rollupOptions: {
       input: { main: "index.html", projects: "projects/index.html" },
       output: {
-        manualChunks: (id: string) =>
-          id.includes("/node_modules/three/") ? "three" : undefined,
+        manualChunks: (id: string) => {
+          const normalized = id.replace(/\\/g, "/");
+          if (
+            normalized.includes("/node_modules/three/") &&
+            !normalized.includes("GLTFLoader")
+          ) {
+            return "three";
+          }
+          return undefined;
+        },
       },
     },
   },

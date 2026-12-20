@@ -12,7 +12,7 @@
     "url": "https://sub.mhrmsg.com/",
     "address": "sub.mhrmsg.com",
     "previewLabel": "SUBLINK WORKER",
-    "server": "154"
+    "server": "179"
   },
   {
     "id": "newapi",
@@ -42,7 +42,7 @@
     "url": "https://cpa.mhrmsg.com/management.html",
     "address": "cpa.mhrmsg.com",
     "previewLabel": "CPA · CONSOLE",
-    "server": "154"
+    "server": "179"
   },
   {
     "id": "cloudmail",
@@ -214,28 +214,6 @@
     }
   },
   {
-    "id": "sub2api",
-    "name": "Sub2API",
-    "category": "ai",
-    "kind": "AI / 订阅转接口网关",
-    "description": "独立部署的订阅转标准 API 调度平台，支持多账号会话保持、故障自动切换与按量统计。",
-    "tags": [
-      "154 节点",
-      "端口 8080"
-    ],
-    "url": "http://154.17.226.98:8080/",
-    "address": "154.17.226.98:8080",
-    "previewLabel": "SUB2API",
-    "server": "154",
-    "snapshot": {
-      "src": "/assets/project-previews/sub2api.0960a5405c.webp",
-      "date": "2026-11-27",
-      "width": 1120,
-      "height": 630,
-      "label": "页面快照"
-    }
-  },
-  {
     "id": "sui-jp",
     "name": "S-UI · 东京",
     "category": "network",
@@ -264,13 +242,13 @@
     "kind": "NETWORK / 协议管理面板",
     "description": "美西节点的 S-UI 多协议控制面板，管理跨太平洋主力传输通道与订阅分发。",
     "tags": [
-      "154 节点",
+      "179 节点",
       "端口 2095"
     ],
-    "url": "http://154.17.226.98:2095/app/",
-    "address": "154.17.226.98:2095",
+    "url": "http://179.255.146.69:2095/app/",
+    "address": "179.255.146.69:2095",
     "previewLabel": "S-UI · US",
-    "server": "154",
+    "server": "179",
     "snapshot": {
       "src": "/assets/project-previews/sui-us.6879b723ad.webp",
       "date": "2026-11-27",

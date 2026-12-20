@@ -1,0 +1,2700 @@
+import * as THREE from "three";
+import {
+  CSS3DRenderer,
+  CSS3DObject,
+} from "three/addons/renderers/CSS3DRenderer.js";
+import "./xp-desktop.css";
+import type { Locale } from "./content";
+import { journey } from "./content";
+import type { MillenniumScreenProjection } from "./wilderness";
+import {
+  XpMascotStage3D,
+  type MascotId,
+  type XpWindowLedge,
+} from "./xp-mascots-3d";
+
+/**
+ * Complete Interactive Chinese Windows XP (Luna Blue) Operating System
+ * --------------------------------------------------------------------
+ * Mounted pixel-accurately inside the 3D HP TCO '03 LCD aperture, paired
+ * with the foreground 3D pop-out mascot stage (`大肥鱼`, `Claude`, `GPT`, `Gemini`).
+ */
+
+export interface XpDesktopCallbacks {
+  onToggleCrtShader: () => void;
+  onReplayLinkStart: () => void;
+  onReturnToCity: () => void;
+  onEnterSaoHiddenGame: () => void;
+  onAudioToggle: () => void;
+  isAudioEnabled: () => boolean;
+  onPlaySfx: (
+    kind:
+      | "click"
+      | "open"
+      | "close"
+      | "minimize"
+      | "balloon"
+      | "error"
+      | "boing"
+      | "bubble"
+      | "victory",
+  ) => void;
+  onMusicStateChange: (playing: boolean, trackIndex: number, volume: number) => void;
+}
+
+type AppId =
+  | "realplayer"
+  | "ttplayer"
+  | "explorer"
+  | "oicq"
+  | "ranger"
+  | "minesweeper"
+  | "cs15"
+  | "ie6"
+  | "meteor";
+
+interface WinState {
+  id: AppId;
+  titleZh: string;
+  titleEn: string;
+  iconKey: string;
+  leftPct: number;
+  topPct: number;
+  widthPct: number;
+  heightPct: number;
+  minimized: boolean;
+  maximized: boolean;
+  z: number;
+  el?: HTMLElement;
+}
+
+interface RealTrack {
+  file: string;
+  badge: string;
+  durationSec: number;
+  initialSec: number;
+  mode: "timemachine" | "spectrum" | "matrix" | "aincrad";
+  subtitleZh: string;
+  subtitleEn: string;
+}
+
+const REAL_TRACKS: RealTrack[] = [
+  {
+    file: "The.Time.Machine.2002 (梦核微风 BGM)",
+    badge: "mpeg",
+    durationSec: 5386, // 1:29:46 (matches reference photo!)
+    initialSec: 1536, // 25:36 (matches reference photo!)
+    mode: "timemachine",
+    subtitleZh: "「千禧午后 · 梦核电钢琴与黄铜时光机星环 · 78 BPM」",
+    subtitleEn: '"Dreamcore Poolroom Rhodes & 2002 Brass Chronosphere · 78 BPM"',
+  },
+  {
+    file: "Frutiger.Aero-Jelly.Bubbles.2004.wma",
+    badge: "wma",
+    durationSec: 269,
+    initialSec: 68,
+    mode: "spectrum",
+    subtitleZh: "「果冻气泡 · 千禧开机菜单轻快马林巴律动 · 108 BPM」",
+    subtitleEn: '"Frutiger Aero Glassy Marimba & Y2K Menu Groove · 108 BPM"',
+  },
+  {
+    file: "Liminal.Corridor-Dreamcore.1999.mp3",
+    badge: "mp3",
+    durationSec: 216,
+    initialSec: 45,
+    mode: "matrix",
+    subtitleZh: "「旧梦回廊 · 阈限空间磁带抖动与空旷午后钟琴 · 66 BPM」",
+    subtitleEn: '"Liminal Space VHS Tape-Warble Pad & Distant Bells · 66 BPM"',
+  },
+  {
+    file: "Campus.Sunny.Day-MusicBox.2003.flac",
+    badge: "flac",
+    durationSec: 248,
+    initialSec: 32,
+    mode: "aincrad",
+    subtitleZh: "「微机室的晴天 · 2003 放学后的水晶八音盒 · 74 BPM」",
+    subtitleEn: '"2003 Computer Lab Sunset — Crystalline Music Box · 74 BPM"',
+  },
+];
+
+// ============================================================================
+// Crisp Bespoke Y2K / Windows XP Vector Icon Library (Zero Emojis!)
+// ============================================================================
+
+function xpSvgIcon(key: string): string {
+  switch (key) {
+    case "winflag":
+      return `<svg viewBox="0 0 24 24" fill="none"><path d="M3 5.5L10.8 4.2V11.2H3V5.5Z" fill="#F2542D"/><path d="M12.2 4L21 2.6V11.2H12.2V4Z" fill="#7AC726"/><path d="M3 12.6H10.8V19.6L3 18.3V12.6Z" fill="#2593F2"/><path d="M12.2 12.6H21V21.2L12.2 19.8V12.6Z" fill="#FFC419"/></svg>`;
+    case "shortcut":
+      return `<svg viewBox="0 0 10 10" fill="none"><path d="M2 8C2 5.2 3.8 3.6 7.5 3.5M7.5 3.5L5.2 1.6M7.5 3.5L5.2 5.6" stroke="#142C54" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case "mydocs":
+      return `<svg viewBox="0 0 36 36" fill="none"><path d="M4 10C4 8.9 4.9 8 6 8H14L17 11H30C31.1 11 32 11.9 32 13V28C32 29.1 31.1 30 30 30H6C4.9 30 4 29.1 4 28V10Z" fill="#F5B82E" stroke="#9A6408" stroke-width="1.3"/><rect x="10" y="5" width="16" height="15" rx="1.5" fill="#FFFFFF" stroke="#5E7B9C" stroke-width="1.2"/><path d="M13 9H23M13 12.5H23M13 16H19" stroke="#3B73B8" stroke-width="1.3"/><path d="M4 15H32V28C32 29.1 31.1 30 30 30H6C4.9 30 4 29.1 4 28V15Z" fill="#FFD766" fill-opacity="0.88" stroke="#9A6408" stroke-width="1.2"/></svg>`;
+    case "mycomp":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="5" y="5" width="22" height="17" rx="2" fill="#DCE6F5" stroke="#38557E" stroke-width="1.4"/><rect x="7.5" y="7.5" width="17" height="12" fill="#2382E2"/><path d="M7.5 16.5L13 13.5L18 15.5L24.5 11V19.5H7.5V16.5Z" fill="#6FD45B"/><rect x="13" y="22" width="6" height="4" fill="#9BAAC0"/><rect x="9" y="26" width="14" height="3" rx="1" fill="#BCC8DA" stroke="#476085"/><rect x="24" y="13" width="8" height="17" rx="1.5" fill="#E4ECF7" stroke="#38557E" stroke-width="1.3"/><circle cx="28" cy="25" r="1.4" fill="#3CC936"/></svg>`;
+    case "network":
+      return `<svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="13" r="8.5" fill="#2E8AE6" stroke="#174A8B" stroke-width="1.3"/><path d="M12 11C15 9 20 9 24 12M11 15.5C15 14 21 14 25 16M18 4.8V21.2" stroke="#99E673" stroke-width="1.4"/><rect x="5" y="19" width="11" height="9" rx="1.4" fill="#DCE6F5" stroke="#355179" stroke-width="1.2"/><rect x="7" y="21" width="7" height="5" fill="#247CE0"/><rect x="20" y="19" width="11" height="9" rx="1.4" fill="#DCE6F5" stroke="#355179" stroke-width="1.2"/><rect x="22" y="21" width="7" height="5" fill="#247CE0"/><path d="M10.5 28V31H25.5V28M18 21.5V31" stroke="#3D5C87" stroke-width="1.5"/></svg>`;
+    case "recycle":
+      return `<svg viewBox="0 0 36 36" fill="none"><path d="M9 10H27L25 30C24.9 31.1 24 32 22.8 32H13.2C12 32 11.1 31.1 11 30L9 10Z" fill="#CFE7FF" fill-opacity="0.82" stroke="#2D68A8" stroke-width="1.4"/><ellipse cx="18" cy="10" rx="9.5" ry="2.8" fill="#7AB8F5" stroke="#235796" stroke-width="1.3"/><path d="M14.5 18L17.5 15L20 18.5M21 23L18 26L15 22.5" stroke="#269A42" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case "ttplayer":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="4" y="4" width="28" height="28" rx="6" fill="#2A5CD6" stroke="#123085" stroke-width="1.5"/><path d="M14 25V11L25 9V23" stroke="#7AF59B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11.8" cy="25.2" r="3.2" fill="#7AF59B"/><circle cx="22.8" cy="23.2" r="3.2" fill="#7AF59B"/></svg>`;
+    case "ie6":
+      return `<svg viewBox="0 0 36 36" fill="none"><path d="M26.5 21.8C25.2 25.8 21.7 28.5 17.2 28.5C11.5 28.5 7.4 24.2 7.4 18.4C7.4 12.4 11.8 8 17.6 8C23.1 8 26.9 11.9 26.9 17.5V19.1H12.8C13.2 22.1 15.1 23.8 17.9 23.8C20.1 23.8 21.7 22.8 22.6 21.1L26.5 21.8ZM13 15.6H21.8C21.5 13.2 19.9 11.8 17.5 11.8C15.1 11.8 13.4 13.2 13 15.6Z" fill="#1E85E8" stroke="#0C4A94" stroke-width="1.1"/><ellipse cx="18" cy="18.2" rx="15.2" ry="5.6" transform="rotate(-28 18 18.2)" stroke="#FFC72C" stroke-width="2.1"/></svg>`;
+    case "realplayer":
+      return `<svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="17.5" r="13" fill="#1E74D8" stroke="#0D3C7E" stroke-width="1.4"/><circle cx="18" cy="17.5" r="9.6" fill="#59B2FF"/><path d="M10 27L6.5 32L14 29.2" fill="#1E74D8"/><polygon points="15,12.5 24,17.5 15,22.5" fill="#FFFFFF"/></svg>`;
+    case "cs15":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="4" y="4" width="28" height="28" rx="3" fill="#181A1E" stroke="#E59A24" stroke-width="1.8"/><circle cx="18" cy="11.5" r="3.2" fill="#F5B23A"/><path d="M12.5 27L14.5 19.5L13 15.5L18.5 14.5L23.5 16L27.5 15L27.8 17L22.5 18.2L21.5 27H18.5L17.8 21.5L15.5 27H12.5Z" fill="#F5B23A"/></svg>`;
+    case "ra2":
+      return `<svg viewBox="0 0 36 36" fill="none"><polygon points="18,3 22,13 33,13 24,20 27.5,31 18,24.5 8.5,31 12,20 3,13 14,13" fill="#D9261C" stroke="#FFD042" stroke-width="1.6"/><circle cx="18" cy="18" r="4.5" fill="#FFD042"/></svg>`;
+    case "ranger":
+      return `<svg viewBox="0 0 36 36" fill="none"><path d="M18 3L30 8V18.5C30 25.5 24.8 30.6 18 33C11.2 30.6 6 25.5 6 18.5V8L18 3Z" fill="#1D55B8" stroke="#FFD24C" stroke-width="1.8"/><path d="M18 8L21 15H26L21.5 19.5L23.5 27L18 22.8L12.5 27L14.5 19.5L10 15H15L18 8Z" fill="#FFD24C"/></svg>`;
+    case "meteor":
+      return `<svg viewBox="0 0 36 36" fill="none"><path d="M18 17C12 8 5 9 5 15.5C5 20.5 11 21.5 16 19.5C11 23.5 9 29 13.5 30C17 30.8 18 25 18 21C18 25 19 30.8 22.5 30C27 29 25 23.5 20 19.5C25 21.5 31 20.5 31 15.5C31 9 24 8 18 17Z" fill="#63D8FF" stroke="#174D8C" stroke-width="1.4"/><path d="M18 4V32" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case "oicq":
+      return `<svg viewBox="0 0 36 36" fill="none"><ellipse cx="18" cy="19.5" rx="10.5" ry="12" fill="#1D2430"/><ellipse cx="18" cy="21.5" rx="7.2" ry="8.5" fill="#FFFFFF"/><circle cx="15" cy="13.5" r="1.8" fill="#FFFFFF"/><circle cx="21" cy="13.5" r="1.8" fill="#FFFFFF"/><ellipse cx="18" cy="16.8" rx="3.4" ry="1.6" fill="#FFA826"/><path d="M9.5 18.5C14 20.6 22 20.6 26.5 18.5" stroke="#E62E25" stroke-width="3.2" stroke-linecap="round"/><path d="M22.5 19.8L24.5 26.5" stroke="#E62E25" stroke-width="3" stroke-linecap="round"/></svg>`;
+    case "mine":
+      return `<svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="9.5" fill="#2A303C" stroke="#101318" stroke-width="1.5"/><path d="M18 4V32M4 18H32M8 8L28 28M28 8L8 28" stroke="#2A303C" stroke-width="2.4" stroke-linecap="round"/><circle cx="14.8" cy="14.8" r="2.6" fill="#FFFFFF" fill-opacity="0.75"/></svg>`;
+    case "mascots":
+      return `<svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="19" r="11.5" fill="#3B8BF5" stroke="#133B7A" stroke-width="1.5"/><ellipse cx="18" cy="22.5" rx="8.2" ry="6" fill="#F5FAFF"/><circle cx="14" cy="17" r="1.8" fill="#0F213D"/><circle cx="22" cy="17" r="1.8" fill="#0F213D"/><path d="M15.5 20.5Q18 22.8 20.5 20.5" stroke="#0F213D" stroke-width="1.5" stroke-linecap="round"/><path d="M27 5L28.6 9.4L33 11L28.6 12.6L27 17L25.4 12.6L21 11L25.4 9.4L27 5Z" fill="#FFB057"/></svg>`;
+    case "drive":
+      return `<svg viewBox="0 0 32 32" fill="none"><rect x="3" y="12" width="26" height="11" rx="2" fill="#D5DEE8" stroke="#53657D" stroke-width="1.4"/><path d="M6 12L9 7H23L26 12" fill="#E9EFF7" stroke="#53657D" stroke-width="1.3"/><rect x="6" y="16.5" width="13" height="2.4" fill="#7D90A8"/><circle cx="24" cy="17.7" r="1.8" fill="#46D13B"/></svg>`;
+    case "acdsee":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="4" y="6" width="28" height="24" rx="4" fill="#228B3B" stroke="#114F20" stroke-width="1.5"/><path d="M7 18C11 11.5 25 11.5 29 18C25 24.5 11 24.5 7 18Z" fill="#FFFFFF"/><circle cx="18" cy="18" r="4.8" fill="#26A644"/><circle cx="18" cy="18" r="2.2" fill="#102214"/></svg>`;
+    case "opera":
+      return `<svg viewBox="0 0 36 36" fill="none"><ellipse cx="18" cy="18" rx="12" ry="13.5" fill="#D92323" stroke="#7E0D0D" stroke-width="1.4"/><ellipse cx="18" cy="18" rx="5.5" ry="10.2" fill="#DCE8F8"/></svg>`;
+    case "sao":
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="4" y="4" width="28" height="28" rx="5" fill="#132238" stroke="#53C7F0" stroke-width="1.5"/><path d="M9 27L26 10M21 9H27V15M27 27L10 10M15 9H9V15" stroke="#8CEBFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><polygon points="18,14 21.5,18 18,22 14.5,18" fill="#FFD36E"/></svg>`;
+    default:
+      return `<svg viewBox="0 0 36 36" fill="none"><rect x="5" y="7" width="26" height="22" rx="3" fill="#4A8DF2" stroke="#1A4B9C" stroke-width="1.5"/><rect x="8" y="11" width="20" height="14" fill="#EAF3FF"/></svg>`;
+  }
+}
+
+// ============================================================================
+// Procedural Y2K Wallpaper Painter (Exact Match to Reference Photo + Bliss!)
+// ============================================================================
+
+function paintXpWallpaper(
+  canvas: HTMLCanvasElement,
+  themeIdx: number,
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  if (themeIdx === 0) {
+    // Theme 0: Exact 2004 Reference Photo Wallpaper!
+    // Deep cerulean sky -> luminous cyan horizon + Giant Translucent Planet + Floating Laputa Rock Island + Billowing Cumulus Clouds!
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#095bb8");
+    sky.addColorStop(0.38, "#1b80d8");
+    sky.addColorStop(0.76, "#58b8f2");
+    sky.addColorStop(1, "#a7e6ff");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle upper-right stars
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 173) % 997) / 997;
+      const sy = ((i * 311) % 613) / 613;
+      if (sy < 0.48) {
+        ctx.fillRect(sx * w, sy * h, i % 4 === 0 ? 2 : 1.2, i % 4 === 0 ? 2 : 1.2);
+      }
+    }
+
+    // Giant translucent glowing moon/planet rising at left-center behind desktop icons
+    const px = w * 0.23;
+    const py = h * 0.43;
+    const pr = w * 0.24;
+    ctx.save();
+    const planetGlow = ctx.createRadialGradient(
+      px - pr * 0.28,
+      py - pr * 0.25,
+      pr * 0.1,
+      px,
+      py,
+      pr,
+    );
+    planetGlow.addColorStop(0, "rgba(186, 235, 255, 0.56)");
+    planetGlow.addColorStop(0.55, "rgba(92, 185, 248, 0.34)");
+    planetGlow.addColorStop(0.92, "rgba(38, 134, 224, 0.18)");
+    planetGlow.addColorStop(1, "rgba(26, 118, 214, 0)");
+    ctx.fillStyle = planetGlow;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp sunlit crescent rim arc on the giant planet
+    ctx.strokeStyle = "rgba(218, 246, 255, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(px, py, pr * 0.96, -Math.PI * 0.85, Math.PI * 0.25);
+    ctx.stroke();
+    ctx.restore();
+
+    // Floating Laputa-style Sky Rock Island at lower-right (visible below RealPlayer in photo!)
+    const ix = w * 0.74;
+    const iy = h * 0.71;
+    ctx.save();
+    // Hanging jagged rock roots / stalactites
+    const rockGrad = ctx.createLinearGradient(ix - 60, iy - 35, ix + 60, iy + 85);
+    rockGrad.addColorStop(0, "#7b8d98");
+    rockGrad.addColorStop(0.45, "#596a78");
+    rockGrad.addColorStop(1, "#89b5d6");
+    ctx.fillStyle = rockGrad;
+    ctx.beginPath();
+    ctx.moveTo(ix - 68, iy - 12);
+    ctx.lineTo(ix + 64, iy - 14);
+    ctx.lineTo(ix + 48, iy + 18);
+    ctx.lineTo(ix + 34, iy + 54);
+    ctx.lineTo(ix + 22, iy + 28);
+    ctx.lineTo(ix + 8, iy + 78);
+    ctx.lineTo(ix - 6, iy + 40);
+    ctx.lineTo(ix - 20, iy + 68);
+    ctx.lineTo(ix - 36, iy + 25);
+    ctx.lineTo(ix - 54, iy + 42);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sunlit green island crown
+    ctx.fillStyle = "#6ca878";
+    ctx.beginPath();
+    ctx.ellipse(ix - 2, iy - 14, 66, 13, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Billowing Sunlit White Cumulus Cloud Sea rising from bottom & right edge
+    const drawCloudPuff = (cx: number, cy: number, r: number, alpha: number) => {
+      const g = ctx.createRadialGradient(
+        cx - r * 0.2,
+        cy - r * 0.25,
+        r * 0.08,
+        cx,
+        cy,
+        r,
+      );
+      g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+      g.addColorStop(0.62, `rgba(235, 248, 255, ${alpha * 0.82})`);
+      g.addColorStop(1, "rgba(210, 238, 255, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    const puffs = [
+      [0.95, 0.45, 0.16, 0.92],
+      [0.89, 0.58, 0.19, 0.94],
+      [0.96, 0.74, 0.24, 0.96],
+      [0.82, 0.86, 0.22, 0.94],
+      [0.64, 0.92, 0.21, 0.90],
+      [0.44, 0.93, 0.20, 0.86],
+      [0.24, 0.88, 0.19, 0.82],
+      [0.10, 0.82, 0.17, 0.78],
+    ];
+    for (const [ux, uy, ur, a] of puffs) {
+      drawCloudPuff(ux * w, uy * h, ur * w, a);
+    }
+  } else if (themeIdx === 1) {
+    // Theme 1: Canonical Windows XP "Bliss" Green Meadow & Sunny Blue Sky
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+    sky.addColorStop(0, "#1c66d6");
+    sky.addColorStop(0.6, "#57a3f5");
+    sky.addColorStop(1, "#b8dfff");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fluffy Bliss clouds
+    ctx.fillStyle = "rgba(255,255,255,0.86)";
+    for (const [cx, cy, rx, ry] of [
+      [0.28, 0.34, 0.15, 0.06],
+      [0.65, 0.28, 0.19, 0.07],
+      [0.82, 0.42, 0.14, 0.05],
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(cx * w, cy * h, rx * w, ry * h, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rolling verdant Bliss hillside
+    const hill = ctx.createLinearGradient(0, h * 0.48, 0, h);
+    hill.addColorStop(0, "#66bf2b");
+    hill.addColorStop(0.45, "#479c18");
+    hill.addColorStop(1, "#2a6e0b");
+    ctx.fillStyle = hill;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.56);
+    ctx.bezierCurveTo(w * 0.32, h * 0.44, w * 0.65, h * 0.64, w, h * 0.53);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Theme 2: Y2K Crystal Cyber Aurora
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, "#091d42");
+    bg.addColorStop(0.5, "#124982");
+    bg.addColorStop(1, "#1b8a8f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let k = 0; k < 3; k++) {
+      ctx.strokeStyle = `rgba(${100 + k * 45}, 235, 255, 0.22)`;
+      ctx.lineWidth = 28 - k * 7;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const y =
+          h * (0.42 + k * 0.1) + Math.sin(x * 0.008 + k * 1.3) * 48;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+// ============================================================================
+// Main Interactive Windows XP Controller
+// ============================================================================
+
+const MHR_CLOUD_WORKS = [
+  {
+    name: "New API 统一模型网关",
+    addr: "api.mhrmsg.com",
+    url: "https://api.mhrmsg.com/",
+    desc: "多模型路由分发与额度审计网关",
+  },
+  {
+    name: "CPA 代理管控台",
+    addr: "cpa.mhrmsg.com",
+    url: "https://cpa.mhrmsg.com/management.html",
+    desc: "CLI Proxy API 可视化上游凭证池终端",
+  },
+  {
+    name: "Sublink 订阅转换器",
+    addr: "sub.mhrmsg.com",
+    url: "https://sub.mhrmsg.com/",
+    desc: "Clash / Sing-Box 规则编排与在线聚合",
+  },
+  {
+    name: "Cloud Mail 边缘邮局",
+    addr: "mail.908155169.xyz",
+    url: "https://mail.908155169.xyz/",
+    desc: "Cloudflare Workers 私有域名邮箱",
+  },
+  {
+    name: "MHR 完整云端工坊总目录 (14 项)",
+    addr: "./projects/",
+    url: "./projects/",
+    desc: "独立云端服务索引与服务器节点实景快照",
+  },
+];
+
+export class MillenniumXpSystem {
+  private host: HTMLElement;
+  private cb: XpDesktopCallbacks;
+  private locale: Locale;
+
+  private rootEl!: HTMLDivElement;
+  private css3dHostEl!: HTMLDivElement;
+  private css3dRenderer!: CSS3DRenderer;
+  private css3dScene = new THREE.Scene();
+  private css3dCamera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 45);
+  private css3dObject!: CSS3DObject;
+  private screenMount!: HTMLDivElement;
+  private wallpaperCanvas!: HTMLCanvasElement;
+  private iconGridEl!: HTMLDivElement;
+  private windowsLayerEl!: HTMLDivElement;
+  private taskTabsEl!: HTMLDivElement;
+  private startBtnEl!: HTMLButtonElement;
+  private startMenuEl!: HTMLDivElement;
+  private clockEl!: HTMLElement;
+  private balloonEl!: HTMLDivElement;
+  private contextMenuEl!: HTMLDivElement;
+  private shutdownModalEl!: HTMLDivElement;
+  private rubberBandEl!: HTMLDivElement;
+  private mascotCanvas!: HTMLCanvasElement;
+  private mascotBubbleEl!: HTMLDivElement;
+
+  public mascots3D!: XpMascotStage3D;
+
+  private wallpaperTheme = 0;
+  private selectedIconId = "realplayer";
+  private topZ = 20;
+  private windows = new Map<AppId, WinState>();
+  private explorerFolder: "root" | "e_drive" | "d_games" | "docs" | "network" =
+    "e_drive";
+
+  // RealPlayer playback state
+  private rpPlaying = true;
+  private rpTrackIdx = 0;
+  private rpCurrentSec = REAL_TRACKS[0].initialSec;
+  private rpVolume = 0.78;
+  private rpCanvas: HTMLCanvasElement | null = null;
+  private rpTitleEl: HTMLElement | null = null;
+  private rpCodecEl: HTMLElement | null = null;
+  private rpTimeEl: HTMLElement | null = null;
+  private rpScrubber: HTMLInputElement | null = null;
+  private rpPlayBtn: HTMLButtonElement | null = null;
+
+  // Minesweeper 9x9 state
+  private mineCells: {
+    mine: boolean;
+    open: boolean;
+    flag: boolean;
+    adj: number;
+  }[] = [];
+  private mineStarted = false;
+  private mineOver = false;
+  private mineWon = false;
+
+  // CS 1.5 mini range state
+  private csHits = 0;
+  private csTargetPos = { x: 52, y: 48 };
+
+  // Window Dragging State
+  private dragWin: {
+    win: WinState;
+    startX: number;
+    startY: number;
+    origLeftPct: number;
+    origTopPct: number;
+  } | null = null;
+
+  // Desktop Rubber-band Selection
+  private rubberStart: { x: number; y: number } | null = null;
+
+  private bubbleTimer = 0;
+  private clockTimer = 0;
+  private lastScreenW = 0;
+  private lastScreenH = 0;
+  private lastProj: MillenniumScreenProjection | null = null;
+
+  private _onGlobalPointerMove: (e: PointerEvent) => void;
+  private _onGlobalPointerUp: () => void;
+
+  constructor(
+    host: HTMLElement,
+    locale: Locale,
+    callbacks: XpDesktopCallbacks,
+  ) {
+    this.host = host;
+    this.locale = locale;
+    this.cb = callbacks;
+
+    this._onGlobalPointerMove = this._handleGlobalMove.bind(this);
+    this._onGlobalPointerUp = this._handleGlobalUp.bind(this);
+
+    this._mountDom();
+    this.mascots3D = new XpMascotStage3D(this.mascotCanvas, {
+      onSpeech: (ev) => {
+        this._showMascotSpeechBubble(
+          this.locale === "zh" ? ev.nameZh : ev.nameEn,
+          ev.accent,
+          this.locale === "zh" ? ev.textZh : ev.textEn,
+          ev.screenX,
+          ev.screenY,
+        );
+      },
+      onPokeSfx: (id, kind) => {
+        if (kind === "land") return;
+        this.cb.onPlaySfx(id === "fatfish" ? "bubble" : "boing");
+      },
+    });
+
+    // Boot default XP windows matching reference photo:
+    // 1) "本地磁盘 (E:)" minimized in taskbar (just like photo!)
+    // 2) "RealPlayer: The.Time.Machine.2002" open & playing in foreground!
+    this.openApp("explorer", { minimized: true, silent: true });
+    this.openApp("realplayer", { silent: true });
+
+    window.addEventListener("pointermove", this._onGlobalPointerMove);
+    window.addEventListener("pointerup", this._onGlobalPointerUp);
+
+    this._updateClock();
+    this.clockTimer = window.setInterval(() => this._updateClock(), 15000);
+  }
+
+  private t(zh: string, en: string): string {
+    return this.locale === "zh" ? zh : en;
+  }
+
+  setLocale(loc: Locale): void {
+    this.locale = loc;
+    this._renderDesktopIcons();
+    this._renderTaskbarTabs();
+    this._rebuildStartMenu();
+  }
+
+  setVisible(vis: boolean): void {
+    this.rootEl.hidden = !vis;
+    this.mascots3D.setVisible(vis);
+  }
+
+  notifyBootComplete(): void {
+    // Called right when LINK START dive finishes (or on instant entry)!
+    this.mascots3D.triggerBootPopOut(true);
+    this.balloonEl.hidden = false;
+    this.cb.onPlaySfx("balloon");
+    if (this.rpPlaying) {
+      this.cb.onMusicStateChange(true, this.rpTrackIdx, this.rpVolume);
+    }
+  }
+
+  private _mountDom(): void {
+    this.rootEl = document.createElement("div");
+    this.rootEl.className = "xp-stage-layer";
+
+    this.rootEl.innerHTML = `
+      <div class="xp-css3d-host"></div>
+      <canvas class="xp-mascot-canvas"></canvas>
+      <div class="xp-mascot-bubble" data-visible="false"></div>
+    `;
+
+    this.screenMount = document.createElement("div");
+    this.screenMount.className = "xp-screen-mount";
+    this.screenMount.dataset.power = "true";
+    this.screenMount.dataset.crt = "false";
+
+    this.screenMount.innerHTML = `
+        <div class="xp-desktop-surface">
+          <canvas class="xp-wallpaper-canvas" width="1024" height="820"></canvas>
+          <div class="xp-rubber-band" hidden></div>
+          <div class="xp-icon-grid" role="list"></div>
+          <div class="xp-windows-layer"></div>
+
+          <!-- Two-Column Windows XP Luna Start Menu -->
+          <div class="xp-start-menu" hidden></div>
+
+          <!-- Pale-Yellow System Tray Balloon -->
+          <div class="xp-tray-balloon" hidden>
+            <div class="xp-balloon-head">
+              <span>${this.t("2004 千禧梦核书房 & AI 二次元手办已唤醒", "2004 Dreamcore XP & 3D Anime Girls Ready")}</span>
+              <button type="button" class="xp-balloon-close" aria-label="Close">×</button>
+            </div>
+            <div>${this.t("正在播放梦核合成器 BGM！DeepSeek女仆娘、Claude大小姐、GPT白龙前辈与Gemini双马尾已破屏跳出（D 盘还藏着《刀剑神域·第74层》隐藏彩蛋哦）。", "Dreamcore BGM playing! DeepSeek Maid, Claude Ojou, Dragon-Senpai GPT & Twin-tail Gemini hopped out in 3D (check D:\\ for the hidden SAO Floor 74 game)!")}</div>
+          </div>
+
+          <!-- Right-Click Desktop Context Menu -->
+          <div class="xp-context-menu" hidden></div>
+
+          <!-- Classic XP Turn Off Computer Overlay -->
+          <div class="xp-shutdown-modal" hidden>
+            <div class="xp-shutdown-box">
+              <div class="xp-shutdown-top">
+                <span>${this.t("关闭计算机", "Turn Off Computer")}</span>
+                ${xpSvgIcon("winflag")}
+              </div>
+              <div class="xp-shutdown-choices">
+                <button type="button" class="xp-shutdown-choice" data-sd="standby">
+                  <span style="background:linear-gradient(180deg,#ffc14d,#d98214)">☾</span>
+                  <b>${this.t("重播潜行(S)", "Re-Dive")}</b>
+                </button>
+                <button type="button" class="xp-shutdown-choice" data-sd="turnoff">
+                  <span style="background:linear-gradient(180deg,#f56c51,#c42810)">⏻</span>
+                  <b>${this.t("返回城廓(U)", "Return City")}</b>
+                </button>
+                <button type="button" class="xp-shutdown-choice" data-sd="summon">
+                  <span style="background:linear-gradient(180deg,#52c45a,#278a2e)">✦</span>
+                  <b>${this.t("召唤小人(R)", "Mascots")}</b>
+                </button>
+              </div>
+              <div class="xp-shutdown-bot">
+                <span>Windows XP Professional</span>
+                <button type="button" class="xp-tool-btn" data-sd="cancel">${this.t("取消", "Cancel")}</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Canonical Windows XP Luna Royal-Blue Taskbar -->
+          <div class="xp-taskbar">
+            <button type="button" class="xp-start-btn" aria-expanded="false">
+              ${xpSvgIcon("winflag")}
+              <span>${this.t("开始", "start")}</span>
+            </button>
+            <div class="xp-quick-launch">
+              <button type="button" class="xp-ql-btn" data-ql="desktop" title="${this.t("显示桌面", "Show Desktop")}">${xpSvgIcon("mycomp")}</button>
+              <button type="button" class="xp-ql-btn" data-ql="ie6" title="MHRpedia / IE 6">${xpSvgIcon("ie6")}</button>
+              <button type="button" class="xp-ql-btn" data-ql="ttplayer" title="${this.t("千千静听 · 梦核电台", "TTPlayer Dreamcore BGM")}">${xpSvgIcon("ttplayer")}</button>
+              <button type="button" class="xp-ql-btn" data-ql="mascots" title="${this.t("召唤 3D 萌宠起跳", "Summon 3D Mascots")}">${xpSvgIcon("mascots")}</button>
+            </div>
+            <div class="xp-task-tabs"></div>
+            <span class="xp-lang-badge">CH</span>
+            <div class="xp-systray">
+              <button type="button" class="xp-tray-icon" data-tray="mascots" title="${this.t("全员 3D 小人欢呼", "3D Mascot Party")}">${xpSvgIcon("mascots")}</button>
+              <button type="button" class="xp-tray-icon" data-tray="crt" title="${this.t("切换 CRT 扫描线后期滤镜", "Toggle CRT Subpixel Shader")}">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="9.5" rx="1.2"/><path d="M5 14H11M8 12V14M4 6H12M4 8.5H12"/></svg>
+              </button>
+              <button type="button" class="xp-tray-icon" data-tray="audio" title="${this.t("切换梦核音乐与系统声效", "Toggle Dreamcore BGM & Audio")}">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 6H5.2L9 3V13L5.2 10H2.5V6Z" fill="currentColor" fill-opacity="0.35"/><path d="M11.3 5.2C12.4 6.5 12.4 9.5 11.3 10.8M13.2 3.6C15 5.8 15 10.2 13.2 12.4"/></svg>
+              </button>
+              <span class="xp-tray-clock">15:00</span>
+            </div>
+          </div>
+
+          <div class="xp-lcd-glass-fx"></div>
+        </div>
+    `;
+
+    this.host.appendChild(this.rootEl);
+
+    this.css3dHostEl = this.rootEl.querySelector(".xp-css3d-host")!;
+    this.css3dRenderer = new CSS3DRenderer();
+    this.css3dRenderer.setSize(window.innerWidth, window.innerHeight);
+    this.css3dRenderer.domElement.style.pointerEvents = "none";
+    this.css3dHostEl.appendChild(this.css3dRenderer.domElement);
+
+    this.css3dObject = new CSS3DObject(this.screenMount);
+    const scaleX = (1280 / 900) / 1024;
+    const scaleY = (1024 / 900) / 820;
+    this.css3dObject.scale.set(scaleX, scaleY, scaleX);
+    this.css3dObject.position.set(0, 950 / 900, 255 / 900);
+    this.css3dObject.rotation.set(-3 * (Math.PI / 180), 0, 0);
+    this.css3dScene.add(this.css3dObject);
+
+    this.wallpaperCanvas = this.screenMount.querySelector(".xp-wallpaper-canvas")!;
+    this.iconGridEl = this.screenMount.querySelector(".xp-icon-grid")!;
+    this.windowsLayerEl = this.screenMount.querySelector(".xp-windows-layer")!;
+    this.taskTabsEl = this.screenMount.querySelector(".xp-task-tabs")!;
+    this.startBtnEl = this.screenMount.querySelector(".xp-start-btn")!;
+    this.startMenuEl = this.screenMount.querySelector(".xp-start-menu")!;
+    this.clockEl = this.screenMount.querySelector(".xp-tray-clock")!;
+    this.balloonEl = this.screenMount.querySelector(".xp-tray-balloon")!;
+    this.contextMenuEl = this.screenMount.querySelector(".xp-context-menu")!;
+    this.shutdownModalEl = this.screenMount.querySelector(".xp-shutdown-modal")!;
+    this.rubberBandEl = this.screenMount.querySelector(".xp-rubber-band")!;
+    this.mascotCanvas = this.rootEl.querySelector(".xp-mascot-canvas")!;
+    this.mascotBubbleEl = this.rootEl.querySelector(".xp-mascot-bubble")!;
+
+    paintXpWallpaper(this.wallpaperCanvas, this.wallpaperTheme);
+    this._renderDesktopIcons();
+    this._rebuildStartMenu();
+    this._rebuildContextMenu();
+    this._bindDesktopEvents();
+  }
+
+  private _renderDesktopIcons(): void {
+    const items: {
+      id: string;
+      labelZh: string;
+      labelEn: string;
+      icon: string;
+      shortcut?: boolean;
+      action: () => void;
+    }[] = [
+      {
+        id: "mydocs",
+        labelZh: "我的文档",
+        labelEn: "My Documents",
+        icon: "mydocs",
+        action: () => {
+          this.explorerFolder = "docs";
+          this.openApp("explorer");
+        },
+      },
+      {
+        id: "mycomp",
+        labelZh: "我的电脑",
+        labelEn: "My Computer",
+        icon: "mycomp",
+        action: () => {
+          this.explorerFolder = "root";
+          this.openApp("explorer");
+        },
+      },
+      {
+        id: "network",
+        labelZh: "网上邻居",
+        labelEn: "My Network",
+        icon: "network",
+        action: () => {
+          this.explorerFolder = "network";
+          this.openApp("explorer");
+        },
+      },
+      {
+        id: "recycle",
+        labelZh: "回收站",
+        labelEn: "Recycle Bin",
+        icon: "recycle",
+        action: () => {
+          this.mascots3D.pokeMascotById(
+            "claude",
+            "回收站已经清空得干干净净啦！",
+            "Recycle Bin is squeaky clean!",
+          );
+        },
+      },
+      {
+        id: "ie6",
+        labelZh: "MHRpedia 百科",
+        labelEn: "MHRpedia (IE6)",
+        icon: "ie6",
+        action: () => this.openApp("ie6"),
+      },
+      {
+        id: "ttplayer",
+        labelZh: "千千静听·梦核",
+        labelEn: "Dreamcore BGM",
+        icon: "ttplayer",
+        shortcut: true,
+        action: () => this.openApp("ttplayer"),
+      },
+      {
+        id: "acdsee",
+        labelZh: "ACDSee 5.0",
+        labelEn: "ACDSee 5.0",
+        icon: "acdsee",
+        shortcut: true,
+        action: () => {
+          this.wallpaperTheme = (this.wallpaperTheme + 1) % 3;
+          paintXpWallpaper(this.wallpaperCanvas, this.wallpaperTheme);
+          this.cb.onPlaySfx("click");
+          this.mascots3D.pokeMascotById(
+            "gemini",
+            "ACDSee 已为你切换千禧桌面壁纸✦",
+            "ACDSee cycled your Y2K desktop wallpaper!",
+          );
+        },
+      },
+      {
+        id: "cs15",
+        labelZh: "反恐精英CS 1.5中文版",
+        labelEn: "Counter-Strike 1.5",
+        icon: "cs15",
+        shortcut: true,
+        action: () => this.openApp("cs15"),
+      },
+      {
+        id: "opera",
+        labelZh: "Opera",
+        labelEn: "Opera 7.5",
+        icon: "opera",
+        shortcut: true,
+        action: () => this.openApp("ie6"),
+      },
+      {
+        id: "ranger",
+        labelZh: "金山游侠V",
+        labelEn: "Kingsoft Ranger V",
+        icon: "ranger",
+        shortcut: true,
+        action: () => this.openApp("ranger"),
+      },
+      {
+        id: "meteor",
+        labelZh: "流星蝴蝶剑",
+        labelEn: "Meteor Blade",
+        icon: "meteor",
+        shortcut: true,
+        action: () => this.openApp("meteor"),
+      },
+      {
+        id: "realplayer",
+        labelZh: "RealPlayer",
+        labelEn: "RealPlayer",
+        icon: "realplayer",
+        shortcut: true,
+        action: () => this.openApp("realplayer"),
+      },
+      {
+        id: "mine",
+        labelZh: "经典扫雷",
+        labelEn: "Minesweeper",
+        icon: "mine",
+        shortcut: true,
+        action: () => this.openApp("minesweeper"),
+      },
+      {
+        id: "ra2",
+        labelZh: "Red Alert 2",
+        labelEn: "Red Alert 2",
+        icon: "ra2",
+        shortcut: true,
+        action: () => {
+          this.explorerFolder = "d_games";
+          this.openApp("explorer");
+        },
+      },
+      {
+        id: "oicq",
+        labelZh: "OICQ 伙伴群聊",
+        labelEn: "OICQ AI Chat",
+        icon: "oicq",
+        shortcut: true,
+        action: () => this.openApp("oicq"),
+      },
+      {
+        id: "mascots",
+        labelZh: "召唤二次元手办",
+        labelEn: "3D Anime Girls",
+        icon: "mascots",
+        shortcut: true,
+        action: () => this.mascots3D.summonOrCelebrateAll(),
+      },
+    ];
+
+    this.iconGridEl.innerHTML = items
+      .map(
+        (item) => `
+      <button type="button" class="xp-desktop-icon ${this.selectedIconId === item.id ? "is-selected" : ""}" data-icon-id="${item.id}" role="listitem">
+        <span class="xp-icon-art">
+          ${xpSvgIcon(item.icon)}
+          ${item.shortcut ? `<i class="xp-shortcut-badge">${xpSvgIcon("shortcut")}</i>` : ""}
+        </span>
+        <span class="xp-icon-label">${this.locale === "zh" ? item.labelZh : item.labelEn}</span>
+      </button>
+    `,
+      )
+      .join("");
+
+    let lastClickId = "";
+    let lastClickAt = 0;
+
+    this.iconGridEl
+      .querySelectorAll<HTMLButtonElement>(".xp-desktop-icon")
+      .forEach((btn) => {
+        const id = btn.dataset.iconId!;
+        const def = items.find((x) => x.id === id)!;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.selectedIconId = id;
+          this.iconGridEl
+            .querySelectorAll(".xp-desktop-icon")
+            .forEach((b) => b.classList.toggle("is-selected", b === btn));
+          this._closeMenus();
+
+          const now = performance.now();
+          const isTouch = window.matchMedia("(pointer: coarse)").matches;
+          if (isTouch || (lastClickId === id && now - lastClickAt < 460)) {
+            lastClickId = "";
+            def.action();
+          } else {
+            lastClickId = id;
+            lastClickAt = now;
+            this.cb.onPlaySfx("click");
+          }
+        });
+      });
+  }
+
+  private _rebuildStartMenu(): void {
+    this.startMenuEl.innerHTML = `
+      <div class="xp-start-header">
+        <div class="xp-user-avatar">${xpSvgIcon("mascots")}</div>
+        <div>
+          <strong>MHR // Administrator</strong>
+        </div>
+      </div>
+      <div class="xp-start-columns">
+        <div class="xp-start-col-left">
+          <button type="button" class="xp-start-item" data-sm="ie6">
+            ${xpSvgIcon("ie6")}
+            <span><b>Internet Explorer</b><small>${this.t("千禧冲浪与站点导航", "Millennium Web Portal")}</small></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="realplayer">
+            ${xpSvgIcon("realplayer")}
+            <span><b>RealPlayer 10</b><small>The.Time.Machine.2002</small></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="oicq">
+            ${xpSvgIcon("oicq")}
+            <span><b>${this.t("OICQ 2004 (AI 美少女群)", "OICQ 2004 Anime Chat")}</b><small>${this.t("DeepSeek女仆 · Claude · GPT白龙", "Chat with 3D Anime Girls")}</small></span>
+          </button>
+          <div class="xp-start-sep"></div>
+          <button type="button" class="xp-start-item" data-sm="ranger">
+            ${xpSvgIcon("ranger")}
+            <span><b>${this.t("金山游侠 V 修改器", "Kingsoft Ranger V")}</b><small>${this.t("修改女仆手办倍率与蹦迪", "Live 3D Figure Cheats")}</small></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="cs15">
+            ${xpSvgIcon("cs15")}
+            <span><b>${this.t("反恐精英 CS 1.5", "Counter-Strike 1.5")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="meteor">
+            ${xpSvgIcon("meteor")}
+            <span><b>${this.t("流星蝴蝶剑.net", "Meteor Butterfly Blade")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="sao_hidden">
+            ${xpSvgIcon("sao")}
+            <span><b>${this.t("刀剑神域 · 第74层 (隐藏秘境)", "SAO Floor 74 (Hidden Game)")}</b></span>
+          </button>
+        </div>
+        <div class="xp-start-col-right">
+          <button type="button" class="xp-start-item" data-sm="docs">
+            ${xpSvgIcon("mydocs")}
+            <span><b>${this.t("我的文档", "My Documents")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="mycomp">
+            ${xpSvgIcon("mycomp")}
+            <span><b>${this.t("我的电脑", "My Computer")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="edrive">
+            ${xpSvgIcon("drive")}
+            <span><b>${this.t("MHR 云端工坊 (E:)", "MHR Cloud Works (E:)")}</b></span>
+          </button>
+          <div class="xp-start-sep"></div>
+          <button type="button" class="xp-start-item" data-sm="mascots">
+            ${xpSvgIcon("mascots")}
+            <span><b>${this.t("召唤全员二次元美少女", "Summon 3D Anime Girls")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="wallpaper">
+            ${xpSvgIcon("acdsee")}
+            <span><b>${this.t("切换千禧桌面壁纸", "Switch XP Wallpaper")}</b></span>
+          </button>
+          <button type="button" class="xp-start-item" data-sm="crt">
+            ${xpSvgIcon("network")}
+            <span><b>${this.t("显像管/扫描线滤镜", "CRT Subpixel Shader")}</b></span>
+          </button>
+        </div>
+      </div>
+      <div class="xp-start-footer">
+        <button type="button" class="xp-footer-act" data-sm="redive">
+          <span class="xp-footer-badge is-logoff">⇄</span>
+          <span>${this.t("重播潜行(L)", "LINK START")}</span>
+        </button>
+        <button type="button" class="xp-footer-act" data-sm="shutdown">
+          <span class="xp-footer-badge is-shutdown">⏻</span>
+          <span>${this.t("关闭计算机(U)", "Turn Off")}</span>
+        </button>
+      </div>
+    `;
+
+    this.startMenuEl
+      .querySelectorAll<HTMLButtonElement>("[data-sm]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const cmd = btn.dataset.sm!;
+          this._closeMenus();
+          switch (cmd) {
+            case "ie6":
+            case "realplayer":
+            case "oicq":
+            case "ranger":
+            case "cs15":
+            case "meteor":
+            case "minesweeper":
+              this.openApp(cmd);
+              break;
+            case "docs":
+              this.explorerFolder = "docs";
+              this.openApp("explorer");
+              break;
+            case "mycomp":
+              this.explorerFolder = "root";
+              this.openApp("explorer");
+              break;
+            case "edrive":
+              this.explorerFolder = "e_drive";
+              this.openApp("explorer");
+              break;
+            case "mascots":
+              this.mascots3D.summonOrCelebrateAll();
+              break;
+            case "sao_hidden":
+              this.cb.onEnterSaoHiddenGame();
+              break;
+            case "wallpaper":
+              this.wallpaperTheme = (this.wallpaperTheme + 1) % 3;
+              paintXpWallpaper(this.wallpaperCanvas, this.wallpaperTheme);
+              this.cb.onPlaySfx("click");
+              break;
+            case "crt":
+              this.cb.onToggleCrtShader();
+              break;
+            case "redive":
+              this.cb.onReplayLinkStart();
+              break;
+            case "shutdown":
+              this.shutdownModalEl.hidden = false;
+              this.screenMount.dataset.shuttingDown = "true";
+              this.cb.onPlaySfx("open");
+              break;
+          }
+        });
+      });
+  }
+
+  private _rebuildContextMenu(): void {
+    this.contextMenuEl.innerHTML = `
+      <button type="button" data-ctx="refresh">${this.t("刷新桌面 (E)", "Refresh Desktop")}</button>
+      <button type="button" data-ctx="mascots">${this.t("召唤全员 3D 小人起跳", "Summon 3D Mascots!")}</button>
+      <button type="button" data-ctx="ranger">${this.t("打开 金山游侠V 修改器", "Open Kingsoft Ranger V")}</button>
+      <button type="button" data-ctx="oicq">${this.t("打开 OICQ 伙伴群聊", "Open OICQ AI Group Chat")}</button>
+      <button type="button" data-ctx="crt">${this.t("切换 CRT 扫描线后期滤镜", "Toggle CRT Subpixel Shader")}</button>
+      <button type="button" data-ctx="wallpaper">${this.t("属性(R) · 更换千禧壁纸", "Properties · Next Wallpaper")}</button>
+    `;
+    this.contextMenuEl
+      .querySelectorAll<HTMLButtonElement>("[data-ctx]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const act = btn.dataset.ctx!;
+          this._closeMenus();
+          if (act === "refresh") {
+            this.cb.onPlaySfx("click");
+            this.iconGridEl.style.opacity = "0.25";
+            setTimeout(() => {
+              this.iconGridEl.style.opacity = "1";
+            }, 90);
+          } else if (act === "mascots") {
+            this.mascots3D.summonOrCelebrateAll();
+          } else if (act === "ranger") {
+            this.openApp("ranger");
+          } else if (act === "oicq") {
+            this.openApp("oicq");
+          } else if (act === "crt") {
+            this.cb.onToggleCrtShader();
+          } else if (act === "wallpaper") {
+            this.wallpaperTheme = (this.wallpaperTheme + 1) % 3;
+            paintXpWallpaper(this.wallpaperCanvas, this.wallpaperTheme);
+            this.cb.onPlaySfx("click");
+          }
+        });
+      });
+  }
+
+  private _bindDesktopEvents(): void {
+    // Start button toggle
+    this.startBtnEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opening = this.startMenuEl.hidden;
+      this._closeMenus();
+      this.startMenuEl.hidden = !opening;
+      this.startBtnEl.setAttribute("aria-expanded", String(opening));
+      this.cb.onPlaySfx("click");
+    });
+
+    // Quick launch (inside screenMount CSS3DObject!)
+    this.screenMount
+      .querySelectorAll<HTMLButtonElement>("[data-ql]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._closeMenus();
+          const ql = btn.dataset.ql!;
+          if (ql === "desktop") {
+            const anyVisible = [...this.windows.values()].some(
+              (w) => !w.minimized,
+            );
+            this.windows.forEach((w) => {
+              w.minimized = anyVisible;
+              if (w.el) w.el.style.display = w.minimized ? "none" : "flex";
+            });
+            this._renderTaskbarTabs();
+            this.cb.onPlaySfx("minimize");
+          } else if (ql === "mascots") {
+            this.mascots3D.summonOrCelebrateAll();
+          } else {
+            this.openApp(ql as AppId);
+          }
+        });
+      });
+
+    // System tray buttons (inside screenMount CSS3DObject!)
+    this.screenMount
+      .querySelectorAll<HTMLButtonElement>("[data-tray]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const kind = btn.dataset.tray!;
+          if (kind === "mascots") {
+            this.mascots3D.summonOrCelebrateAll();
+          } else if (kind === "crt") {
+            this.cb.onToggleCrtShader();
+          } else if (kind === "audio") {
+            this.cb.onAudioToggle();
+          }
+        });
+      });
+
+    // Balloon close
+    this.balloonEl
+      .querySelector(".xp-balloon-close")!
+      .addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.balloonEl.hidden = true;
+      });
+
+    // Shutdown modal choices
+    this.shutdownModalEl
+      .querySelectorAll<HTMLButtonElement>("[data-sd]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const sd = btn.dataset.sd!;
+          this.shutdownModalEl.hidden = true;
+          this.screenMount.dataset.shuttingDown = "false";
+          if (sd === "turnoff") {
+            this.cb.onReturnToCity();
+          } else if (sd === "standby") {
+            this.cb.onReplayLinkStart();
+          } else if (sd === "summon") {
+            this.mascots3D.summonOrCelebrateAll();
+          }
+        });
+      });
+
+    // Wallpaper click / rubber-band selection / right-click context menu
+    this.wallpaperCanvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      this._closeMenus();
+      this.selectedIconId = "";
+      this.iconGridEl
+        .querySelectorAll(".xp-desktop-icon")
+        .forEach((b) => b.classList.remove("is-selected"));
+      const rect = this.screenMount.getBoundingClientRect();
+      this.rubberStart = {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      };
+    });
+
+    this.screenMount.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.startMenuEl.hidden = true;
+      this.startBtnEl.setAttribute("aria-expanded", "false");
+      const rect = this.screenMount.getBoundingClientRect();
+      const x = Math.min(rect.width - 175, Math.max(4, e.clientX - rect.left));
+      const y = Math.min(rect.height - 180, Math.max(4, e.clientY - rect.top));
+      this.contextMenuEl.style.left = `${x}px`;
+      this.contextMenuEl.style.top = `${y}px`;
+      this.contextMenuEl.hidden = false;
+    });
+  }
+
+  private _closeMenus(): void {
+    this.startMenuEl.hidden = true;
+    this.startBtnEl.setAttribute("aria-expanded", "false");
+    this.contextMenuEl.hidden = true;
+  }
+
+  // ==========================================================================
+  // Window Manager (Focus, Drag, Minimize, Maximize, Close)
+  // ==========================================================================
+
+  openApp(
+    id: AppId,
+    opts?: { minimized?: boolean; silent?: boolean },
+  ): void {
+    const existing = this.windows.get(id);
+    if (existing) {
+      existing.minimized = opts?.minimized ?? false;
+      existing.z = ++this.topZ;
+      if (existing.el) {
+        existing.el.style.display = existing.minimized ? "none" : "flex";
+        existing.el.style.zIndex = String(existing.z);
+      }
+      if (id === "explorer" && existing.el) {
+        this._populateExplorerBody(
+          existing.el.querySelector(".xp-win-body")!,
+        );
+      }
+      if (id === "ranger" && existing.el) {
+        this._populateRangerBody(existing.el.querySelector(".xp-win-body")!);
+      }
+      this._syncActiveWindowChrome();
+      this._renderTaskbarTabs();
+      if (!opts?.silent) this.cb.onPlaySfx("open");
+      return;
+    }
+
+    const presets: Record<
+      AppId,
+      Omit<WinState, "id" | "minimized" | "maximized" | "z">
+    > = {
+      realplayer: {
+        titleZh: "RealPlayer: The.Time.Machine.2002",
+        titleEn: "RealPlayer: The.Time.Machine.2002",
+        iconKey: "realplayer",
+        leftPct: 26,
+        topPct: 12,
+        widthPct: 62,
+        heightPct: 68,
+      },
+      ttplayer: {
+        titleZh: "千千静听 4.6 · 梦核与千禧合成器电台",
+        titleEn: "TTPlayer 4.6 · Dreamcore & Y2K Synth Radio",
+        iconKey: "ttplayer",
+        leftPct: 24,
+        topPct: 14,
+        widthPct: 54,
+        heightPct: 64,
+      },
+      explorer: {
+        titleZh: "本地磁盘 (E:) · MHR 云端工坊",
+        titleEn: "Local Disk (E:) · MHR Cloud Works",
+        iconKey: "mycomp",
+        leftPct: 15,
+        topPct: 9,
+        widthPct: 68,
+        heightPct: 72,
+      },
+      oicq: {
+        titleZh: "OICQ 2004 · 千禧 AI 桌面伙伴群 (4人在线)",
+        titleEn: "OICQ 2004 · Millennium AI Mascot Group (4 Online)",
+        iconKey: "oicq",
+        leftPct: 22,
+        topPct: 10,
+        widthPct: 58,
+        heightPct: 72,
+      },
+      ranger: {
+        titleZh: "金山游侠 V · 3D 萌宠与着色器内存修改器",
+        titleEn: "Kingsoft Ranger V · 3D Mascot & Shader Memory Hacker",
+        iconKey: "ranger",
+        leftPct: 20,
+        topPct: 14,
+        widthPct: 60,
+        heightPct: 66,
+      },
+      minesweeper: {
+        titleZh: "扫雷 (Minesweeper)",
+        titleEn: "Minesweeper",
+        iconKey: "mine",
+        leftPct: 33,
+        topPct: 13,
+        widthPct: 36,
+        heightPct: 68,
+      },
+      cs15: {
+        titleZh: "反恐精英 CS 1.5 中文版 · Dust2 反应靶场",
+        titleEn: "Counter-Strike 1.5 · Dust2 Reflex Range",
+        iconKey: "cs15",
+        leftPct: 21,
+        topPct: 12,
+        widthPct: 60,
+        heightPct: 68,
+      },
+      ie6: {
+        titleZh: "好123千禧网址之家 - Microsoft Internet Explorer",
+        titleEn: "Millennium Web Portal - Microsoft Internet Explorer",
+        iconKey: "ie6",
+        leftPct: 14,
+        topPct: 8,
+        widthPct: 72,
+        heightPct: 76,
+      },
+      meteor: {
+        titleZh: "流星蝴蝶剑.net · 威震八方出招试炼",
+        titleEn: "Meteor Butterfly & Sword.net · Combo Dojo",
+        iconKey: "meteor",
+        leftPct: 23,
+        topPct: 14,
+        widthPct: 56,
+        heightPct: 64,
+      },
+    };
+
+    const p = presets[id];
+    const win: WinState = {
+      id,
+      ...p,
+      minimized: opts?.minimized ?? false,
+      maximized: false,
+      z: ++this.topZ,
+    };
+
+    const el = document.createElement("section");
+    el.className = `xp-window ${id === "realplayer" ? "is-realplayer" : ""}`;
+    el.style.left = `${win.leftPct}%`;
+    el.style.top = `${win.topPct}%`;
+    el.style.width = `${win.widthPct}%`;
+    el.style.height = `${win.heightPct}%`;
+    el.style.zIndex = String(win.z);
+    if (win.minimized) el.style.display = "none";
+
+    win.el = el;
+    this.windows.set(id, win);
+
+    if (id === "realplayer") {
+      this._buildRealPlayerWindow(win, el);
+    } else {
+      this._buildStandardLunaWindow(win, el);
+    }
+
+    el.addEventListener("pointerdown", () => {
+      this._closeMenus();
+      this._focusWindow(win.id);
+    });
+
+    this.windowsLayerEl.appendChild(el);
+    this._syncActiveWindowChrome();
+    this._renderTaskbarTabs();
+    if (!opts?.silent) this.cb.onPlaySfx("open");
+  }
+
+  private _focusWindow(id: AppId): void {
+    const win = this.windows.get(id);
+    if (!win) return;
+    win.minimized = false;
+    win.z = ++this.topZ;
+    if (win.el) {
+      win.el.style.display = "flex";
+      win.el.style.zIndex = String(win.z);
+    }
+    this._syncActiveWindowChrome();
+    this._renderTaskbarTabs();
+  }
+
+  private _closeWindow(id: AppId): void {
+    const win = this.windows.get(id);
+    if (!win) return;
+    if (id === "realplayer") {
+      this.rpPlaying = false;
+      this.rpCanvas = null;
+      this.cb.onMusicStateChange(false, this.rpTrackIdx, this.rpVolume);
+    }
+    win.el?.remove();
+    this.windows.delete(id);
+    this._syncActiveWindowChrome();
+    this._renderTaskbarTabs();
+    this.cb.onPlaySfx("close");
+  }
+
+  private _syncActiveWindowChrome(): void {
+    let highest: WinState | null = null;
+    for (const w of this.windows.values()) {
+      if (!w.minimized && (!highest || w.z > highest.z)) highest = w;
+    }
+    for (const w of this.windows.values()) {
+      w.el?.classList.toggle("is-inactive", w !== highest);
+      w.el?.classList.toggle("is-maximized", w.maximized);
+    }
+  }
+
+  private _renderTaskbarTabs(): void {
+    let highest: WinState | null = null;
+    for (const w of this.windows.values()) {
+      if (!w.minimized && (!highest || w.z > highest.z)) highest = w;
+    }
+
+    this.taskTabsEl.innerHTML = [...this.windows.values()]
+      .map((w) => {
+        const active = w === highest && !w.minimized;
+        const label = this.locale === "zh" ? w.titleZh : w.titleEn;
+        return `
+          <button type="button" class="xp-task-tab ${active ? "is-active" : ""}" data-tab="${w.id}">
+            ${xpSvgIcon(w.iconKey)}
+            <span>${label}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    this.taskTabsEl
+      .querySelectorAll<HTMLButtonElement>("[data-tab]")
+      .forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._closeMenus();
+          const id = btn.dataset.tab as AppId;
+          const win = this.windows.get(id);
+          if (!win) return;
+          if (!win.minimized && win === highest) {
+            win.minimized = true;
+            if (win.el) win.el.style.display = "none";
+            this.cb.onPlaySfx("minimize");
+            this._syncActiveWindowChrome();
+            this._renderTaskbarTabs();
+          } else {
+            this._focusWindow(id);
+            this.cb.onPlaySfx("click");
+          }
+        });
+      });
+  }
+
+  private _bindTitlebarDrag(handle: HTMLElement, win: WinState): void {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      if (win.maximized) return;
+      this._focusWindow(win.id);
+      this.dragWin = {
+        win,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeftPct: win.leftPct,
+        origTopPct: win.topPct,
+      };
+    });
+    handle.addEventListener("dblclick", (e) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      win.maximized = !win.maximized;
+      this._syncActiveWindowChrome();
+      this.cb.onPlaySfx("click");
+    });
+  }
+
+  private _handleGlobalMove(e: PointerEvent): void {
+    if (this.dragWin) {
+      const rect = this.screenMount.getBoundingClientRect();
+      const dxPct = ((e.clientX - this.dragWin.startX) / Math.max(1, rect.width)) * 100;
+      const dyPct = ((e.clientY - this.dragWin.startY) / Math.max(1, rect.height)) * 100;
+      const w = this.dragWin.win;
+      w.leftPct = Math.max(-15, Math.min(82, this.dragWin.origLeftPct + dxPct));
+      w.topPct = Math.max(0, Math.min(82, this.dragWin.origTopPct + dyPct));
+      if (w.el) {
+        w.el.style.left = `${w.leftPct}%`;
+        w.el.style.top = `${w.topPct}%`;
+      }
+      return;
+    }
+
+    if (this.rubberStart) {
+      const rect = this.screenMount.getBoundingClientRect();
+      const cx = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const cy = Math.max(0, Math.min(rect.height - 30, e.clientY - rect.top));
+      const left = Math.min(this.rubberStart.x, cx);
+      const top = Math.min(this.rubberStart.y, cy);
+      const width = Math.abs(cx - this.rubberStart.x);
+      const height = Math.abs(cy - this.rubberStart.y);
+      if (width > 4 || height > 4) {
+        this.rubberBandEl.hidden = false;
+        this.rubberBandEl.style.left = `${left}px`;
+        this.rubberBandEl.style.top = `${top}px`;
+        this.rubberBandEl.style.width = `${width}px`;
+        this.rubberBandEl.style.height = `${height}px`;
+      }
+    }
+  }
+
+  private _handleGlobalUp(): void {
+    this.dragWin = null;
+    if (this.rubberStart) {
+      this.rubberStart = null;
+      this.rubberBandEl.hidden = true;
+    }
+  }
+
+  // ==========================================================================
+  // Application 1: Canonical 2004 RealPlayer ("The.Time.Machine.2002")
+  // ==========================================================================
+
+  private _buildRealPlayerWindow(win: WinState, el: HTMLElement): void {
+    const trk = REAL_TRACKS[this.rpTrackIdx];
+    el.innerHTML = `
+      <header class="rp-header">
+        <div class="rp-brand-menus">
+          <span class="rp-logo">${xpSvgIcon("realplayer")}<span>realPlayer</span></span>
+          <nav class="rp-menubar" aria-label="RealPlayer Menus">
+            <span data-rp-menu="next">${this.t("文件(F)", "File")}</span>
+            <span data-rp-menu="crt">${this.t("视图(V)", "View")}</span>
+            <span data-rp-menu="play">${this.t("播放(P)", "Play")}</span>
+            <span data-rp-menu="oicq">${this.t("收藏夹(A)", "Favorites")}</span>
+            <span data-rp-menu="ranger">${this.t("工具(T)", "Tools")}</span>
+            <span data-rp-menu="mascots">${this.t("帮助(H)", "Help")}</span>
+          </nav>
+        </div>
+        <div class="rp-win-btns">
+          <button type="button" data-win-act="min" aria-label="Minimize">_</button>
+          <button type="button" data-win-act="max" aria-label="Maximize">□</button>
+          <button type="button" data-win-act="close" aria-label="Close">×</button>
+        </div>
+      </header>
+      <div class="rp-viewport">
+        <canvas class="rp-video-canvas" width="520" height="240"></canvas>
+        <div class="rp-track-overlay">
+          ${REAL_TRACKS.map((t, idx) => `<button type="button" class="rp-track-pill ${idx === this.rpTrackIdx ? "is-active" : ""}" data-rp-trk="${idx}">0${idx + 1}</button>`).join("")}
+        </div>
+      </div>
+      <div class="rp-lime-bar">
+        <div class="rp-now-left">
+          <span class="rp-now-badge">▶ ${this.t("现在播放", "Now Playing")}</span>
+          <span class="rp-track-title">▶ ${trk.file}</span>
+        </div>
+        <div class="rp-now-right">
+          <span class="rp-codec">${trk.badge}</span>
+          <span class="rp-time-text">25:36 / 1:29:46</span>
+        </div>
+      </div>
+      <div class="rp-transport">
+        <button type="button" class="rp-play-btn" aria-label="Play or Pause">${this.rpPlaying ? "❚❚" : "▶"}</button>
+        <button type="button" class="rp-round-btn" data-rp-ctl="stop" aria-label="Stop">■</button>
+        <button type="button" class="rp-round-btn" data-rp-ctl="prev" aria-label="Previous">|◀</button>
+        <button type="button" class="rp-round-btn" data-rp-ctl="next" aria-label="Next">▶|</button>
+        <input type="range" class="rp-scrubber" min="0" max="${trk.durationSec}" value="${this.rpCurrentSec}" />
+        <div class="rp-vol-wrap">
+          <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 5.2H4.5L7.8 2.6V11.4L4.5 8.8H2V5.2Z" fill="currentColor" fill-opacity="0.25"/><path d="M9.8 4.6C10.8 5.8 10.8 8.2 9.8 9.4M11.5 3.2C13 5.2 13 8.8 11.5 10.8"/></svg>
+          <input type="range" class="rp-vol" min="0" max="100" value="${Math.round(this.rpVolume * 100)}" />
+        </div>
+      </div>
+      <div class="rp-footer-tabs">
+        <button type="button" data-rp-tab="guide">◉ Real Guide</button>
+        <button type="button" data-rp-tab="lib">▶ ${this.t("音乐和我的媒体库 (切换曲目)", "Music & My Library (Next Track)")}</button>
+      </div>
+    `;
+
+    this._bindTitlebarDrag(el.querySelector(".rp-header")!, win);
+    this._bindWinButtons(el, win);
+
+    this.rpCanvas = el.querySelector(".rp-video-canvas");
+    this.rpTitleEl = el.querySelector(".rp-track-title");
+    this.rpCodecEl = el.querySelector(".rp-codec");
+    this.rpTimeEl = el.querySelector(".rp-time-text");
+    this.rpScrubber = el.querySelector(".rp-scrubber");
+    this.rpPlayBtn = el.querySelector(".rp-play-btn");
+
+    const switchTrack = (nextIdx: number) => {
+      this.rpTrackIdx = (nextIdx + REAL_TRACKS.length) % REAL_TRACKS.length;
+      const t = REAL_TRACKS[this.rpTrackIdx];
+      this.rpCurrentSec = t.initialSec;
+      this.rpPlaying = true;
+      if (this.rpTitleEl) this.rpTitleEl.textContent = `▶ ${t.file}`;
+      if (this.rpCodecEl) this.rpCodecEl.textContent = t.badge;
+      if (this.rpScrubber) {
+        this.rpScrubber.max = String(t.durationSec);
+        this.rpScrubber.value = String(this.rpCurrentSec);
+      }
+      if (this.rpPlayBtn) this.rpPlayBtn.textContent = "❚❚";
+      win.titleZh = `RealPlayer: ${t.file}`;
+      win.titleEn = `RealPlayer: ${t.file}`;
+      this._renderTaskbarTabs();
+      el.querySelectorAll<HTMLButtonElement>("[data-rp-trk]").forEach((b, i) =>
+        b.classList.toggle("is-active", i === this.rpTrackIdx),
+      );
+      this.cb.onMusicStateChange(true, this.rpTrackIdx, this.rpVolume);
+      this.mascots3D.pokeMascotById(
+        "gpt",
+        `切歌成功！正在播放《${t.file}》～`,
+        `Switched track to ${t.file}!`,
+      );
+    };
+
+    this.rpPlayBtn?.addEventListener("click", () => {
+      this.rpPlaying = !this.rpPlaying;
+      if (this.rpPlayBtn) {
+        this.rpPlayBtn.textContent = this.rpPlaying ? "❚❚" : "▶";
+      }
+      this.cb.onPlaySfx("click");
+      this.cb.onMusicStateChange(
+        this.rpPlaying,
+        this.rpTrackIdx,
+        this.rpVolume,
+      );
+    });
+
+    el.querySelectorAll<HTMLButtonElement>("[data-rp-ctl]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const c = b.dataset.rpCtl!;
+        if (c === "stop") {
+          this.rpPlaying = false;
+          this.rpCurrentSec = 0;
+          if (this.rpPlayBtn) this.rpPlayBtn.textContent = "▶";
+          this.cb.onMusicStateChange(false, this.rpTrackIdx, this.rpVolume);
+        } else if (c === "prev") {
+          switchTrack(this.rpTrackIdx - 1);
+        } else if (c === "next") {
+          switchTrack(this.rpTrackIdx + 1);
+        }
+      });
+    });
+
+    el.querySelectorAll<HTMLButtonElement>("[data-rp-trk]").forEach((b) => {
+      b.addEventListener("click", () => switchTrack(Number(b.dataset.rpTrk)));
+    });
+
+    el.querySelectorAll<HTMLElement>("[data-rp-menu]").forEach((m) => {
+      m.addEventListener("click", () => {
+        const cmd = m.dataset.rpMenu!;
+        if (cmd === "next") switchTrack(this.rpTrackIdx + 1);
+        else if (cmd === "crt") this.cb.onToggleCrtShader();
+        else if (cmd === "play") this.rpPlayBtn?.click();
+        else if (cmd === "oicq") this.openApp("oicq");
+        else if (cmd === "ranger") this.openApp("ranger");
+        else if (cmd === "mascots") this.mascots3D.summonOrCelebrateAll();
+      });
+    });
+
+    el.querySelectorAll<HTMLButtonElement>("[data-rp-tab]").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (b.dataset.rpTab === "guide") this.openApp("ie6");
+        else switchTrack(this.rpTrackIdx + 1);
+      });
+    });
+
+    this.rpScrubber?.addEventListener("input", () => {
+      this.rpCurrentSec = Number(this.rpScrubber!.value);
+    });
+
+    el.querySelector<HTMLInputElement>(".rp-vol")?.addEventListener(
+      "input",
+      (e) => {
+        this.rpVolume = Number((e.target as HTMLInputElement).value) / 100;
+        this.cb.onMusicStateChange(
+          this.rpPlaying,
+          this.rpTrackIdx,
+          this.rpVolume,
+        );
+      },
+    );
+  }
+
+  private _formatDuration(sec: number, showHour: boolean): string {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+    return showHour || h > 0
+      ? `${h}:${pad(m)}:${pad(r)}`
+      : `${pad(m)}:${pad(r)}`;
+  }
+
+  private _renderRealPlayerFrame(time: number, dt: number): void {
+    if (!this.rpCanvas) return;
+    const win = this.windows.get("realplayer");
+    if (!win || win.minimized) return;
+
+    const trk = REAL_TRACKS[this.rpTrackIdx];
+    if (this.rpPlaying) {
+      this.rpCurrentSec += dt;
+      if (this.rpCurrentSec >= trk.durationSec) this.rpCurrentSec = 0;
+    }
+
+    const showH = trk.durationSec >= 3600;
+    const timeStr = `${this._formatDuration(this.rpCurrentSec, false)} / ${this._formatDuration(trk.durationSec, showH)}`;
+    if (this.rpTimeEl && this.rpTimeEl.textContent !== timeStr) {
+      this.rpTimeEl.textContent = timeStr;
+    }
+    if (this.rpScrubber && document.activeElement !== this.rpScrubber) {
+      this.rpScrubber.value = String(Math.floor(this.rpCurrentSec));
+    }
+
+    const ctx = this.rpCanvas.getContext("2d");
+    if (!ctx) return;
+    const w = this.rpCanvas.width;
+    const h = this.rpCanvas.height;
+    const animT = this.rpPlaying ? time : 12.4;
+
+    if (trk.mode === "timemachine") {
+      // Nostalgic 2002 "The Time Machine" Victorian Brass Chronosphere & Blue Temporal Vortex!
+      const bg = ctx.createRadialGradient(
+        w * 0.62,
+        h * 0.44,
+        12,
+        w * 0.55,
+        h * 0.5,
+        w * 0.7,
+      );
+      bg.addColorStop(0, "#d8f2ff");
+      bg.addColorStop(0.28, "#5aa7e8");
+      bg.addColorStop(0.68, "#18335e");
+      bg.addColorStop(1, "#070c18");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Spinning brass chronosphere rings (right-background like the 2002 film frame!)
+      ctx.save();
+      ctx.translate(w * 0.64, h * 0.46);
+      for (let r = 0; r < 3; r++) {
+        ctx.save();
+        ctx.rotate(animT * (0.65 + r * 0.35) * (r % 2 === 0 ? 1 : -1));
+        ctx.scale(1, 0.48 + r * 0.16);
+        ctx.strokeStyle =
+          r === 1 ? "rgba(182, 232, 255, 0.75)" : "rgba(218, 176, 98, 0.72)";
+        ctx.lineWidth = 5 - r;
+        ctx.beginPath();
+        ctx.arc(0, 0, 68 + r * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Diagonal gleaming metallic chronosphere strut (iconic diagonal piston behind Alexander in photo!)
+      ctx.save();
+      ctx.translate(w * 0.68, h * 0.48);
+      ctx.rotate(-0.62);
+      const strut = ctx.createLinearGradient(-16, 0, 16, 0);
+      strut.addColorStop(0, "#1d293b");
+      strut.addColorStop(0.45, "#d8e9f8");
+      strut.addColorStop(0.7, "#597392");
+      strut.addColorStop(1, "#141c28");
+      ctx.fillStyle = strut;
+      ctx.fillRect(-15, -130, 30, 240);
+      ctx.restore();
+
+      // Stylized Victorian Time Traveler silhouette looking up in awe at the time vortex!
+      ctx.save();
+      const bob = Math.sin(animT * 2.1) * 1.8;
+      // High-backed leather cockpit chair
+      ctx.fillStyle = "#11131a";
+      ctx.fillRect(w * 0.30, h * 0.34 + bob, 82, 125);
+      // Victorian coat shoulders & lapels
+      ctx.fillStyle = "#171a22";
+      ctx.beginPath();
+      ctx.moveTo(w * 0.25, h);
+      ctx.lineTo(w * 0.28, h * 0.62 + bob);
+      ctx.lineTo(w * 0.52, h * 0.64 + bob);
+      ctx.lineTo(w * 0.56, h);
+      ctx.closePath();
+      ctx.fill();
+      // White Wing Collar & Cravat Tie
+      ctx.fillStyle = "#e8f0fa";
+      ctx.beginPath();
+      ctx.moveTo(w * 0.37, h * 0.62 + bob);
+      ctx.lineTo(w * 0.44, h * 0.62 + bob);
+      ctx.lineTo(w * 0.41, h * 0.75 + bob);
+      ctx.closePath();
+      ctx.fill();
+      // Warm rim-lit traveler profile gazing toward upper-right chronosphere
+      ctx.fillStyle = "#cfa088";
+      ctx.beginPath();
+      ctx.ellipse(w * 0.40, h * 0.45 + bob, 23, 29, -0.14, 0, Math.PI * 2);
+      ctx.fill();
+      // Swept dark Victorian hair
+      ctx.fillStyle = "#1c181b";
+      ctx.beginPath();
+      ctx.arc(w * 0.385, h * 0.44 + bob, 25, Math.PI * 0.55, Math.PI * 1.72);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Y2K RealPlayer 32-Band Glowing Spectrum & Starlight Visualizer!
+      ctx.fillStyle = "#060b14";
+      ctx.fillRect(0, 0, w, h);
+      const bars = 32;
+      const bw = (w - 48) / bars;
+      for (let i = 0; i < bars; i++) {
+        const energy = this.rpPlaying
+          ? 0.22 +
+            0.68 *
+              Math.abs(
+                Math.sin(animT * 5.2 + i * 0.42) *
+                  Math.cos(animT * 2.7 - i * 0.21),
+              )
+          : 0.08;
+        const bh = energy * (h - 54);
+        const hue =
+          trk.mode === "matrix"
+            ? 125
+            : trk.mode === "aincrad"
+              ? 190 + i * 4
+              : 85 + i * 3;
+        ctx.fillStyle = `hsl(${hue}, 86%, 56%)`;
+        ctx.fillRect(24 + i * bw, h - 30 - bh, bw - 3, bh);
+        // Peak hold cap
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(24 + i * bw, h - 35 - bh, bw - 3, 2.5);
+      }
+    }
+
+    // Classic 2004 yellow-white RMVB movie subtitle at bottom
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.fillRect(0, h - 26, w, 26);
+    ctx.fillStyle = "#f4f8ff";
+    ctx.font = "12px Tahoma, 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      this.locale === "zh" ? trk.subtitleZh : trk.subtitleEn,
+      w * 0.5,
+      h - 9,
+    );
+  }
+
+  // ==========================================================================
+  // Standard Luna Windows (Explorer, OICQ Chat, 金山游侠V, Minesweeper, CS 1.5, IE6)
+  // ==========================================================================
+
+  private _buildStandardLunaWindow(win: WinState, el: HTMLElement): void {
+    const title = this.locale === "zh" ? win.titleZh : win.titleEn;
+    el.innerHTML = `
+      <header class="xp-titlebar">
+        <div class="xp-title-left">
+          <span class="xp-title-icon">${xpSvgIcon(win.iconKey)}</span>
+          <span class="xp-title-text">${title}</span>
+        </div>
+        <div class="xp-win-controls">
+          <button type="button" class="xp-win-btn" data-win-act="min" aria-label="Minimize">
+            <svg viewBox="0 0 12 12"><rect x="2" y="9" width="8" height="2" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="xp-win-btn" data-win-act="max" aria-label="Maximize">
+            <svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <button type="button" class="xp-win-btn is-close" data-win-act="close" aria-label="Close">
+            <svg viewBox="0 0 12 12"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="xp-win-body"></div>
+    `;
+
+    this._bindTitlebarDrag(el.querySelector(".xp-titlebar")!, win);
+    this._bindWinButtons(el, win);
+
+    const body = el.querySelector<HTMLElement>(".xp-win-body")!;
+    if (win.id === "explorer") this._populateExplorerBody(body);
+    else if (win.id === "ttplayer") this._populateTtPlayerBody(body);
+    else if (win.id === "oicq") this._populateOicqBody(body);
+    else if (win.id === "ranger") this._populateRangerBody(body);
+    else if (win.id === "minesweeper") this._populateMinesweeperBody(body);
+    else if (win.id === "cs15") this._populateCs15Body(body);
+    else if (win.id === "ie6") this._populateIe6Body(body);
+    else if (win.id === "meteor") this._populateMeteorBody(body);
+  }
+
+  private _bindWinButtons(el: HTMLElement, win: WinState): void {
+    el.querySelectorAll<HTMLButtonElement>("[data-win-act]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.winAct!;
+        if (act === "min") {
+          win.minimized = true;
+          el.style.display = "none";
+          this._syncActiveWindowChrome();
+          this._renderTaskbarTabs();
+          this.cb.onPlaySfx("minimize");
+        } else if (act === "max") {
+          win.maximized = !win.maximized;
+          this._syncActiveWindowChrome();
+          this.cb.onPlaySfx("click");
+        } else if (act === "close") {
+          this._closeWindow(win.id);
+        }
+      });
+    });
+  }
+
+  private _populateExplorerBody(body: HTMLElement): void {
+    const addrMap = {
+      root: this.t("我的电脑", "My Computer"),
+      e_drive: "E:\\MHR_Cloud_Works\\",
+      d_games: "D:\\Millennium_Games_2004\\",
+      docs: "C:\\Documents and Settings\\MHR\\My Documents",
+      network: this.t("网上邻居\\跨机房云节点", "My Network Places\\Cloud Nodes"),
+    };
+
+    let mainHtml = "";
+    if (this.explorerFolder === "root") {
+      mainHtml = `
+        <p class="xp-group-heading">${this.t("硬盘驱动器", "Hard Disk Drives")}</p>
+        <div class="xp-drive-grid">
+          <button type="button" class="xp-drive-item" data-exp-go="docs">
+            ${xpSvgIcon("drive")}
+            <div><strong>${this.t("本地磁盘 (C:)", "Local Disk (C:)")}</strong><small>Windows XP SP2 · NTFS</small></div>
+          </button>
+          <button type="button" class="xp-drive-item" data-exp-go="d_games">
+            ${xpSvgIcon("drive")}
+            <div><strong>${this.t("软件与游戏 (D:)", "Games & Tools (D:)")}</strong><small>${this.t("CS1.5 / 流星蝴蝶剑 / 隐藏秘境", "CS1.5 / Meteor / Secret FullDive")}</small></div>
+          </button>
+          <button type="button" class="xp-drive-item" data-exp-go="e_drive">
+            ${xpSvgIcon("drive")}
+            <div><strong>${this.t("本地磁盘 (E:)", "Local Disk (E:)")}</strong><small>${this.t("MHR 云端工坊与项目集", "MHR Cloud Works")}</small></div>
+          </button>
+        </div>
+        <p class="xp-group-heading">${this.t("有可移动存储的设备", "Devices with Removable Storage")}</p>
+        <div class="xp-drive-grid">
+          <button type="button" class="xp-drive-item" data-exp-app="realplayer">
+            ${xpSvgIcon("realplayer")}
+            <div><strong>DVD-RW (F:) 藏经阁</strong><small>The.Time.Machine.2002</small></div>
+          </button>
+        </div>
+      `;
+    } else if (this.explorerFolder === "e_drive" || this.explorerFolder === "network") {
+      mainHtml = `
+        <p class="xp-group-heading">${this.t("本地磁盘 (E:) · MHR 云端工坊与线上服务", "Local Disk (E:) · MHR Cloud Services")}</p>
+        <div class="xp-drive-grid">
+          ${MHR_CLOUD_WORKS.map(
+            (p) => `
+            <a class="xp-drive-item" href="${p.url}" target="${p.url.startsWith("./") ? "_self" : "_blank"}" rel="noopener" style="text-decoration:none">
+              ${xpSvgIcon(p.url.startsWith("./") ? "mydocs" : "network")}
+              <div><strong>${p.name}</strong><small>${p.desc}</small></div>
+            </a>
+          `,
+          ).join("")}
+        </div>
+      `;
+    } else if (this.explorerFolder === "d_games") {
+      mainHtml = `
+        <p class="xp-group-heading">${this.t("千禧经典游戏与隐藏完全潜行秘境 (D:)", "Millennium Classics & Hidden Full-Dive Realm (D:)")}</p>
+        <div class="xp-drive-grid">
+          <button type="button" class="xp-drive-item" data-exp-sao="1">${xpSvgIcon("sao")}<div><strong>${this.t("[隐藏彩蛋] 刀剑神域·第74层.exe", "[Hidden] SAO_Floor74_FullDive.exe")}</strong><small>${this.t("点击潜行进入原版 3D 二刀流实战", "Launch Full 3D Dual-Blades Boss Raid")}</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="cs15">${xpSvgIcon("cs15")}<div><strong>反恐精英 CS 1.5</strong><small>Dust2 反应练枪靶场</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="meteor">${xpSvgIcon("meteor")}<div><strong>流星蝴蝶剑.net</strong><small>孟星魂连招试炼场</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="ranger">${xpSvgIcon("ranger")}<div><strong>金山游侠 V</strong><small>二次元手办内存修改器</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="minesweeper">${xpSvgIcon("mine")}<div><strong>Windows XP 扫雷</strong><small>9×9 经典初级</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="oicq">${xpSvgIcon("oicq")}<div><strong>OICQ 2004 群聊</strong><small>DeepSeek女仆 / Claude / GPT</small></div></button>
+        </div>
+      `;
+    } else {
+      mainHtml = `
+        <p class="xp-group-heading">${this.t("我的文档 · 人间城廓四幕手记", "My Documents · Four Urban Chapters")}</p>
+        <div class="xp-drive-grid">
+          ${journey
+            .map(
+              (ch, idx) => `
+            <div class="xp-drive-item">
+              ${xpSvgIcon("mydocs")}
+              <div><strong>0${idx + 1} · ${ch.title[this.locale].replace(/\n/g, " ")}</strong><small>${ch.footnote[this.locale]}</small></div>
+            </div>
+          `,
+            )
+            .join("")}
+        </div>
+      `;
+    }
+
+    body.innerHTML = `
+      <div class="xp-explorer-toolbar">
+        <button type="button" class="xp-tool-btn" data-exp-go="root">← ${this.t("向上", "Up")}</button>
+        <button type="button" class="xp-tool-btn" data-exp-go="e_drive">${this.t("云端工坊 (E:)", "Works (E:)")}</button>
+        <button type="button" class="xp-tool-btn" data-exp-go="d_games">${this.t("千禧游戏 (D:)", "Games (D:)")}</button>
+        <button type="button" class="xp-tool-btn" data-exp-summon="1">${this.t("召唤 3D 萌宠", "Summon Mascots")}</button>
+      </div>
+      <div class="xp-address-bar">
+        <span>${this.t("地址(D)", "Address")}</span>
+        <div class="xp-address-input">${addrMap[this.explorerFolder]}</div>
+      </div>
+      <div class="xp-explorer-main">
+        <aside class="xp-explorer-side">
+          <div class="xp-side-box">
+            <div class="xp-side-head">${this.t("系统任务", "System Tasks")}</div>
+            <div class="xp-side-links">
+              <button type="button" data-exp-go="root">${this.t("查看系统磁盘", "View Disk Drives")}</button>
+              <button type="button" data-exp-app="ranger">${this.t("金山游侠内存修改", "Mascot Memory Hack")}</button>
+              <button type="button" data-exp-app="oicq">${this.t("与大肥鱼/Claude聊天", "Chat with AI Buddies")}</button>
+            </div>
+          </div>
+          <div class="xp-side-box">
+            <div class="xp-side-head">${this.t("其他位置", "Other Places")}</div>
+            <div class="xp-side-links">
+              <button type="button" data-exp-go="docs">${this.t("我的文档", "My Documents")}</button>
+              <a href="./projects/">${this.t("打开独立项目页 ↗", "Full Projects Page ↗")}</a>
+            </div>
+          </div>
+        </aside>
+        <div class="xp-explorer-content">${mainHtml}</div>
+      </div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>("[data-exp-go]").forEach((b) => {
+      b.addEventListener("click", () => {
+        this.explorerFolder = b.dataset.expGo as typeof this.explorerFolder;
+        this.cb.onPlaySfx("click");
+        this._populateExplorerBody(body);
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-exp-app]").forEach((b) => {
+      b.addEventListener("click", () => {
+        this.openApp(b.dataset.expApp as AppId);
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-exp-sao]").forEach((b) => {
+      b.addEventListener("click", () => {
+        this.cb.onEnterSaoHiddenGame();
+      });
+    });
+
+    body
+      .querySelector("[data-exp-summon]")
+      ?.addEventListener("click", () => this.mascots3D.summonOrCelebrateAll());
+  }
+
+  // ==========================================================================
+  // Application 2: OICQ 2004 AI Mascot Group Chat (Live 3D Mascot Sync!)
+  // ==========================================================================
+
+  private _populateOicqBody(body: HTMLElement): void {
+    body.innerHTML = `
+      <div class="xp-chat-wrap">
+        <div class="xp-chat-roster">
+          <span>${this.t("戳一戳 3D 二次元手办：", "Poke 3D Anime Girls:")}</span>
+          <button type="button" class="xp-roster-chip" style="color:#1b66c9" data-poke="fatfish">DeepSeek女仆娘</button>
+          <button type="button" class="xp-roster-chip" style="color:#b85230" data-poke="claude">Claude大小姐</button>
+          <button type="button" class="xp-roster-chip" style="color:#0d8a6a" data-poke="gpt">GPT白龙前辈</button>
+          <button type="button" class="xp-roster-chip" style="color:#3e56c9" data-poke="gemini">Gemini双马尾</button>
+        </div>
+        <div class="xp-chat-log">
+          <div class="xp-chat-msg">
+            <header style="color:#1b66c9">DeepSeek娘 · 蓝发大肥鱼女仆 (15:00:02)</header>
+            <p>主人下午好呀～大肥鱼女仆给您端来热腾腾的大白米饭啦！对了，我在 D 盘发现了藏起来的《刀剑神域·第74层》程序哦！</p>
+          </div>
+          <div class="xp-chat-msg">
+            <header style="color:#b85230">Claude娘 · 橘金傲娇大小姐 (15:00:05)</header>
+            <p>哼，本小姐刚合上手里的红皮法典。看到半截绿墙裙、白纱窗帘外的梦核天空和银框 HP 显示器，倒确实有 2004 年夏天的味道。</p>
+          </div>
+          <div class="xp-chat-msg">
+            <header style="color:#0d8a6a">GPT娘 · 银发白龙大前辈 (15:00:08)</header>
+            <p>微风吹得龙角痒痒的呢～随时点下面的快捷话题跟我们聊天，或者潜入隐藏的艾恩葛朗特第 74 层玩一局吧！</p>
+          </div>
+        </div>
+        <div class="xp-chat-quick">
+          <button type="button" data-topic="who">${this.t("大肥鱼女仆今天吃几碗饭？", "DeepSeek Maid's rice bowl?")}</button>
+          <button type="button" data-topic="y2k">${this.t("评价这间千禧梦核小屋", "Rate this 2004 Dreamcore room")}</button>
+          <button type="button" data-topic="dance">${this.t("四位美少女全员起跳！", "All 4 Anime Girls Jump!")}</button>
+          <button type="button" data-topic="sao">${this.t("启动隐藏彩蛋：刀剑神域74层", "Launch Hidden SAO Floor 74")}</button>
+        </div>
+        <form class="xp-chat-form">
+          <input type="text" placeholder="${this.t("输入消息与 DeepSeek女仆、Claude大小姐、GPT白龙前辈聊天…", "Message DeepSeek Maid, Claude Ojou & Dragon-Senpai GPT...")}" />
+          <button type="submit">${this.t("发送(S)", "Send")}</button>
+        </form>
+      </div>
+    `;
+
+    const log = body.querySelector<HTMLElement>(".xp-chat-log")!;
+    const appendMsg = (speaker: string, color: string, text: string) => {
+      const now = new Date();
+      const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+      const div = document.createElement("div");
+      div.className = "xp-chat-msg";
+      div.innerHTML = `<header style="color:${color}">${speaker} (${ts})</header><p></p>`;
+      div.querySelector("p")!.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    };
+
+    body.querySelectorAll<HTMLButtonElement>("[data-poke]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.poke as MascotId;
+        this.mascots3D.pokeMascotById(id);
+      });
+    });
+
+    const triggerBanter = (topic: string, userText?: string) => {
+      if (topic === "sao") {
+        this.cb.onEnterSaoHiddenGame();
+        return;
+      }
+      if (userText) {
+        appendMsg("MHR", "#1f3a68", userText);
+      }
+      if (topic === "who") {
+        appendMsg(
+          "DeepSeek女仆娘",
+          "#1b66c9",
+          "只要三大碗热白米饭就能满血开源推理啦！要是去金山游侠V把我的手办比例调成 1.9x，连身后的蓝色大鲸鱼尾巴都会变超大！",
+        );
+        this.mascots3D.pokeMascotById(
+          "fatfish",
+          "大肥鱼女仆给主人添满大白米饭啦！",
+          "DeepSeek Maid served a fresh steaming bowl of white rice!",
+        );
+        setTimeout(() => {
+          appendMsg(
+            "Claude大小姐",
+            "#b85230",
+            "笨蛋女仆别把米粒掉在任务栏上啦！本小姐怀里的红皮精装书可是记满了优雅架构的秘籍✳",
+          );
+          this.mascots3D.pokeMascotById(
+            "claude",
+            "哼，代码审美与架构就交给本小姐吧✳",
+            "Hmph! Leave architecture & taste to this young lady!",
+          );
+        }, 550);
+      } else if (topic === "y2k") {
+        appendMsg(
+          "GPT白龙前辈",
+          "#0d8a6a",
+          "老式半截绿墙裙、绿玻璃板压着的 2004 课程表、转着绿扇叶的小风扇，窗外还是漂浮着七彩肥皂泡的梦核蓝天……真是温柔的旧梦呀。",
+        );
+        this.mascots3D.pokeMascotById(
+          "gpt",
+          "白龙前辈好喜欢这阵 2004 夏日梦核微风～",
+          "Dragon-Senpai adores this 2004 Dreamcore summer breeze~",
+        );
+      } else if (topic === "dance") {
+        appendMsg(
+          "Gemini双马尾",
+          "#3e56c9",
+          "双子星节拍同步！DeepSeek女仆、Claude大小姐、GPT白龙前辈，全员在任务栏上转圈起跳咯✦",
+        );
+        this.mascots3D.summonOrCelebrateAll();
+      } else {
+        const clean = userText ?? "";
+        appendMsg(
+          "DeepSeek女仆娘",
+          "#1b66c9",
+          `收到主人的「${clean}」啦！大肥鱼女仆端稳米饭碗给您行了个女仆礼～`,
+        );
+        this.mascots3D.pokeMascotById(
+          "fatfish",
+          `主人说「${clean.slice(0, 14)}」收到啦！`,
+          `Master's message received loud and clear!`,
+        );
+        setTimeout(() => {
+          appendMsg(
+            "Claude大小姐",
+            "#b85230",
+            "随时都可以用鼠标把我们拎到别的窗口顶上坐着看风景哦！",
+          );
+        }, 500);
+      }
+    };
+
+    body.querySelectorAll<HTMLButtonElement>("[data-topic]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const topic = btn.dataset.topic!;
+        triggerBanter(topic, btn.textContent ?? undefined);
+      });
+    });
+
+    const form = body.querySelector<HTMLFormElement>(".xp-chat-form")!;
+    const input = form.querySelector("input")!;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = "";
+      triggerBanter("custom", val);
+    });
+  }
+
+  // ==========================================================================
+  // Application 3: 金山游侠 V (Live Memory Modifier for 3D Mascots & Post-FX)
+  // ==========================================================================
+
+  private _populateRangerBody(body: HTMLElement): void {
+    const mods = this.mascots3D.getModifiers();
+    const isCrt = this.screenMount.dataset.crt === "true";
+
+    body.innerHTML = `
+      <div class="xp-ranger-body">
+        <div class="xp-ranger-banner">
+          <span>${this.t("目标进程：", "TARGET:")} <strong>XP_Mascots_3D.exe (PID 2004)</strong></span>
+          <code>4 ADDR LOCKED</code>
+        </div>
+        <div class="xp-ranger-table">
+          <div class="xp-ranger-row">
+            <div>
+              <span class="xp-ranger-addr">0x0040FE10</span>
+              <div><strong>${this.t("DeepSeek 大肥鱼女仆手办比例", "DeepSeek Maid Figure Scale")}</strong></div>
+            </div>
+            <div class="xp-ranger-controls">
+              <button type="button" class="xp-ranger-btn ${mods.fatfishScale === 1.0 ? "is-on" : ""}" data-rg-fish="1">1.0x</button>
+              <button type="button" class="xp-ranger-btn ${mods.fatfishScale === 1.45 ? "is-on" : ""}" data-rg-fish="1.45">1.45x</button>
+              <button type="button" class="xp-ranger-btn ${mods.fatfishScale === 1.9 ? "is-on" : ""}" data-rg-fish="1.9">${this.t("1.9x 巨型女仆", "1.9x JUMBO")}</button>
+            </div>
+          </div>
+
+          <div class="xp-ranger-row">
+            <div>
+              <span class="xp-ranger-addr">0x0040FE24</span>
+              <div><strong>${this.t("桌面物理重力常数", "3D Desktop Gravity")}</strong></div>
+            </div>
+            <div class="xp-ranger-controls">
+              <button type="button" class="xp-ranger-btn ${mods.gravityScale === 1.0 ? "is-on" : ""}" data-rg-grav="1">${this.t("标准", "Normal")}</button>
+              <button type="button" class="xp-ranger-btn ${mods.gravityScale < 0.2 ? "is-on" : ""}" data-rg-grav="0.06">${this.t("太空失重", "Zero-G")}</button>
+              <button type="button" class="xp-ranger-btn ${mods.gravityScale > 1.3 ? "is-on" : ""}" data-rg-grav="1.55">${this.t("超弹果冻", "Bouncy")}</button>
+            </div>
+          </div>
+
+          <div class="xp-ranger-row">
+            <div>
+              <span class="xp-ranger-addr">0x0040FE38</span>
+              <div><strong>${this.t("千禧全员狂欢蹦迪模式", "Y2K All-Mascot Rave Party")}</strong></div>
+            </div>
+            <div class="xp-ranger-controls">
+              <button type="button" class="xp-ranger-btn ${mods.raveMode ? "is-on" : ""}" data-rg-rave="toggle">
+                ${mods.raveMode ? this.t("已锁定：全员蹦迪中", "LOCKED: RAVE ON") : this.t("点击激活蹦迪", "ACTIVATE RAVE")}
+              </button>
+            </div>
+          </div>
+
+          <div class="xp-ranger-row">
+            <div>
+              <span class="xp-ranger-addr">0x0040FE4C</span>
+              <div><strong>${this.t("Three.js 显像管扫描线与色散后期", "Three.js CRT Scanline & Prism FX")}</strong></div>
+            </div>
+            <div class="xp-ranger-controls">
+              <button type="button" class="xp-ranger-btn ${isCrt ? "is-on" : ""}" data-rg-crt="toggle">
+                ${isCrt ? this.t("已开启 CRT 滤镜", "CRT SHADER ON") : this.t("原生高清液晶", "NATIVE LCD")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>("[data-rg-fish]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const val = Number(b.dataset.rgFish);
+        this.mascots3D.setModifiers({ fatfishScale: val });
+        this.mascots3D.pokeMascotById(
+          "fatfish",
+          val > 1.5
+            ? "哇啊啊！金山游侠把大肥鱼女仆改成超大号手办啦，端稳米饭碗！"
+            : "女仆手办比例内存地址修改成功～",
+          val > 1.5
+            ? "Whoa!! Kingsoft Ranger scaled DeepSeek Maid into a JUMBO figure!!"
+            : "Figure scale memory address patched!",
+        );
+        this._populateRangerBody(body);
+      });
+    });
+
+    body.querySelectorAll<HTMLButtonElement>("[data-rg-grav]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const g = Number(b.dataset.rgGrav);
+        this.mascots3D.setModifiers({ gravityScale: g });
+        this.cb.onPlaySfx("boing");
+        if (g < 0.2) this.mascots3D.summonOrCelebrateAll();
+        this._populateRangerBody(body);
+      });
+    });
+
+    body.querySelector("[data-rg-rave]")?.addEventListener("click", () => {
+      const next = !this.mascots3D.getModifiers().raveMode;
+      this.mascots3D.setModifiers({ raveMode: next });
+      if (next) this.mascots3D.summonOrCelebrateAll();
+      this._populateRangerBody(body);
+    });
+
+    body.querySelector("[data-rg-crt]")?.addEventListener("click", () => {
+      this.cb.onToggleCrtShader();
+      setTimeout(() => this._populateRangerBody(body), 30);
+    });
+  }
+
+  // ==========================================================================
+  // Application 4: Classic Playable Windows XP Minesweeper (9x9)
+  // ==========================================================================
+
+  private _initMineBoard(safeIdx = -1): void {
+    this.mineCells = Array.from({ length: 81 }, () => ({
+      mine: false,
+      open: false,
+      flag: false,
+      adj: 0,
+    }));
+    this.mineOver = false;
+    this.mineWon = false;
+    this.mineStarted = safeIdx >= 0;
+
+    if (safeIdx >= 0) {
+      let placed = 0;
+      while (placed < 10) {
+        const r = Math.floor(Math.random() * 81);
+        if (r === safeIdx || this.mineCells[r].mine) continue;
+        this.mineCells[r].mine = true;
+        placed++;
+      }
+      for (let i = 0; i < 81; i++) {
+        if (this.mineCells[i].mine) continue;
+        const row = Math.floor(i / 9);
+        const col = i % 9;
+        let count = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = row + dr;
+            const nc = col + dc;
+            if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
+              if (this.mineCells[nr * 9 + nc].mine) count++;
+            }
+          }
+        }
+        this.mineCells[i].adj = count;
+      }
+    }
+  }
+
+  private _revealMineCell(idx: number): void {
+    const cell = this.mineCells[idx];
+    if (!cell || cell.open || cell.flag) return;
+    cell.open = true;
+    if (cell.mine) {
+      this.mineOver = true;
+      this.mineCells.forEach((c) => {
+        if (c.mine) c.open = true;
+      });
+      this.cb.onPlaySfx("error");
+      return;
+    }
+    if (cell.adj === 0) {
+      const row = Math.floor(idx / 9);
+      const col = idx % 9;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
+            this._revealMineCell(nr * 9 + nc);
+          }
+        }
+      }
+    }
+    const unrevealedSafe = this.mineCells.filter((c) => !c.mine && !c.open).length;
+    if (unrevealedSafe === 0 && !this.mineOver) {
+      this.mineWon = true;
+      this.mineOver = true;
+      this.cb.onPlaySfx("victory");
+      this.mascots3D.summonOrCelebrateAll();
+    }
+  }
+
+  private _populateMinesweeperBody(body: HTMLElement): void {
+    if (this.mineCells.length !== 81) this._initMineBoard(-1);
+
+    const renderGrid = () => {
+      const flags = this.mineCells.filter((c) => c.flag).length;
+      const numColors = [
+        "",
+        "#0000ff",
+        "#008000",
+        "#ff0000",
+        "#000080",
+        "#800000",
+        "#008080",
+        "#000000",
+        "#808080",
+      ];
+      body.innerHTML = `
+        <div class="xp-mine-wrap">
+          <div class="xp-mine-hud">
+            <span>${String(Math.max(0, 10 - flags)).padStart(3, "0")}</span>
+            <button type="button" class="xp-mine-reset">${this.mineWon ? "WIN!" : this.mineOver ? "RETRY" : "NEW"}</button>
+            <span>009</span>
+          </div>
+          <div class="xp-mine-grid">
+            ${this.mineCells
+              .map((c, i) => {
+                let txt = "";
+                let col = "#111";
+                if (c.open) {
+                  if (c.mine) txt = "*";
+                  else if (c.adj > 0) {
+                    txt = String(c.adj);
+                    col = numColors[c.adj];
+                  }
+                } else if (c.flag) {
+                  txt = "P";
+                  col = "#c91818";
+                }
+                return `<button type="button" class="xp-mine-cell ${c.open ? "is-open" : ""}" data-mc="${i}" style="color:${col}">${txt}</button>`;
+              })
+              .join("")}
+          </div>
+        </div>
+      `;
+
+      body.querySelector(".xp-mine-reset")?.addEventListener("click", () => {
+        this._initMineBoard(-1);
+        this.cb.onPlaySfx("click");
+        renderGrid();
+      });
+
+      body.querySelectorAll<HTMLButtonElement>("[data-mc]").forEach((btn) => {
+        const idx = Number(btn.dataset.mc);
+        btn.addEventListener("click", () => {
+          if (this.mineOver) return;
+          if (!this.mineStarted) this._initMineBoard(idx);
+          this._revealMineCell(idx);
+          this.cb.onPlaySfx("click");
+          renderGrid();
+        });
+        btn.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (this.mineOver || this.mineCells[idx].open) return;
+          this.mineCells[idx].flag = !this.mineCells[idx].flag;
+          this.cb.onPlaySfx("click");
+          renderGrid();
+        });
+      });
+    };
+
+    renderGrid();
+  }
+
+  // ==========================================================================
+  // Application 5, 6, 7: CS 1.5 Reflex Range, IE6 Millennium Portal & Meteor Blade
+  // ==========================================================================
+
+  private _populateCs15Body(body: HTMLElement): void {
+    const renderCs = () => {
+      body.innerHTML = `
+        <div style="flex:1;background:linear-gradient(180deg,#2c261e 0%,#1a1612 100%);color:#f2b63d;padding:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(242,182,61,0.35);padding-bottom:6px;">
+            <strong>COUNTER-STRIKE 1.5 // DE_DUST2 AIM RANGE</strong>
+            <span>SCORE: <b>${this.csHits}</b></span>
+          </div>
+          <div class="cs-arena" style="flex:1;position:relative;background:radial-gradient(circle at 50% 60%,#c9ad7c 0%,#8c6f46 75%,#4a3822 100%);border:1px solid #8c6d2e;cursor:crosshair;overflow:hidden;">
+            <button type="button" class="cs-target" style="position:absolute;left:${this.csTargetPos.x}%;top:${this.csTargetPos.y}%;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle,#ff3624 0 35%,#fff 36% 62%,#d92616 63% 100%);cursor:crosshair;"></button>
+          </div>
+          <small style="color:#c9b48b">${this.t("点击准星标靶练习甩枪反应！每满 5 分大肥鱼会跳起来喝彩！", "Click the target to practice your 2004 CS 1.5 flick shots!")}</small>
+        </div>
+      `;
+      body.querySelector(".cs-target")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.csHits++;
+        this.csTargetPos = {
+          x: 15 + Math.random() * 70,
+          y: 18 + Math.random() * 64,
+        };
+        this.cb.onPlaySfx("click");
+        if (this.csHits % 5 === 0) {
+          this.mascots3D.pokeMascotById(
+            "fatfish",
+            `好枪法！CS 1.5 靶场已经连中 ${this.csHits} 靶啦！`,
+            `Nice flick shot! ${this.csHits} hits in CS 1.5!`,
+          );
+        }
+        renderCs();
+      });
+    };
+    renderCs();
+  }
+
+  private _populateTtPlayerBody(body: HTMLElement): void {
+    const renderTt = () => {
+      const tracks = [
+        {
+          name: "01. 千禧午后 · 梦核微风 (Dreamcore Poolroom Rhodes)",
+          bpm: "78 BPM · Tape Rhodes + Music Box",
+        },
+        {
+          name: "02. 果冻气泡 · 千禧开机 (Frutiger Aero Y2K Groove)",
+          bpm: "108 BPM · Glassy Marimba + Synth",
+        },
+        {
+          name: "03. 旧梦回廊 · 阈限空间 (Liminal VHS Tape Pad)",
+          bpm: "66 BPM · Warm Analog Drift + Bells",
+        },
+        {
+          name: "04. 微机室的晴天 · 2003 怀旧八音盒 (Campus Music Box)",
+          bpm: "74 BPM · Crystalline Celesta + Pluck",
+        },
+      ];
+      body.innerHTML = `
+        <div style="flex:1;background:linear-gradient(180deg,#182442 0%,#0f172b 100%);color:#d6e9ff;padding:12px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(8,14,28,0.8);border:1px solid #3c65b8;">
+            <div>
+              <div style="color:#7af59b;font-weight:700;">♫ ${tracks[this.rpTrackIdx].name}</div>
+              <small style="color:#8fb2de;">${tracks[this.rpTrackIdx].bpm}</small>
+            </div>
+            <button type="button" class="xp-ranger-btn ${this.rpPlaying ? "is-on" : ""}" data-tt-toggle="1">
+              ${this.rpPlaying ? this.t("❚❚ 播放中", "❚❚ PLAYING") : this.t("▶ 点击播放", "▶ PLAY BGM")}
+            </button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${tracks
+              .map(
+                (tr, idx) => `
+              <button type="button" class="xp-ranger-btn ${idx === this.rpTrackIdx ? "is-on" : ""}" style="text-align:left;padding:7px 10px;" data-tt-sel="${idx}">
+                ${idx === this.rpTrackIdx ? "▶ " : "   "}${tr.name}
+              </button>
+            `,
+              )
+              .join("")}
+          </div>
+          <small style="color:#8da9cc;">${this.t("致敬千千静听 TTPlayer 4.6 · 实时 WebAudio 合成梦核磁带抖动与八音盒和声，桌面 3D 小人与三维音箱将随节拍律动。", "Tribute to TTPlayer 4.6 — Real-time WebAudio Dreamcore tape-warble & celesta synthesizer.")}</small>
+        </div>
+      `;
+
+      body.querySelector("[data-tt-toggle]")?.addEventListener("click", () => {
+        this.rpPlaying = !this.rpPlaying;
+        if (this.rpPlayBtn) this.rpPlayBtn.textContent = this.rpPlaying ? "❚❚" : "▶";
+        this.cb.onMusicStateChange(this.rpPlaying, this.rpTrackIdx, this.rpVolume);
+        renderTt();
+      });
+
+      body.querySelectorAll<HTMLButtonElement>("[data-tt-sel]").forEach((b) => {
+        b.addEventListener("click", () => {
+          this.rpTrackIdx = Number(b.dataset.ttSel);
+          this.rpPlaying = true;
+          const trk = REAL_TRACKS[this.rpTrackIdx];
+          if (this.rpTitleEl) this.rpTitleEl.textContent = `▶ ${trk.file}`;
+          if (this.rpPlayBtn) this.rpPlayBtn.textContent = "❚❚";
+          this.cb.onMusicStateChange(true, this.rpTrackIdx, this.rpVolume);
+          this.mascots3D.pokeMascotById(
+            "fatfish",
+            `千千静听已切换至梦核曲目 0${this.rpTrackIdx + 1}～噗噜！`,
+            `TTPlayer switched to Dreamcore Track 0${this.rpTrackIdx + 1}!`,
+          );
+          renderTt();
+        });
+      });
+    };
+    renderTt();
+  }
+
+  private _populateIe6Body(body: HTMLElement): void {
+    body.innerHTML = `
+      <div class="xp-explorer-toolbar">
+        <button type="button" class="xp-tool-btn" data-ie-act="mascots">✦ ${this.t("召唤 3D 萌宠", "Summon Mascots")}</button>
+        <button type="button" class="xp-tool-btn" data-ie-act="ttplayer">♫ ${this.t("梦核电台", "Dreamcore Radio")}</button>
+        <button type="button" class="xp-tool-btn" data-ie-act="edrive">${this.t("云端工坊 (E:)", "Cloud Works (E:)")}</button>
+        <a class="xp-tool-btn" href="./projects/" style="text-decoration:none">${this.t("独立项目总览 ↗", "Projects Atlas ↗")}</a>
+      </div>
+      <div class="xp-address-bar">
+        <span>${this.t("地址(D)", "Address")}</span>
+        <div class="xp-address-input">http://zh.mhrpedia.org/wiki/MHR_Millennium_Atlas</div>
+      </div>
+      <div style="flex:1;background:#f9f9f9;display:flex;overflow:hidden;">
+        <aside style="width:136px;background:#f3f3f3;border-right:1px solid #aaaaaa;padding:10px 8px;font-size:12px;color:#222;flex-shrink:0;">
+          <div style="font-weight:700;color:#0b3c8c;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #ccc;">MHRpedia 百科</div>
+          <div style="line-height:1.8;color:#002bb8;">
+            <div>· ${this.t("首页 · 2004", "Main Page")}</div>
+            <div>· ${this.t("人间城廓四幕", "Urban Chapters")}</div>
+            <div>· ${this.t("云端服务矩阵", "Cloud Services")}</div>
+            <div>· ${this.t("三维桌面伙伴", "3D AI Mascots")}</div>
+          </div>
+        </aside>
+        <div style="flex:1;background:#ffffff;padding:12px 16px;overflow-y:auto;color:#111;">
+          <h3 style="margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid #aaa;font-family:Georgia,serif;font-weight:400;font-size:18px;">
+            MHR — ${this.t("千禧神经桌面与微缩城廓图志", "Millennium Neural Desktop & Personal Atlas")}
+          </h3>
+          <p style="margin:0 0 10px;line-height:1.55;color:#252525;">
+            ${this.t("欢迎来到 MHRpedia（自由的千禧个人百科）。上卷以钢笔淡彩构筑四幕微缩城廓，下卷经 NerveGear 跃迁进入 2004 千禧书房电脑：搭载梦核合成器 BGM、线上云端工坊与破屏跳出的四位三维伙伴（大肥鱼、Claude、GPT 与 Gemini）。", "Welcome to MHRpedia. Volume I paints a miniature urban atlas; Volume II dives into a 2004 Dreamcore bedroom computer running Windows XP, procedural Dreamcore BGM, live cloud works, and 3D pop-out AI buddies.")}
+          </p>
+          <p class="xp-group-heading">${this.t("线上云端服务与开源基建", "Live Cloud Infrastructure & Works")}</p>
+          <div class="xp-drive-grid">
+            ${MHR_CLOUD_WORKS.map(
+              (w) => `
+              <a class="xp-drive-item" href="${w.url}" target="${w.url.startsWith("./") ? "_self" : "_blank"}" rel="noopener" style="text-decoration:none">
+                ${xpSvgIcon("ie6")}
+                <div><strong>${w.name}</strong><small>${w.addr}</small></div>
+              </a>
+            `,
+            ).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+    body
+      .querySelector("[data-ie-act='mascots']")
+      ?.addEventListener("click", () => this.mascots3D.summonOrCelebrateAll());
+    body
+      .querySelector("[data-ie-act='ttplayer']")
+      ?.addEventListener("click", () => this.openApp("ttplayer"));
+    body
+      .querySelector("[data-ie-act='edrive']")
+      ?.addEventListener("click", () => {
+        this.explorerFolder = "e_drive";
+        this.openApp("explorer");
+      });
+  }
+
+  private _populateMeteorBody(body: HTMLElement): void {
+    body.innerHTML = `
+      <div style="flex:1;background:linear-gradient(180deg,#122238 0%,#0b1320 100%);color:#d6ecff;padding:12px;display:flex;flex-direction:column;gap:9px;overflow-y:auto;">
+        <strong style="color:#78e2ff;">昱泉国际《流星蝴蝶剑.net》 · 钟乳洞四方阵出招表</strong>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+          <button type="button" class="xp-ranger-btn" data-mb="凤舞九天 (←→↑A)">长剑绝学 · 凤舞九天</button>
+          <button type="button" class="xp-ranger-btn" data-mb="威震八方 (↓↓↑A)">长枪破防 · 威震八方</button>
+          <button type="button" class="xp-ranger-btn" data-mb="血残气丧 (↑↓↓A)">匕首暗杀 · 血残气丧</button>
+          <button type="button" class="xp-ranger-btn" data-mb="大悲赋 (←→↓A)">锤系大招 · 大悲赋</button>
+        </div>
+        <p style="margin:0;color:#9bbad9;line-height:1.45;">${this.t("点击任意招式按钮，桌面的三维小人们会在屏幕前替你演练喝彩！", "Click any classic 2002 martial arts combo to see the 3D mascots cheer!")}</p>
+      </div>
+    `;
+    body.querySelectorAll<HTMLButtonElement>("[data-mb]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const move = btn.dataset.mb!;
+        this.mascots3D.pokeMascotById(
+          "gpt",
+          `怒气已满！使出绝招——${move}！`,
+          `Rage 100%! Unleashing ${move}!`,
+        );
+      });
+    });
+  }
+
+  // ==========================================================================
+  // Per-Frame Sync with 3D Monitor Projection & 3D Mascots Overlay
+  // ==========================================================================
+
+  private _showMascotSpeechBubble(
+    name: string,
+    accent: string,
+    text: string,
+    x: number,
+    y: number,
+  ): void {
+    clearTimeout(this.bubbleTimer);
+    const clampedX = Math.max(138, Math.min(window.innerWidth - 138, x));
+    const clampedY = Math.max(64, Math.min(window.innerHeight - 40, y));
+    this.mascotBubbleEl.style.left = `${clampedX.toFixed(1)}px`;
+    this.mascotBubbleEl.style.top = `${clampedY.toFixed(1)}px`;
+    this.mascotBubbleEl.innerHTML = `<strong style="color:${accent}">[${name}]</strong><span></span>`;
+    this.mascotBubbleEl.querySelector("span")!.textContent = text;
+    this.mascotBubbleEl.dataset.visible = "true";
+
+    this.bubbleTimer = window.setTimeout(() => {
+      this.mascotBubbleEl.dataset.visible = "false";
+    }, 4200);
+  }
+
+  private _updateClock(): void {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    this.clockEl.textContent = `${hh}:${mm}`;
+  }
+
+  updateFrame(
+    proj: MillenniumScreenProjection,
+    time: number,
+    rawDt: number,
+    beatLevel: number,
+  ): void {
+    this.lastProj = proj;
+
+    this.screenMount.dataset.power = String(proj.powerOn);
+    this.screenMount.dataset.crt = String(proj.crtFilter);
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (vw !== this.lastScreenW || vh !== this.lastScreenH) {
+      this.lastScreenW = vw;
+      this.lastScreenH = vh;
+      this.css3dRenderer.setSize(vw, vh);
+      this.mascots3D.resize(vw, vh);
+    }
+
+    // Sync Three.js CSS3DRenderer camera to exact 3D pose of WildernessStage!
+    // In 3/4 Bedroom Diorama view, Windows XP tilts in true 3D inside the silver HP monitor;
+    // in Focus view, it aligns fronto-parallel at crisp native 1024x768!
+    const scaleX = proj.screenWorldW / 1024;
+    const scaleY = proj.screenWorldH / 820;
+    this.css3dObject.scale.set(scaleX, scaleY, scaleX);
+    this.css3dObject.position.set(0, proj.screenWorldY, proj.screenWorldZ);
+    this.css3dObject.rotation.set(proj.screenTiltX, 0, 0);
+
+    this.css3dCamera.fov = proj.camFov;
+    this.css3dCamera.aspect = vw / Math.max(1, vh);
+    this.css3dCamera.position.set(proj.camX, proj.camY, proj.camZ);
+    this.css3dCamera.quaternion.set(
+      proj.camQuat[0],
+      proj.camQuat[1],
+      proj.camQuat[2],
+      proj.camQuat[3],
+    );
+    this.css3dCamera.updateProjectionMatrix();
+    this.css3dCamera.updateMatrixWorld(true);
+    this.css3dRenderer.render(this.css3dScene, this.css3dCamera);
+
+    // Update RealPlayer live 60fps cinema / audio spectrum frame
+    this._renderRealPlayerFrame(time, rawDt);
+
+    // Collect normalized XP window ledges (0..1) so 3D mascots perch accurately at ANY 3D orbit!
+    const ledges: XpWindowLedge[] = [];
+    let highest: WinState | null = null;
+    for (const w of this.windows.values()) {
+      if (!w.minimized && (!highest || w.z > highest.z)) highest = w;
+    }
+    for (const w of this.windows.values()) {
+      if (w.minimized || w.maximized) continue;
+      ledges.push({
+        id: w.id,
+        uLeft: w.leftPct / 100,
+        uRight: (w.leftPct + w.widthPct) / 100,
+        vTop: w.topPct / 100,
+        focused: w === highest,
+      });
+    }
+
+    this.mascots3D.setBeatLevel(this.rpPlaying ? beatLevel : 0);
+    this.mascots3D.syncLayout(proj, ledges);
+    this.mascots3D.updateAndRender(time, rawDt);
+  }
+
+  dispose(): void {
+    clearTimeout(this.bubbleTimer);
+    clearInterval(this.clockTimer);
+    window.removeEventListener("pointermove", this._onGlobalPointerMove);
+    window.removeEventListener("pointerup", this._onGlobalPointerUp);
+    this.mascots3D.dispose();
+    this.rootEl.remove();
+  }
+}

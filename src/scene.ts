@@ -4,7 +4,8 @@ import { InkComposer, createInkMaterial } from "./illustration";
 import { PigmentParticles } from "./particles";
 import { createLandmarks } from "./landmarks";
 import { createCity } from "./city";
-import { WildernessStage } from "./wilderness";
+import type { WildernessStage, SaoGameSnapshot, SaoSfxCue } from "./wilderness";
+import type { WildernessStage as SaoRaidStage } from "./sao-raid-stage";
 import { cameraEase, frameSeconds, journeyWash, smooth } from "./motion";
 import { Lamplight } from "./lighting";
 import { ChapterDirector } from "./choreography";
@@ -20,6 +21,12 @@ export interface WorldOptions {
   onFailure: () => void;
   onCamera: (x: number, z: number, progress: number) => void;
   onAction: (chapter: number, playing: boolean) => void;
+  onWildernessReady?: (loaded: boolean) => void;
+  onWildernessWalk?: (walk: number) => void;
+  onWildernessInteract?: (notice: { zh: string; en: string }) => void;
+  onSwordMenu?: () => void;
+  onSaoState?: (snapshot: SaoGameSnapshot) => void;
+  onSaoSfx?: (cue: SaoSfxCue) => void;
   pins: HTMLElement[];
   motion: boolean;
   effects: boolean;
@@ -31,7 +38,7 @@ export interface WorldOptions {
 export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: false,
+    antialias: true,
     powerPreference: "high-performance",
   });
   const scene = new THREE.Scene(),
@@ -128,12 +135,116 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   scene.add(birds);
 
   // =========================================================================
-  // Volume II: Full-Window Real-Time 3D Misty Grass Wilderness ("山海旷野")
+  // Volume II: defer combat geometry until the portal is approached.
   // =========================================================================
-  const wilderness = new WildernessStage(
-    renderer.capabilities.maxSamples,
-    () => request(),
-  );
+  let wilderness: WildernessStage | undefined;
+  let wildernessPromise: Promise<WildernessStage | undefined> | undefined;
+  let saoRaid: SaoRaidStage | undefined;
+  let saoRaidPromise: Promise<SaoRaidStage | undefined> | undefined;
+  let saoRaidActive = false;
+  let arenaPaused = false,
+    inspecting = false,
+    reversed = false;
+  let order: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+  const touches = new Map<number, { start: number; dy: number }>();
+  let twoFinger = false;
+  let pendingOvercast = false;
+  let pendingSaoOvercast = false;
+  let pendingWalk = 0;
+  let lastReportedWalk = -1;
+  let prewarmTimer = 0;
+
+  function activeCelestialStage(): WildernessStage | SaoRaidStage | undefined {
+    return saoRaidActive ? saoRaid : wilderness;
+  }
+
+  function ensureSaoRaid(): Promise<SaoRaidStage | undefined> {
+    if (disposed) return Promise.resolve(undefined);
+    if (saoRaid) return Promise.resolve(saoRaid);
+    if (saoRaidPromise) return saoRaidPromise;
+    saoRaidPromise = import("./sao-raid-stage")
+      .then(({ WildernessStage: RaidStage }) => {
+        if (disposed) return undefined;
+        const stage = new RaidStage(
+          renderer.capabilities.maxSamples,
+          () => {
+            if (disposed) return;
+            request();
+          },
+          (notice) => {
+            if (disposed) return;
+            options.onWildernessInteract?.(notice);
+          },
+        );
+        stage.onSfx = (cue) => {
+          if (!disposed && saoRaidActive) options.onSaoSfx?.(cue);
+        };
+        if (pendingSaoOvercast) stage.toggleMood();
+        stage.suspendCombat(!saoRaidActive || arenaPaused, inspecting);
+        stage.setSwordHand(reversed);
+        stage.skillOrder = order;
+        stage.resize(width, height, wildernessDpr);
+        saoRaid = stage;
+        request();
+        return stage;
+      })
+      .catch((err) => {
+        console.warn("Failed to load SaoRaidStage", err);
+        saoRaidPromise = undefined;
+        return undefined;
+      });
+    return saoRaidPromise;
+  }
+
+  function ensureActiveCelestialStage(): Promise<
+    WildernessStage | SaoRaidStage | undefined
+  > {
+    return saoRaidActive ? ensureSaoRaid() : ensureWilderness();
+  }
+
+  function ensureWilderness(): Promise<WildernessStage | undefined> {
+    if (disposed) return Promise.resolve(undefined);
+    if (wilderness) return Promise.resolve(wilderness);
+    if (wildernessPromise) return wildernessPromise;
+    options.onWildernessReady?.(false);
+    wildernessPromise = import("./wilderness")
+      .then(({ WildernessStage }) => {
+        if (disposed) return undefined;
+        const stage = new WildernessStage(
+          renderer.capabilities.maxSamples,
+          () => {
+            if (disposed) return;
+            options.onWildernessReady?.(true);
+            request();
+          },
+          (notice) => {
+            if (disposed) return;
+            options.onWildernessInteract?.(notice);
+          },
+        );
+        stage.onSfx = (cue) => {
+          if (!disposed && !saoRaidActive) options.onSaoSfx?.(cue);
+        };
+        if (pendingOvercast) stage.toggleMood();
+        stage.suspendCombat(arenaPaused, inspecting);
+        stage.setSwordHand(reversed);
+        stage.skillOrder = order;
+        if (pendingWalk > 0.01) stage.setWalkTarget(pendingWalk);
+        stage.resize(width, height, wildernessDpr);
+        wilderness = stage;
+        if (stage.assetLoaded) {
+          options.onWildernessReady?.(true);
+        }
+        request();
+        return stage;
+      })
+      .catch((err) => {
+        console.warn("Failed to load WildernessStage", err);
+        wildernessPromise = undefined;
+        return undefined;
+      });
+    return wildernessPromise;
+  }
 
   // =========================================================================
   // Camera, Interaction & Cross-Realm Mist Portal State
@@ -144,11 +255,20 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     projected = new THREE.Vector3(),
     cursorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -4.5),
     worldCursor = new THREE.Vector3(999, 999, 999);
+  function computeWildernessDpr(w: number, h: number): number {
+    const rawDpr = Math.min(devicePixelRatio || 1, w < 700 ? 1.5 : 1.75);
+    const maxPixels = 2_350_000;
+    const budgetDpr = Math.sqrt(maxPixels / Math.max(1, w * h));
+    return Math.max(0.75, Math.min(rawDpr, budgetDpr));
+  }
+
   let width = innerWidth,
     height = innerHeight,
     cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75),
-    wildernessDpr = Math.min(devicePixelRatio, width < 700 ? 1.65 : 2.5),
+    wildernessDpr = computeWildernessDpr(width, height),
     dpr = options.realm === "celestial" ? wildernessDpr : cityDpr,
+    pinsHiddenInCelestial = false,
+    lastCursor = "",
     frame = 0,
     disposed = false,
     contextLost = false;
@@ -161,7 +281,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     time = 0,
     last = performance.now(),
     reveal = 0,
-    chapter = options.realm === "celestial" ? Math.max(0, options.initialChapter) : options.initialChapter,
+    chapter =
+      options.realm === "celestial"
+        ? Math.max(0, options.initialChapter)
+        : options.initialChapter,
     mapMode = false,
     detail = false,
     hover = -1,
@@ -174,12 +297,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     toFov = camera.fov;
   let cameraProgress = 1,
     drag = false,
+    downButton = 0,
     dragDistance = 0,
     startX = 0,
     startY = 0,
     lastX = 0,
     lastY = 0,
     isTouch = false,
+    touchWalkedInDrag = false,
     orbit = 0,
     targetOrbit = 0,
     tilt = 0,
@@ -277,8 +402,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   camera.lookAt(look);
 
   function syncActiveDpr() {
-    const targetDpr =
-      renderedRealm === "celestial" ? wildernessDpr : cityDpr;
+    const targetDpr = renderedRealm === "celestial" ? wildernessDpr : cityDpr;
     if (Math.abs(dpr - targetDpr) > 0.001) {
       dpr = targetDpr;
       renderer.setPixelRatio(dpr);
@@ -290,7 +414,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     width = innerWidth;
     height = innerHeight;
     cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75);
-    wildernessDpr = Math.min(devicePixelRatio, width < 700 ? 1.65 : 2.5);
+    wildernessDpr = computeWildernessDpr(width, height);
     dpr = renderedRealm === "celestial" ? wildernessDpr : cityDpr;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -299,7 +423,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     composer.resize(width, height, cityDpr);
     pigments?.resize(width, height, cityDpr);
     cityLamplight.resize(width, height, cityDpr);
-    wilderness.resize(width, height, wildernessDpr);
+    wilderness?.resize(width, height, wildernessDpr);
+    saoRaid?.resize(width, height, wildernessDpr);
     if (realm === "city") setDestination();
     request();
   }
@@ -312,6 +437,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       return;
     }
     chapter = index;
+    if (index >= 3) void ensureWilderness();
     director.visit(index, motion);
     mapMode = false;
     detail = false;
@@ -332,7 +458,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
     if (nextRealm === "celestial") {
       chapter = 0;
-      wilderness.resetWalk();
+      pendingWalk = 0;
+      lastReportedWalk = 0;
+      options.onWildernessWalk?.(0);
+      wilderness?.resetWalk();
+      void ensureWilderness();
       // Drift camera gently forward into morning mist before unveiling Wilderness
       fromPos.copy(camera.position);
       fromLook.copy(look);
@@ -367,15 +497,21 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (!hit) worldCursor.set(999, 999, 999);
   }
 
+  function setCursorIfChanged(next: string) {
+    if (next !== lastCursor) {
+      lastCursor = next;
+      canvas.style.cursor = next;
+    }
+  }
+
   function pick(e: PointerEvent) {
     pointer.set((e.clientX / width) * 2 - 1, (-e.clientY / height) * 2 + 1);
     if (renderedRealm === "celestial") {
-      const hitInteractive = wilderness.onPointerMove(pointer);
-      canvas.style.cursor = drag
-        ? "grabbing"
-        : hitInteractive
-          ? "pointer"
-          : "grab";
+      const stage = activeCelestialStage();
+      stage?.queuePointer(pointer);
+      setCursorIfChanged(
+        drag ? "grabbing" : stage?.hoveredInteractive ? "pointer" : "grab",
+      );
       return;
     }
     updateCursorWorld();
@@ -389,23 +525,52 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       options.onHover(h);
       highlightIndex = h;
     }
-    canvas.style.cursor = h >= 0 ? "pointer" : drag ? "grabbing" : "grab";
+    setCursorIfChanged(h >= 0 ? "pointer" : drag ? "grabbing" : "grab");
   }
 
   function onMove(e: PointerEvent) {
+    if (twoFinger) {
+      const touch = touches.get(e.pointerId);
+      if (touch) touch.dy = e.clientY - touch.start;
+      if (touches.size === 2 && [...touches.values()].every((t) => t.dy > 51))
+        options.onSwordMenu?.();
+      return;
+    }
     pointer.set((e.clientX / width) * 2 - 1, (-e.clientY / height) * 2 + 1);
     if (drag) {
       const dx = e.clientX - lastX,
         dy = e.clientY - lastY;
       if (
+        isTouch &&
+        renderedRealm === "celestial" &&
+        portalProgress >= 0.82 &&
+        Math.abs(e.clientY - startY) > Math.abs(e.clientX - startX) * 1.15
+      ) {
+        const stage = activeCelestialStage();
+        if (stage) {
+          const walkDelta = -dy / Math.max(220, height * 0.42);
+          if (
+            walkDelta > 0 ||
+            stage.targetWalk > 0.005 ||
+            stage.walkProgress > 0.05
+          ) {
+            stage.stepWalk(walkDelta);
+            if (!saoRaidActive) {
+              pendingWalk = stage.targetWalk;
+              options.onWildernessWalk?.(pendingWalk);
+            }
+            touchWalkedInDrag = true;
+          }
+        }
+      } else if (
         !isTouch ||
         Math.abs(e.clientX - startX) >= Math.abs(e.clientY - startY) * 0.85
       ) {
         if (renderedRealm === "celestial") {
           targetOrbit = THREE.MathUtils.clamp(
-            targetOrbit + dx * 0.0012,
-            -0.32,
-            0.32,
+            targetOrbit + dx * 0.0032,
+            -0.86,
+            0.86,
           );
           targetTilt = THREE.MathUtils.clamp(targetTilt + dy * 0.015, -4, 4);
         } else {
@@ -416,7 +581,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       dragDistance += Math.abs(dx) + Math.abs(dy);
       lastX = e.clientX;
       lastY = e.clientY;
-      canvas.style.cursor = "grabbing";
+      setCursorIfChanged("grabbing");
       request();
     } else {
       pick(e);
@@ -424,9 +589,29 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     }
   }
 
+  function onContextMenu(e: MouseEvent) {
+    if (renderedRealm === "celestial") {
+      e.preventDefault();
+    }
+  }
+
   function onDown(e: PointerEvent) {
+    if (renderedRealm === "celestial") {
+      if (arenaPaused) return;
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, { start: e.clientY, dy: 0 });
+        if (touches.size >= 2) {
+          canvas.setPointerCapture(e.pointerId);
+          twoFinger = true;
+          drag = false;
+          return;
+        }
+      }
+    }
     drag = true;
+    downButton = e.button;
     isTouch = e.pointerType === "touch";
+    touchWalkedInDrag = false;
     dragDistance = 0;
     startX = lastX = e.clientX;
     startY = lastY = e.clientY;
@@ -438,9 +623,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     pointer.set(0, 0);
     worldCursor.set(999, 999, 999);
     if (renderedRealm === "celestial") {
-      wilderness.onPointerLeave();
-      targetOrbit = 0;
-      targetTilt = 0;
+      activeCelestialStage()?.onPointerLeave();
     }
     hover = highlightIndex = -1;
     options.onHover(-1);
@@ -453,9 +636,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     if (portalProgress < 0.82) return;
 
     if (realm === "celestial") {
-      if (!wilderness.stepWalk(direction * 0.24)) {
+      const stage = activeCelestialStage();
+      if (!stage) {
+        void ensureActiveCelestialStage();
+        return;
+      }
+      if (!stage.stepWalk(direction * 0.24)) {
         lastWheelStepAt = now;
         options.onRealmChange("city", 3);
+      } else if (!saoRaidActive) {
+        pendingWalk = stage.targetWalk;
+        options.onWildernessWalk?.(pendingWalk);
       }
       request();
       return;
@@ -476,16 +667,33 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   }
 
   function onUp(e: PointerEvent) {
+    touches.delete(e.pointerId);
+    if (twoFinger) {
+      if (touches.size === 0) twoFinger = false;
+      return;
+    }
     if (e.type !== "pointercancel" && drag) {
       const totalDx = e.clientX - startX,
         totalDy = e.clientY - startY;
       if (dragDistance < 8) {
         if (renderedRealm === "celestial") {
-          pointer.set(
-            (e.clientX / width) * 2 - 1,
-            (-e.clientY / height) * 2 + 1,
-          );
-          if (wilderness.onClick(pointer)) request();
+          const stage = activeCelestialStage();
+          if (downButton === 2) {
+            stage?.triggerAction("dodge");
+            request();
+          } else {
+            pointer.set(
+              (e.clientX / width) * 2 - 1,
+              (-e.clientY / height) * 2 + 1,
+            );
+            if (stage?.onClick(pointer)) {
+              if (!saoRaidActive) {
+                pendingWalk = stage.targetWalk;
+                options.onWildernessWalk?.(pendingWalk);
+              }
+              request();
+            }
+          }
         } else {
           pick(e);
           if (hover >= 0) options.onSelect(hover);
@@ -497,39 +705,51 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         Math.abs(totalDy) > 52 &&
         Math.abs(totalDy) > Math.abs(totalDx) * 1.35
       ) {
-        stepNavigation(totalDy < 0 ? 1 : -1);
+        if (renderedRealm === "celestial") {
+          if (!touchWalkedInDrag && totalDy > 64) {
+            stepNavigation(-1);
+          }
+        } else {
+          stepNavigation(totalDy < 0 ? 1 : -1);
+        }
       }
     }
     drag = false;
-    if (renderedRealm === "celestial") {
-      targetOrbit = 0;
-      targetTilt = 0;
-    }
-    canvas.style.cursor =
+    touchWalkedInDrag = false;
+    setCursorIfChanged(
       renderedRealm === "celestial"
-        ? wilderness.hoveredInteractive
+        ? activeCelestialStage()?.hoveredInteractive
           ? "pointer"
           : "grab"
         : hover >= 0
           ? "pointer"
-          : "grab";
+          : "grab",
+    );
     if (canvas.hasPointerCapture(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
   }
 
   function onWheel(e: WheelEvent) {
     e.preventDefault();
-    if (detail) return;
+    if (detail || arenaPaused) return;
     if (realm === "celestial") {
       if (portalProgress < 0.82) return;
+      const stage = activeCelestialStage();
+      if (!stage) {
+        void ensureActiveCelestialStage();
+        return;
+      }
       const step = THREE.MathUtils.clamp(e.deltaY * 0.0022, -0.28, 0.28);
       if (Math.abs(step) < 0.002) return;
-      if (!wilderness.stepWalk(step)) {
+      if (!stage.stepWalk(step)) {
         const now = performance.now();
         if (now - lastWheelStepAt >= 650) {
           lastWheelStepAt = now;
           options.onRealmChange("city", 3);
         }
+      } else if (!saoRaidActive) {
+        pendingWalk = stage.targetWalk;
+        options.onWildernessWalk?.(pendingWalk);
       }
       request();
       return;
@@ -575,7 +795,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     const raw = frameSeconds(now, last),
       dt = Math.min(raw, 0.05);
     last = now;
-    if (motion) time += dt;
+    if (motion && !(renderedRealm === "celestial" && arenaPaused)) time += dt;
     timeUniform.value = time;
     composer.material.uniforms.uTime.value = time;
 
@@ -604,38 +824,64 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
     if (renderedRealm === "celestial") {
       // =====================================================================
-      // Render Full-Bleed 100vw x 100vh Real-Time 3D Misty Wilderness Stage
+      // Render the full-viewport combat stage
       // =====================================================================
-      options.pins.forEach((el) => {
-        el.style.opacity = "0";
-        el.style.pointerEvents = "none";
-        el.tabIndex = -1;
-        el.setAttribute("aria-hidden", "true");
-      });
-      wilderness.update(
-        time,
-        raw,
-        motion,
-        softPointer,
-        orbit,
-        tilt,
-        portalVeil,
-      );
-      wilderness.render(renderer);
-
-      if (!readySent) {
-        readySent = true;
-        options.onReady();
+      if (!pinsHiddenInCelestial) {
+        pinsHiddenInCelestial = true;
+        options.pins.forEach((el) => {
+          el.style.opacity = "0";
+          el.style.pointerEvents = "none";
+          el.tabIndex = -1;
+          el.setAttribute("aria-hidden", "true");
+        });
       }
-      options.onCamera(
-        wilderness.camera.position.x,
-        wilderness.camera.position.z,
-        Math.min(1, portalProgress),
-      );
+      const activeStage = activeCelestialStage();
+      if (activeStage) {
+        activeStage.update(
+          time,
+          raw,
+          motion,
+          softPointer,
+          orbit,
+          tilt,
+          portalVeil,
+        );
+        if (!drag) {
+          setCursorIfChanged(
+            activeStage.hoveredInteractive ? "pointer" : "grab",
+          );
+        }
+        activeStage.render(renderer);
+        if (!arenaPaused || inspecting || !readySent)
+          options.onSaoState?.(activeStage.getGameSnapshot() as SaoGameSnapshot);
+        if (
+          !saoRaidActive &&
+          Math.abs(activeStage.walkProgress - lastReportedWalk) > 0.002
+        ) {
+          lastReportedWalk = activeStage.walkProgress;
+          options.onWildernessWalk?.(activeStage.walkProgress);
+        }
+
+        if (!readySent) {
+          readySent = true;
+          options.onReady();
+        }
+        options.onCamera(
+          activeStage.camera.position.x,
+          activeStage.camera.position.z,
+          Math.min(1, portalProgress),
+        );
+      } else {
+        void ensureActiveCelestialStage();
+        renderer.setRenderTarget(null);
+        renderer.setClearColor(0x7ec0f8, 1);
+        renderer.clear(true, true, false);
+      }
     } else {
       // =====================================================================
       // Render Hand-Drawn Miniature Urban City
       // =====================================================================
+      pinsHiddenInCelestial = false;
       cameraProgress = Math.min(1, cameraProgress + (motion ? raw / 2.7 : 1));
       const t = cameraProgress,
         tween = cameraEase(t);
@@ -788,7 +1034,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       composer.render(renderer, scene, highlightScene, camera);
 
       const lampStrength =
-        Math.max(composer.material.uniforms.uEffects.value, twilightVal * 0.95) *
+        Math.max(
+          composer.material.uniforms.uEffects.value,
+          twilightVal * 0.95,
+        ) *
         (1 + twilightVal * 0.55) *
         (1 - blueprintVal * 0.45) *
         (1 - composer.material.uniforms.uTravel.value) *
@@ -858,6 +1107,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       }
     }
 
+    // The opaque dive owns its own RAF and FBO. Leave a rendered frame
+    // behind the overlay, then wake the arena on completion or resize.
+    if (
+      arenaPaused &&
+      !inspecting &&
+      renderedRealm === "celestial" &&
+      activeCelestialStage() &&
+      portalProgress >= 1
+    )
+      return;
+
     const settlingControls =
       Math.abs(orbit - targetOrbit) > 0.0005 ||
       Math.abs(tilt - targetTilt) > 0.002 ||
@@ -868,7 +1128,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       motion ||
       cameraProgress < 1 ||
       portalProgress < 1 ||
-      wilderness.isSettling ||
+      (renderedRealm === "celestial" &&
+        (activeCelestialStage()?.isSettling ?? false)) ||
+      (renderedRealm === "celestial" && !activeCelestialStage()) ||
       reveal < 1.2 ||
       settlingControls
     )
@@ -876,6 +1138,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   }
 
   canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("contextmenu", onContextMenu);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("pointerup", onUp);
@@ -884,28 +1147,151 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   canvas.addEventListener("webglcontextlost", onLost);
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", visibility);
+  if (options.realm === "celestial" || options.initialChapter >= 3) {
+    void ensureWilderness();
+  } else {
+    prewarmTimer = window.setTimeout(() => {
+      if (!disposed) void import("./wilderness").catch(() => {});
+    }, 2200);
+  }
   resize();
   request();
   return {
     select,
     setRealm,
-    toggleWildernessMood() {
-      const dawn = wilderness.toggleMood();
+    preloadWilderness() {
+      void ensureWilderness();
+    },
+    isWildernessAssetReady() {
+      return wilderness?.assetLoaded ?? false;
+    },
+    async setSaoRaidMode(active: boolean) {
+      if (saoRaidActive === active) return;
+      saoRaidActive = active;
+      orbit = targetOrbit = 0;
+      tilt = targetTilt = 0;
+      drag = false;
+      twoFinger = false;
+      touches.clear();
+      if (active) {
+        wilderness?.suspendCombat(true, false);
+        const stage = await ensureSaoRaid();
+        stage?.suspendCombat(arenaPaused, inspecting);
+      } else {
+        saoRaid?.suspendCombat(true, false);
+        wilderness?.suspendCombat(arenaPaused, false);
+      }
       request();
-      return dawn;
+    },
+    isSaoRaidMode() {
+      return saoRaidActive;
+    },
+    toggleWildernessMood() {
+      if (saoRaidActive) {
+        pendingSaoOvercast = saoRaid
+          ? saoRaid.toggleMood()
+          : !pendingSaoOvercast;
+        request();
+        return pendingSaoOvercast;
+      }
+      pendingOvercast = wilderness ? wilderness.toggleMood() : !pendingOvercast;
+      request();
+      return pendingOvercast;
     },
     toggleApproachHalo() {
+      void ensureWilderness();
+      if (!wilderness) {
+        pendingWalk = pendingWalk < 0.65 ? 1.0 : 0.0;
+        options.onWildernessWalk?.(pendingWalk);
+        return pendingWalk > 0.5;
+      }
       const approaching = wilderness.toggleApproachHalo();
+      pendingWalk = wilderness.targetWalk;
+      options.onWildernessWalk?.(pendingWalk);
       request();
       return approaching;
     },
     getWildernessWalk() {
-      return wilderness.walkProgress;
+      return wilderness ? wilderness.walkProgress : pendingWalk;
+    },
+    setWildernessWalk(value: number) {
+      pendingWalk = THREE.MathUtils.clamp(value, 0, 1);
+      void ensureWilderness();
+      wilderness?.setWalkTarget(pendingWalk);
+      options.onWildernessWalk?.(pendingWalk);
+      request();
     },
     stepWilderness(delta: number) {
+      if (!wilderness) {
+        void ensureWilderness();
+        if (delta < 0 && pendingWalk <= 0.005) return false;
+        pendingWalk = THREE.MathUtils.clamp(pendingWalk + delta, 0, 1);
+        options.onWildernessWalk?.(pendingWalk);
+        return true;
+      }
       const stayed = wilderness.stepWalk(delta);
+      pendingWalk = wilderness.targetWalk;
+      options.onWildernessWalk?.(pendingWalk);
       request();
       return stayed;
+    },
+    setPortraitView(closeUp: boolean) {
+      activeCelestialStage()?.setPortraitView(closeUp);
+      request();
+    },
+    stepInspectOrbit(dx: number, dy = 0) {
+      targetOrbit += dx * 0.0045;
+      targetTilt = THREE.MathUtils.clamp(targetTilt + dy * 0.012, -3.5, 3.5);
+      request();
+    },
+    setSwordMenu(paused: boolean, preview = false) {
+      if (arenaPaused !== paused) last = performance.now();
+      arenaPaused = paused;
+      inspecting = preview;
+      if (!preview) {
+        targetOrbit = THREE.MathUtils.clamp(targetOrbit, -0.86, 0.86);
+      }
+      drag = false;
+      twoFinger = false;
+      touches.clear();
+      activeCelestialStage()?.suspendCombat(paused, preview);
+      request();
+    },
+    setLoadout(swap: boolean, skills: (0 | 1 | 2 | 3)[]) {
+      order = skills;
+      reversed = swap;
+      if (wilderness) {
+        wilderness.skillOrder = order;
+        wilderness.setSwordHand(swap);
+      }
+      if (saoRaid) {
+        saoRaid.skillOrder = order;
+        saoRaid.setSwordHand(swap);
+      }
+      request();
+    },
+    triggerSaoAction(
+      action:
+        | 0
+        | 1
+        | 2
+        | 3
+        | "attack"
+        | "dodge"
+        | "heal"
+        | "overdrive"
+        | "temper"
+        | "buyCrystal"
+        | "restart",
+    ) {
+      void ensureActiveCelestialStage().then((stage) => {
+        stage?.triggerAction(action);
+        request();
+      });
+    },
+    setSaoMove(dx: number, dz: number) {
+      activeCelestialStage()?.setExternalMove(dx, dz);
+      request();
     },
     act() {
       if (motion && realm === "city") director.play(chapter, time);
@@ -948,10 +1334,12 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     },
     dispose() {
       disposed = true;
+      clearTimeout(prewarmTimer);
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibility);
       canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("contextmenu", onContextMenu);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("pointerup", onUp);
@@ -976,7 +1364,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       composer.dispose();
       pigments?.dispose();
       cityLamplight.dispose();
-      wilderness.dispose();
+      wilderness?.dispose();
+      saoRaid?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

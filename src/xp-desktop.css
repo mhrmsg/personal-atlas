@@ -1,0 +1,1651 @@
+/* ==========================================================================
+   Millennium Windows XP (Luna Blue) Diegetic Screen & Y2K Applications
+   --------------------------------------------------------------------------
+   Mounted pixel-accurately inside the 3D HP TCO '03 silver-bezel LCD panel.
+   ========================================================================== */
+
+.xp-stage-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.xp-stage-layer[hidden] {
+  display: none !important;
+}
+
+/* Foreground 3D Mascots WebGL Canvas (sits ABOVE Windows XP windows!) */
+.xp-mascot-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 16;
+  pointer-events: none;
+}
+
+/* Floating 3D Mascot Speech Bubbles above the monitor & windows */
+.xp-mascot-bubble {
+  position: fixed;
+  z-index: 19;
+  max-width: 256px;
+  padding: 7px 11px 8px;
+  background: #ffffe4;
+  color: #16181c;
+  border: 1px solid #3c3a2e;
+  border-radius: 7px;
+  box-shadow: 2px 3px 10px rgba(12, 20, 36, 0.24);
+  font-family: Tahoma, "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 12px;
+  line-height: 1.42;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 14px));
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xp-mascot-bubble[data-visible="false"] {
+  opacity: 0;
+}
+
+.xp-mascot-bubble strong {
+  display: inline-block;
+  margin-right: 5px;
+  font-weight: 700;
+}
+
+.xp-mascot-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 10px;
+  height: 10px;
+  background: #ffffe4;
+  border-right: 1px solid #3c3a2e;
+  border-bottom: 1px solid #3c3a2e;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* ==========================================================================
+   Exact Projected 4:3 LCD Screen Aperture inside HP TCO '03 Bezel
+   ========================================================================== */
+
+.xp-css3d-host {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.xp-screen-mount {
+  width: 1024px;
+  height: 820px;
+  overflow: hidden;
+  pointer-events: auto;
+  background: #0b4fa8;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 14, 24, 0.65),
+    inset 0 2px 10px rgba(0, 0, 0, 0.28);
+  font-family: Tahoma, "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 12px;
+  color: #11151c;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+}
+
+.xp-screen-mount[data-power="false"] .xp-desktop-surface {
+  opacity: 0;
+  pointer-events: none;
+  filter: brightness(2.5) contrast(1.8);
+  transform: scaleY(0.008);
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease;
+}
+
+.xp-desktop-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transform-origin: center center;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease,
+    filter 0.35s ease;
+}
+
+.xp-screen-mount[data-shutting-down="true"] .xp-desktop-surface {
+  filter: saturate(0.18) brightness(0.75);
+}
+
+/* Optional OSD Hardware CRT / LCD Subpixel Scanline & Glass Glare Overlay */
+.xp-lcd-glass-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  background:
+    url("/assets/wilderness/monitor/shadow-compressed.png") center / 100% 100% no-repeat,
+    linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.085) 0%,
+      rgba(255, 255, 255, 0.015) 28%,
+      transparent 48%,
+      rgba(120, 200, 255, 0.03) 100%
+    );
+}
+
+.xp-lcd-glass-fx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/assets/wilderness/monitor/smudges.jpg") center / cover no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0.11;
+}
+
+.xp-screen-mount[data-crt="true"] .xp-lcd-glass-fx {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 40, 40, 0.035) 0px,
+      rgba(40, 255, 80, 0.035) 1px,
+      rgba(40, 110, 255, 0.035) 2px,
+      transparent 3px
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 62%,
+      rgba(6, 14, 28, 0.28) 100%
+    );
+}
+
+/* Wallpaper Canvas */
+.xp-wallpaper-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+}
+
+/* Rubber-band Desktop Drag Selection Box */
+.xp-rubber-band {
+  position: absolute;
+  z-index: 4;
+  border: 1px dotted #d8ecff;
+  background: rgba(28, 108, 228, 0.26);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Windows XP Desktop Icons Grid (4 Columns, Crisp Vector Craft + Shortcut Arrow)
+   ========================================================================== */
+
+.xp-icon-grid {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  bottom: 36px;
+  z-index: 3;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(6, minmax(64px, 1fr));
+  grid-auto-columns: 74px;
+  gap: 2px 6px;
+  align-content: start;
+  pointer-events: none;
+}
+
+.xp-desktop-icon {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 4px 3px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: center;
+}
+
+.xp-desktop-icon:hover {
+  background: rgba(45, 130, 245, 0.22);
+  border-color: rgba(168, 214, 255, 0.42);
+}
+
+.xp-desktop-icon.is-selected,
+.xp-desktop-icon:focus-visible {
+  outline: none;
+  background: rgba(14, 88, 208, 0.56);
+  border: 1px dotted rgba(220, 238, 255, 0.9);
+}
+
+.xp-icon-art {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  filter: drop-shadow(1px 2px 2px rgba(0, 18, 48, 0.45));
+}
+
+.xp-icon-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Canonical XP Bottom-Left White Shortcut Arrow Badge */
+.xp-shortcut-badge {
+  position: absolute;
+  left: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  background: #ffffff;
+  border: 1px solid #2b4c7e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xp-shortcut-badge svg {
+  width: 8px;
+  height: 8px;
+}
+
+.xp-icon-label {
+  font-size: 12px;
+  line-height: 1.18;
+  color: #ffffff;
+  text-shadow:
+    1px 1px 1px rgba(0, 10, 28, 0.92),
+    0 0 3px rgba(0, 18, 48, 0.78);
+  max-width: 70px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   Windows Layer & Classic XP Luna / Y2K RealPlayer Chrome
+   ========================================================================== */
+
+.xp-windows-layer {
+  position: absolute;
+  inset: 0 0 30px 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.xp-window {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  background: #ece9d8;
+  border: 2px solid #0054e3;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  box-shadow:
+    0 10px 28px rgba(4, 18, 46, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.xp-window.is-inactive {
+  border-color: #7a96df;
+}
+
+.xp-window.is-maximized {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0;
+}
+
+.xp-titlebar {
+  height: 27px;
+  padding: 0 6px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: linear-gradient(
+    180deg,
+    #0997ff 0%,
+    #0053ee 14%,
+    #0050ee 52%,
+    #0641c4 88%,
+    #0036ad 100%
+  );
+  color: #ffffff;
+  cursor: move;
+  flex-shrink: 0;
+}
+
+.xp-window.is-inactive .xp-titlebar {
+  background: linear-gradient(
+    180deg,
+    #9db9eb 0%,
+    #7b99df 18%,
+    #7693dc 82%,
+    #6582ce 100%
+  );
+}
+
+.xp-title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.xp-title-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.xp-title-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.xp-title-text {
+  font-weight: 700;
+  font-size: 12px;
+  text-shadow: 1px 1px 1px rgba(0, 14, 52, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xp-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.xp-win-btn {
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid #ffffff;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4b89ff 0%, #1655d6 60%, #0d3fa8 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.xp-win-btn:hover {
+  filter: brightness(1.14);
+}
+
+.xp-win-btn.is-close {
+  background: linear-gradient(180deg, #f27c63 0%, #d94327 58%, #b3260e 100%);
+}
+
+.xp-win-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.xp-win-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ece9d8;
+  color: #16181d;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   1. Canonical 2004 Silver-Blue RealPlayer Skin (Matches Reference Photo!)
+   ========================================================================== */
+
+.xp-window.is-realplayer {
+  background: linear-gradient(180deg, #eef3fa 0%, #d4dfec 100%);
+  border: 1px solid #6b809b;
+  border-radius: 10px;
+  box-shadow:
+    0 14px 32px rgba(5, 22, 50, 0.46),
+    inset 0 1px 0 #ffffff;
+}
+
+.rp-header {
+  height: 30px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #f7faff 0%, #dbe5f2 55%, #c8d5e7 100%);
+  border-bottom: 1px solid #a8b9cf;
+  cursor: move;
+}
+
+.rp-brand-menus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rp-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #18447e;
+  letter-spacing: -0.01em;
+}
+
+.rp-logo svg {
+  width: 18px;
+  height: 18px;
+}
+
+.rp-menubar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #2b384a;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rp-menubar span {
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+
+.rp-menubar span:hover {
+  background: rgba(34, 98, 196, 0.14);
+}
+
+.rp-win-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rp-win-btns button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #96a8c0;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #fbfdff, #cfdbe9);
+  color: #32435a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rp-win-btns button:hover {
+  background: #ffffff;
+}
+
+.rp-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 165px;
+  margin: 0 7px;
+  background: #05070b;
+  border: 1px solid #1a222e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.rp-video-canvas {
+  width: 100%;
+  height: 82%;
+  display: block;
+}
+
+.rp-track-overlay {
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  display: flex;
+  gap: 4px;
+}
+
+.rp-track-pill {
+  padding: 2px 7px;
+  font-size: 12px;
+  background: rgba(14, 24, 42, 0.72);
+  color: #cfe6ff;
+  border: 1px solid rgba(132, 188, 255, 0.35);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.rp-track-pill.is-active {
+  background: rgba(148, 224, 68, 0.25);
+  color: #d6ff96;
+  border-color: rgba(175, 245, 95, 0.72);
+}
+
+/* Iconic Lime-Chartreuse Status Bar ("现在播放 ▶ The.Time.Machine.2002") */
+.rp-lime-bar {
+  height: 23px;
+  margin: 4px 7px 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(180deg, #d7f893 0%, #b5ea56 50%, #9fd83e 100%);
+  border: 1px solid #7fb22d;
+  border-radius: 3px;
+  color: #1f3b08;
+  font-size: 12px;
+}
+
+.rp-now-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-now-badge {
+  font-weight: 700;
+  padding-right: 6px;
+  border-right: 1px solid rgba(36, 72, 10, 0.28);
+}
+
+.rp-now-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-codec {
+  padding: 0 4px;
+  border: 1px solid rgba(36, 72, 10, 0.35);
+  border-radius: 2px;
+  font-size: 12px;
+}
+
+/* Glossy Round Green Play/Pause & Transport Strip */
+.rp-transport {
+  height: 36px;
+  padding: 2px 10px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #edf3fa 0%, #d5e0ee 100%);
+}
+
+.rp-play-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #598f18;
+  background: radial-gradient(circle at 35% 28%, #ebffb8 0%, #a5e842 52%, #6fb818 100%);
+  color: #1e3b06;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow:
+    0 2px 5px rgba(20, 42, 10, 0.25),
+    inset 0 1px 1px #ffffff;
+  flex-shrink: 0;
+}
+
+.rp-play-btn:hover {
+  filter: brightness(1.06);
+}
+
+.rp-round-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #8ea2bc;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #d3dfed 75%, #b9c9dd 100%);
+  color: #26384f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rp-round-btn:hover {
+  background: #ffffff;
+}
+
+.rp-scrubber {
+  flex: 1;
+  height: 16px;
+  accent-color: #6fb818;
+  cursor: pointer;
+}
+
+.rp-vol-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  flex-shrink: 0;
+}
+
+.rp-vol-wrap input {
+  width: 52px;
+  accent-color: #7cc423;
+  cursor: pointer;
+}
+
+.rp-footer-tabs {
+  height: 22px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(180deg, #dde7f3 0%, #c4d3e6 100%);
+  border-top: 1px solid #b3c4d9;
+  color: #24456e;
+  font-size: 12px;
+}
+
+.rp-footer-tabs button {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: #1f487c;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rp-footer-tabs button:hover {
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   2. Windows XP Explorer ("我的电脑 / 本地磁盘 E: · MHR 云端工坊")
+   ========================================================================== */
+
+.xp-explorer-toolbar {
+  height: 30px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #efede0;
+  border-bottom: 1px solid #d4d0c2;
+}
+
+.xp-tool-btn {
+  padding: 2px 8px;
+  border: 1px solid #b8b4a6;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #e5e2d3 100%);
+  color: #1c222b;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.xp-tool-btn:hover {
+  border-color: #316ac5;
+  background: #f5f9ff;
+}
+
+.xp-address-bar {
+  height: 24px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #efede0;
+  border-bottom: 1px solid #c8c4b6;
+  font-size: 12px;
+}
+
+.xp-address-input {
+  flex: 1;
+  height: 19px;
+  padding: 0 6px;
+  background: #ffffff;
+  border: 1px solid #7f9db9;
+  display: flex;
+  align-items: center;
+  color: #142030;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.xp-explorer-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: #ffffff;
+}
+
+.xp-explorer-side {
+  width: 152px;
+  padding: 10px 8px;
+  background: linear-gradient(180deg, #7ba2e7 0%, #6375d6 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.xp-side-box {
+  background: #d6dff7;
+  border: 1px solid #ffffff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.xp-side-head {
+  padding: 4px 8px;
+  background: linear-gradient(90deg, #ffffff 0%, #c6d3f7 100%);
+  color: #215dc6;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.xp-side-links {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xp-side-links button,
+.xp-side-links a {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  text-align: left;
+  color: #1c4db2;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.xp-side-links button:hover,
+.xp-side-links a:hover {
+  text-decoration: underline;
+}
+
+.xp-explorer-content {
+  flex: 1;
+  padding: 10px 12px;
+  overflow-y: auto;
+}
+
+.xp-group-heading {
+  font-weight: 700;
+  font-size: 12px;
+  color: #1d4aa8;
+  padding-bottom: 4px;
+  margin: 0 0 8px;
+  border-bottom: 1px solid #95bdee;
+}
+
+.xp-drive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.xp-drive-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #dce6f5;
+  border-radius: 4px;
+  background: #fafcff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.xp-drive-item:hover {
+  background: #eef5ff;
+  border-color: #7daeff;
+}
+
+.xp-drive-item svg {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.xp-drive-item strong {
+  display: block;
+  font-size: 12px;
+  color: #162338;
+}
+
+.xp-drive-item small {
+  display: block;
+  font-size: 12px;
+  color: #55667d;
+}
+
+/* ==========================================================================
+   3. OICQ 2004 AI Mascot Group Chat ("千禧桌面萌宠群 · 大肥鱼/Claude/GPT/Gemini")
+   ========================================================================== */
+
+.xp-chat-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #edf4fc;
+}
+
+.xp-chat-roster {
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #dcebff 0%, #c4dcfb 100%);
+  border-bottom: 1px solid #9abce8;
+  flex-wrap: wrap;
+}
+
+.xp-roster-chip {
+  padding: 2px 8px;
+  border: 1px solid rgba(30, 82, 160, 0.35);
+  border-radius: 3px;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.xp-roster-chip:hover {
+  background: #f2f8ff;
+}
+
+.xp-chat-log {
+  flex: 1;
+  padding: 8px 10px;
+  overflow-y: auto;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.xp-chat-msg {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.xp-chat-msg header {
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+
+.xp-chat-msg p {
+  margin: 0;
+  padding: 4px 8px;
+  background: #f3f7fd;
+  border-left: 3px solid #3a82e8;
+  color: #19212c;
+}
+
+.xp-chat-quick {
+  padding: 5px 8px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  background: #e6effa;
+  border-top: 1px solid #bfd4ee;
+}
+
+.xp-chat-quick button {
+  padding: 2px 7px;
+  font-size: 12px;
+  border: 1px solid #8fb2de;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #1e4682;
+  cursor: pointer;
+}
+
+.xp-chat-quick button:hover {
+  background: #eef6ff;
+}
+
+.xp-chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #dce9f8;
+  border-top: 1px solid #b8cfe9;
+}
+
+.xp-chat-form input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #7f9db9;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.xp-chat-form button {
+  padding: 0 12px;
+  height: 26px;
+  border: 1px solid #1b56b5;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4b94ff 0%, #1d62d8 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   4. 金山游侠 V (Kingsoft Ranger V Memory Modifier for 3D Mascots & Shaders!)
+   ========================================================================== */
+
+.xp-ranger-body {
+  flex: 1;
+  padding: 10px 12px;
+  background: #172236;
+  color: #dcebff;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+}
+
+.xp-ranger-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #1f3c73 0%, #28559e 100%);
+  border: 1px solid #5388d8;
+  font-size: 12px;
+}
+
+.xp-ranger-banner code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: #88ff9e;
+}
+
+.xp-ranger-table {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.xp-ranger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  background: rgba(12, 20, 34, 0.72);
+  border: 1px solid #335284;
+}
+
+.xp-ranger-addr {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: #ffd369;
+}
+
+.xp-ranger-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xp-ranger-btn {
+  padding: 3px 8px;
+  font-size: 12px;
+  border: 1px solid #5889d4;
+  background: #213e70;
+  color: #eaf3ff;
+  cursor: pointer;
+}
+
+.xp-ranger-btn.is-on {
+  background: #2f8f4e;
+  border-color: #83f2a4;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   5. Classic Minesweeper & CS 1.5 Target Mini-Range
+   ========================================================================== */
+
+.xp-mine-wrap {
+  flex: 1;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #d8d4c4;
+}
+
+.xp-mine-hud {
+  width: 198px;
+  padding: 4px 8px;
+  background: #c0c0c0;
+  border: 2px inset #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-weight: 700;
+  font-size: 14px;
+  color: #cc0000;
+}
+
+.xp-mine-reset {
+  padding: 1px 8px;
+  font-size: 12px;
+  border: 2px outset #ffffff;
+  background: #dcdcdc;
+  color: #151515;
+  cursor: pointer;
+}
+
+.xp-mine-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 22px);
+  grid-template-rows: repeat(9, 22px);
+  border: 3px inset #ffffff;
+  background: #bdbdbd;
+}
+
+.xp-mine-cell {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  border: 2px outset #ffffff;
+  background: #c8c8c8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xp-mine-cell.is-open {
+  border: 1px solid #9e9e9e;
+  background: #dedede;
+}
+
+/* ==========================================================================
+   Canonical Windows XP Luna Taskbar, Start Menu & Tray Balloon
+   ========================================================================== */
+
+.xp-taskbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30px;
+  z-index: 50;
+  display: flex;
+  align-items: stretch;
+  background: linear-gradient(
+    180deg,
+    #3168d5 0%,
+    #4993e6 8%,
+    #245edb 18%,
+    #2258d1 82%,
+    #1941a5 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.xp-start-btn {
+  width: 94px;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-top-right-radius: 11px;
+  border-bottom-right-radius: 11px;
+  background: linear-gradient(
+    180deg,
+    #81d479 0%,
+    #44ae3c 14%,
+    #379931 55%,
+    #287d23 90%,
+    #1d5e19 100%
+  );
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 1px 1px 2px rgba(8, 42, 8, 0.85);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow:
+    2px 0 5px rgba(8, 28, 68, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  flex-shrink: 0;
+}
+
+.xp-start-btn:hover,
+.xp-start-btn[aria-expanded="true"] {
+  filter: brightness(1.08);
+}
+
+.xp-start-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.xp-quick-launch {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border-right: 1px solid rgba(13, 42, 108, 0.55);
+}
+
+.xp-ql-btn {
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xp-ql-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.xp-ql-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.xp-task-tabs {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 5px;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.xp-task-tab {
+  flex: 0 1 154px;
+  min-width: 68px;
+  padding: 0 8px;
+  border: 1px solid #1642a4;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4b8cf5 0%, #3575e3 50%, #2a66d1 100%);
+  color: #ffffff;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.xp-task-tab.is-active {
+  background: linear-gradient(180deg, #1b4bb5 0%, #1943a3 60%, #2151bd 100%);
+  border-color: #0d2e7a;
+  box-shadow: inset 1px 1px 3px rgba(6, 18, 52, 0.65);
+}
+
+.xp-task-tab svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.xp-lang-badge {
+  align-self: center;
+  padding: 1px 5px;
+  margin-right: 5px;
+  background: #1b50bd;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 2px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.xp-systray {
+  padding: 0 9px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(
+    180deg,
+    #189ff2 0%,
+    #0e8be6 18%,
+    #0d85de 84%,
+    #0a68b8 100%
+  );
+  border-left: 1px solid #10499e;
+  box-shadow: inset 1px 1px 0 rgba(164, 224, 255, 0.45);
+  color: #ffffff;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.xp-tray-icon {
+  width: 18px;
+  height: 18px;
+  padding: 1px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xp-tray-icon:hover {
+  filter: brightness(1.2);
+}
+
+.xp-tray-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.xp-tray-clock {
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 1px 1px 1px rgba(0, 28, 68, 0.65);
+}
+
+/* ==========================================================================
+   Two-Column Windows XP Luna Start Menu
+   ========================================================================== */
+
+.xp-start-menu {
+  position: absolute;
+  left: 0;
+  bottom: 30px;
+  width: 348px;
+  z-index: 65;
+  background: #ffffff;
+  border: 2px solid #1b56c9;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  box-shadow: 4px 6px 22px rgba(4, 18, 48, 0.48);
+  overflow: hidden;
+}
+
+.xp-start-menu[hidden] {
+  display: none !important;
+}
+
+.xp-start-header {
+  height: 54px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(180deg, #2166de 0%, #3b82f2 12%, #1954c5 100%);
+  color: #ffffff;
+}
+
+.xp-user-avatar {
+  width: 38px;
+  height: 38px;
+  border: 2px solid #dcebff;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #5cc2ff 0%, #1d5fd6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 18, 48, 0.35);
+}
+
+.xp-user-avatar svg {
+  width: 26px;
+  height: 26px;
+}
+
+.xp-start-header strong {
+  font-size: 14px;
+  text-shadow: 1px 1px 2px rgba(0, 18, 56, 0.75);
+}
+
+.xp-start-columns {
+  display: grid;
+  grid-template-columns: 1.12fr 0.88fr;
+  border-top: 2px solid #f58a27;
+}
+
+.xp-start-col-left {
+  padding: 6px 5px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xp-start-col-right {
+  padding: 6px 5px;
+  background: #d3e5fa;
+  border-left: 1px solid #9abce8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xp-start-item {
+  padding: 5px 7px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #1a2434;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.xp-start-item:hover {
+  background: #316ac5;
+  color: #ffffff;
+}
+
+.xp-start-item:hover small {
+  color: #dcebff;
+}
+
+.xp-start-item svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.xp-start-item small {
+  display: block;
+  font-size: 12px;
+  color: #66758a;
+}
+
+.xp-start-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: linear-gradient(90deg, transparent, #c5d4ea, transparent);
+}
+
+.xp-start-footer {
+  height: 36px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: linear-gradient(180deg, #3c81f0 0%, #1d57c6 100%);
+  color: #ffffff;
+}
+
+.xp-footer-act {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+
+.xp-footer-act:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.xp-footer-badge {
+  width: 20px;
+  height: 20px;
+  border: 1px solid #ffffff;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xp-footer-badge.is-logoff {
+  background: linear-gradient(180deg, #ffb84d 0%, #e07b12 100%);
+}
+
+.xp-footer-badge.is-shutdown {
+  background: linear-gradient(180deg, #f56e53 0%, #c92b14 100%);
+}
+
+/* ==========================================================================
+   Yellow System Tray Notification Balloon & Desktop Context Menu & Shutdown
+   ========================================================================== */
+
+.xp-tray-balloon {
+  position: absolute;
+  right: 12px;
+  bottom: 38px;
+  width: 266px;
+  z-index: 60;
+  padding: 8px 10px 9px;
+  background: #ffffe1;
+  color: #16181c;
+  border: 1px solid #2b2922;
+  border-radius: 7px;
+  box-shadow: 2px 3px 10px rgba(0, 14, 38, 0.32);
+  font-size: 12px;
+  line-height: 1.42;
+}
+
+.xp-tray-balloon[hidden] {
+  display: none !important;
+}
+
+.xp-balloon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  margin-bottom: 3px;
+  color: #1b3f8b;
+}
+
+.xp-balloon-close {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid #9c9884;
+  border-radius: 2px;
+  background: #fffdf0;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.xp-context-menu {
+  position: absolute;
+  z-index: 75;
+  min-width: 168px;
+  padding: 3px;
+  background: #ffffff;
+  border: 1px solid #7b8ea8;
+  box-shadow: 3px 4px 12px rgba(0, 14, 38, 0.32);
+}
+
+.xp-context-menu[hidden] {
+  display: none !important;
+}
+
+.xp-context-menu button {
+  width: 100%;
+  padding: 5px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  font-size: 12px;
+  color: #161c26;
+  cursor: pointer;
+}
+
+.xp-context-menu button:hover {
+  background: #316ac5;
+  color: #ffffff;
+}
+
+/* Windows XP Classic Turn Off Computer Modal */
+.xp-shutdown-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 85;
+  background: rgba(10, 20, 44, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xp-shutdown-modal[hidden] {
+  display: none !important;
+}
+
+.xp-shutdown-box {
+  width: 306px;
+  background: linear-gradient(180deg, #5a7edc 0%, #3a60c4 100%);
+  border: 2px solid #0e2e7c;
+  border-radius: 6px;
+  color: #ffffff;
+  box-shadow: 0 12px 32px rgba(0, 10, 30, 0.55);
+  overflow: hidden;
+}
+
+.xp-shutdown-top,
+.xp-shutdown-bot {
+  height: 36px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #0e328c;
+  font-weight: 700;
+}
+
+.xp-shutdown-choices {
+  padding: 20px 16px;
+  display: flex;
+  justify-content: space-around;
+  border-top: 2px solid #8cb2ff;
+  border-bottom: 1px solid #8cb2ff;
+}
+
+.xp-shutdown-choice {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.xp-shutdown-choice span {
+  width: 32px;
+  height: 32px;
+  border: 2px solid #ffffff;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 14, 42, 0.4);
+}
+
+/* Responsive compact tweaks when monitor zooms out to Desk Panorama */
+@media (max-width: 820px) {
+  .xp-icon-grid {
+    grid-auto-columns: 64px;
+    gap: 1px 2px;
+  }
+  .xp-explorer-side {
+    width: 118px;
+  }
+  .xp-start-menu {
+    width: 292px;
+  }
+}

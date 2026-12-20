@@ -16,11 +16,11 @@ const { previewBlockReason } = await import(
 );
 assert.equal(previewBlockReason("https:", "https://sub.mhrmsg.com/"), null);
 assert.equal(
-  previewBlockReason("http:", "http://154.17.226.98:8317/management.html"),
+  previewBlockReason("http:", "http://179.255.146.69:8317/management.html"),
   null,
 );
 assert.match(
-  previewBlockReason("https:", "http://154.17.226.98:8317/management.html"),
+  previewBlockReason("https:", "http://179.255.146.69:8317/management.html"),
   /HTTP/,
 );
 assert.ok(previewBlockReason("https:", "javascript:alert(1)"));
@@ -95,7 +95,7 @@ function inspectAsset(relative) {
   if (visited.has(normalized)) return;
   visited.add(normalized);
   assert.ok(
-    !/(?:three|scene|main)-[^/]+\.(?:js|css)$/.test(normalized),
+    !/(?:three|scene|main|wilderness)-[^/]+\.(?:js|css)$/.test(normalized),
     "Projects must not import the 3D app",
   );
   const source = read(`dist/${normalized}`);
