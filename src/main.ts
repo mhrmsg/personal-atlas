@@ -461,7 +461,7 @@ function launchSaoLinkStartDive() {
   diveActive = true;
   syncXpVisibility();
   world?.setSwordMenu(true);
-  world?.setWildernessWalk(0.16);
+  world?.setWildernessWalk(0.06);
   sharedSaoAudio.stopDreamcoreBgm();
   sharedSaoAudio.stopArenaAmbience();
   if (navigator.userActivation?.hasBeenActive) void sharedSaoAudio.unlock();
@@ -469,8 +469,8 @@ function launchSaoLinkStartDive() {
   const onDiveFinished = () => {
     diveActive = false;
     world?.setSwordMenu(false);
-    // Smooth Henry-Heffernan / Yuming-style 3/4 childhood room diorama -> monitor screen dolly!
-    world?.setWildernessWalk(0.92);
+    // Smooth Three.js-Journey / Yuming-style 3/4 childhood bedroom diorama -> HP monitor screen dolly!
+    world?.setWildernessWalk(0.96);
     syncSaoAudioControls();
     syncXpVisibility();
     if (realm === "celestial") {
@@ -1348,6 +1348,13 @@ function render() {
     },
     onEnterSaoHiddenGame: () => {
       void enterSaoHiddenGame();
+    },
+    onZoomToMonitor: () => {
+      world?.setWildernessWalk(0.96);
+      showWildernessToast({
+        zh: "已推近至千禧 Windows XP 屏幕 · 点击银色显示器边框可拉开全景",
+        en: "FOCUSED ON WINDOWS XP · CLICK MONITOR BEZEL EDGE TO PULL BACK",
+      });
     },
     onAudioToggle: () => {
       q<HTMLButtonElement>(".sao-audio-toggle").click();

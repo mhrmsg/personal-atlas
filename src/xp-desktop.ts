@@ -25,6 +25,7 @@ export interface XpDesktopCallbacks {
   onReplayLinkStart: () => void;
   onReturnToCity: () => void;
   onEnterSaoHiddenGame: () => void;
+  onZoomToMonitor?: () => void;
   onAudioToggle: () => void;
   isAudioEnabled: () => boolean;
   onPlaySfx: (
@@ -555,9 +556,11 @@ export class MillenniumXpSystem {
     this.screenMount.className = "xp-screen-mount";
     this.screenMount.dataset.power = "true";
     this.screenMount.dataset.crt = "false";
+    this.screenMount.dataset.viewMode = "focus";
 
     this.screenMount.innerHTML = `
         <div class="xp-desktop-surface">
+          <button type="button" class="xp-zoom-shield" aria-label="${this.t("点击推近操作千禧电脑", "Click monitor to zoom in")}"></button>
           <canvas class="xp-wallpaper-canvas" width="1024" height="820"></canvas>
           <div class="xp-rubber-band" hidden></div>
           <div class="xp-icon-grid" role="list"></div>
@@ -645,12 +648,20 @@ export class MillenniumXpSystem {
     this.css3dHostEl.appendChild(this.css3dRenderer.domElement);
 
     this.css3dObject = new CSS3DObject(this.screenMount);
-    const scaleX = (1280 / 900) / 1024;
-    const scaleY = (1024 / 900) / 820;
+    const scaleX = 0.60 / 1024;
+    const scaleY = 0.48 / 820;
     this.css3dObject.scale.set(scaleX, scaleY, scaleX);
-    this.css3dObject.position.set(0, 950 / 900, 255 / 900);
+    this.css3dObject.position.set(0, 0.42, -0.16);
     this.css3dObject.rotation.set(-3 * (Math.PI / 180), 0, 0);
     this.css3dScene.add(this.css3dObject);
+
+    this.screenMount
+      .querySelector<HTMLButtonElement>(".xp-zoom-shield")
+      ?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.cb.onPlaySfx("click");
+        this.cb.onZoomToMonitor?.();
+      });
 
     this.wallpaperCanvas = this.screenMount.querySelector(".xp-wallpaper-canvas")!;
     this.iconGridEl = this.screenMount.querySelector(".xp-icon-grid")!;
@@ -2632,6 +2643,7 @@ export class MillenniumXpSystem {
 
     this.screenMount.dataset.power = String(proj.powerOn);
     this.screenMount.dataset.crt = String(proj.crtFilter);
+    this.screenMount.dataset.viewMode = proj.viewMode;
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;

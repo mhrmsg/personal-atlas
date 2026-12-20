@@ -808,7 +808,7 @@ export class XpMascotStage3D {
   }
 
   private _actorBaseUnit(a: MascotActor): number {
-    const base = Math.max(54, Math.min(138, this.lastScreenRect.height * 0.145));
+    const base = Math.max(24, Math.min(136, this.lastScreenRect.height * 0.152));
     return a.id === "fatfish" ? base * this.modifiers.fatfishScale : base;
   }
 
@@ -822,8 +822,8 @@ export class XpMascotStage3D {
     const t = time * 3.0 + a.phase;
 
     // Reset baseline rotations
-    let lArmZ = 1.20; // +69 deg brings Left Arm (-X) cleanly down beside her skirt!
-    let rArmZ = -1.20; // -69 deg brings Right Arm (+X) cleanly down beside her skirt!
+    let lArmZ = 1.36; // +78 deg relaxed natural anime side posture beside skirt!
+    let rArmZ = -1.36; // -78 deg relaxed natural anime side posture beside skirt!
     let lArmX = 0.04;
     let rArmX = 0.04;
     let lForeY = -0.18;

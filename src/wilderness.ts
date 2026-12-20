@@ -20,10 +20,10 @@ import { smooth } from "./motion";
  */
 
 const DESK_RADIUS = 14.2;
-export const MONITOR_SCREEN_W = 1280 / 900; // 1.422222
-export const MONITOR_SCREEN_H = 1024 / 900; // 1.137778 (exact 5:4 CRT bezel!)
-export const MONITOR_SCREEN_Y = 950 / 900; // 1.055556
-export const MONITOR_SCREEN_Z = 255 / 900; // 0.283333
+export const MONITOR_SCREEN_W = 0.60;
+export const MONITOR_SCREEN_H = 0.48; // Exact 5:4 / 4:3 19" HP TCO '03 LCD aperture (1024x820)
+export const MONITOR_SCREEN_Y = 0.42;
+export const MONITOR_SCREEN_Z = -0.16;
 export const MONITOR_TILT_X = -3 * (Math.PI / 180);
 
 export function hillHeight(x: number, z: number): number {
@@ -221,8 +221,13 @@ const COMPOSITE_FRAG = /* glsl */ `
     }
 
     vec2 d = uv - vec2(0.5);
-    float vig = 1.0 - dot(d, d) * 0.22;
-    col *= clamp(vig, 0.80, 1.0);
+    float vig = 1.0 - dot(d, d) * 0.26;
+    col *= clamp(vig, 0.78, 1.0);
+
+    // Subtle 35mm analog film grain (Yuming Huang / nostalgic 2003 CCD warmth)
+    float grainSeed = dot(uv * uResolution, vec2(12.9898, 78.233)) + fract(uTime * 13.7) * 41.3;
+    float filmGrain = fract(sin(grainSeed) * 43758.5453) - 0.5;
+    col += filmGrain * 0.015;
 
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
     col = mix(col, vec3(0.94, 0.96, 0.99), clamp(uPortalVeil, 0.0, 1.0));
@@ -441,18 +446,17 @@ const SKY_DOME_FRAG = /* glsl */ `
     vec3 dir = normalize(vWorldDir);
     float y = dir.y;
 
-    // Seamless Yuming-Huang × Millennium Dreamcore Sky & Cloud-Mirror Horizon!
-    // Brings luminous 2004 Windows-XP-Bliss cerulean blue & fluffy clouds right down into the upper
-    // study backdrop while keeping the lower floor horizon soft cloud-mist matching baked_environment.jpg!
-    vec3 dayZenith  = vec3(0.20, 0.50, 0.90);
-    vec3 dayMid     = vec3(0.45, 0.72, 0.96);
-    vec3 dayHorizon = vec3(0.79, 0.81, 0.84);
-    vec3 dayGround  = vec3(0.75, 0.77, 0.80);
+    // Seamless Three.js-Journey Showcase Studio Sweep Backdrop!
+    // Complements the cutaway golden-hour cream-plaster walls & walnut plinth with zero harsh horizon seam.
+    vec3 dayZenith  = vec3(0.16, 0.13, 0.13);
+    vec3 dayMid     = vec3(0.25, 0.20, 0.18);
+    vec3 dayHorizon = vec3(0.36, 0.28, 0.23);
+    vec3 dayGround  = vec3(0.13, 0.10, 0.09);
 
-    vec3 nightZenith  = vec3(0.10, 0.13, 0.28);
-    vec3 nightMid     = vec3(0.26, 0.23, 0.46);
-    vec3 nightHorizon = vec3(0.54, 0.45, 0.60);
-    vec3 nightGround  = vec3(0.38, 0.36, 0.46);
+    vec3 nightZenith  = vec3(0.05, 0.06, 0.12);
+    vec3 nightMid     = vec3(0.09, 0.10, 0.19);
+    vec3 nightHorizon = vec3(0.16, 0.15, 0.26);
+    vec3 nightGround  = vec3(0.04, 0.05, 0.09);
 
     vec3 zenith  = mix(dayZenith, nightZenith, uNight);
     vec3 mid     = mix(dayMid, nightMid, uNight);
@@ -460,40 +464,29 @@ const SKY_DOME_FRAG = /* glsl */ `
     vec3 ground  = mix(dayGround, nightGround, uNight);
 
     vec3 col;
-    if (y >= -0.06) {
-      col = mix(horizon, mid, smoothstep(-0.06, 0.09, y));
-      col = mix(col, zenith, smoothstep(0.08, 0.48, y));
+    if (y >= -0.08) {
+      col = mix(horizon, mid, smoothstep(-0.08, 0.22, y));
+      col = mix(col, zenith, smoothstep(0.18, 0.72, y));
     } else {
-      col = mix(horizon, ground, smoothstep(0.0, 0.26, -(y + 0.06)));
+      col = mix(horizon, ground, smoothstep(0.0, 0.42, -(y + 0.08)));
     }
 
-    // Soft Dreamcore Cumulus Clouds clearly visible right behind the CRT monitor & study!
-    if (y > -0.04) {
-      vec2 cuv = dir.xz / max(0.20, y + 0.24) * 1.35 + vec2(uTime * 0.014, -uTime * 0.008);
-      float n = fbm(cuv);
-      float cMask = smoothstep(0.46, 0.74, n) * smoothstep(-0.04, 0.08, y);
-      vec3 cloudCol = mix(vec3(1.03, 1.02, 1.04), vec3(0.86, 0.74, 0.94), uNight);
-      col = mix(col, cloudCol, cMask * 0.82);
-    }
-
-    // Giant Translucent Y2K Dreamcore Moon in upper-right sky behind Monstera & CRT
-    vec3 moonDir = normalize(vec3(0.36, 0.16, -0.92));
-    float mDot = dot(dir, moonDir);
-    if (mDot > 0.975) {
-      float rim = smoothstep(0.975, 0.979, mDot);
-      float crescent = smoothstep(0.975, 0.996, dot(dir, normalize(moonDir + vec3(-0.06, 0.05, 0.0))));
-      vec3 mCol = mix(vec3(0.94, 0.98, 1.08), vec3(1.06, 0.88, 1.04), uNight);
-      col = mix(col, mCol, rim * (0.30 + 0.48 * crescent));
-    }
+    // Soft radial golden-hour sunset halo behind the left-back casement window quadrant
+    vec3 sunGlowDir = normalize(vec3(-0.62, 0.24, -0.75));
+    float sunGlow = pow(max(0.0, dot(dir, sunGlowDir)), 3.2);
+    vec3 glowTint = mix(vec3(0.68, 0.43, 0.22), vec3(0.20, 0.24, 0.46), uNight);
+    col += glowTint * sunGlow * mix(0.42, 0.22, uNight);
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-const BUBBLE_VERT = /* glsl */ `
+const SUNBEAM_VERT = /* glsl */ `
+  varying vec2 vUv;
   varying vec3 vNormalW;
   varying vec3 vViewDir;
   void main() {
+    vUv = uv;
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vNormalW = normalize(mat3(modelMatrix) * normal);
     vViewDir = normalize(cameraPosition - wp.xyz);
@@ -501,20 +494,23 @@ const BUBBLE_VERT = /* glsl */ `
   }
 `;
 
-const BUBBLE_FRAG = /* glsl */ `
+const SUNBEAM_FRAG = /* glsl */ `
   uniform float uTime;
-  uniform float uPhase;
+  uniform float uNight;
+  uniform float uOpacity;
+  varying vec2 vUv;
   varying vec3 vNormalW;
   varying vec3 vViewDir;
   void main() {
-    float ndv = clamp(dot(normalize(vNormalW), normalize(vViewDir)), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndv, 2.3);
-    float film = ndv * 5.8 + uPhase + uTime * 0.85;
-    vec3 rainbow = 0.56 + 0.44 * cos(film + vec3(0.0, 2.094, 4.188));
-    float spec = pow(max(0.0, dot(reflect(-normalize(vViewDir), normalize(vNormalW)), normalize(vec3(0.4, 0.8, 0.5)))), 28.0);
-    vec3 col = rainbow * (0.45 + 0.85 * fresnel) + vec3(1.35) * spec;
-    float alpha = clamp(0.05 + 0.58 * fresnel + spec * 0.7, 0.0, 0.86);
-    gl_FragColor = vec4(col, alpha);
+    float edgeX = smoothstep(0.02, 0.30, vUv.x) * smoothstep(0.98, 0.70, vUv.x);
+    float fadeY = smoothstep(0.02, 0.20, vUv.y) * smoothstep(0.98, 0.72, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.25);
+    // Subtle Venetian-blind light striations along the beam
+    float slats = 0.78 + 0.22 * sin(vUv.x * 22.0 + vUv.y * 6.0);
+    float facing = smoothstep(0.22, 0.70, abs(dot(normalize(vNormalW), normalize(vViewDir))));
+    float shimmer = 0.94 + 0.06 * sin(uTime * 0.7 + vUv.y * 4.0);
+    float alpha = clamp(edgeX * fadeY * slats * facing * shimmer * uOpacity * (1.0 - uNight * 0.88), 0.0, 1.0);
+    vec3 beamCol = mix(vec3(1.0, 0.74, 0.38), vec3(0.48, 0.58, 0.95), uNight);
+    gl_FragColor = vec4(beamCol, alpha);
   }
 `;
 
@@ -581,25 +577,16 @@ const COFFEE_STEAM_FRAG = /* glsl */ `
 
 interface InteractiveHotspot {
   mesh: THREE.Object3D;
-  id: "crt" | "lamp" | "music" | "chair";
+  id: "monitor" | "crt" | "lamp" | "music" | "console";
   notice: WildernessInteractionNotice;
-}
-
-interface FloatingBubble {
-  mesh: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
-  basePos: THREE.Vector3;
-  speed: number;
-  phase: number;
-  amp: number;
 }
 
 export class WildernessStage {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(39, 16 / 9, 0.08, 220);
+  camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.06, 220);
 
-  walkProgress = 0.92;
-  targetWalk = 0.92;
+  walkProgress = 0.96;
+  targetWalk = 0.96;
   assetLoaded = true;
   hoveredInteractive = false;
   skillOrder: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
@@ -636,12 +623,13 @@ export class WildernessStage {
   private crtDimmerMat: THREE.MeshBasicMaterial | null = null;
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
+  private windowCurtainMat: THREE.MeshBasicMaterial | null = null;
   private chairSeatObj: THREE.Object3D | null = null;
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
   private clockHourHand: THREE.Object3D | null = null;
 
-  private bubbles: FloatingBubble[] = [];
+  private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
   private dustPositions!: Float32Array;
 
@@ -685,7 +673,7 @@ export class WildernessStage {
     this.onInteract = onInteract;
     this.composer = new DreamcorePostComposer(maxSamples);
 
-    this.scene.background = new THREE.Color(0xc7ced6);
+    this.scene.background = new THREE.Color(0x211a17);
 
     this._buildLighting();
     this._buildDreamcoreSkyAndHorizon();
@@ -764,30 +752,13 @@ export class WildernessStage {
       this.skyMat,
     );
     this.scene.add(skyDome);
-
-    // Seamless infinite horizon ground plane right beneath the feathered Cycles-baked shadow disc (y = -3.324)
-    // matching baked_environment.jpg's neutral perimeter luminance so there is zero edge!
-    const groundMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xc5c9cf,
-      }),
-    );
-    this.bakedMats.push(groundMat);
-    const ground = new THREE.Mesh(
-      this._regGeo(new THREE.CircleGeometry(92, 48)),
-      groundMat,
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -3.324;
-    this.scene.add(ground);
   }
 
   private _buildRecessedCrtGlassAndSteam(): void {
-    // Recessed CRT Bezel Enclosing Planes (exact henryjeff/MonitorScreen.ts geometry!)
-    // Bridges the recessed CSS3DObject Windows XP screen forward to the CRT bezel rim!
+    // Sleek 19" HP TCO '03 Flat-Panel LCD Inner Rim & Glass Layers
     const sw = MONITOR_SCREEN_W;
     const sh = MONITOR_SCREEN_H;
-    const maxOffset = 0.115;
+    const maxOffset = 0.008;
     const bezelGroup = new THREE.Group();
     bezelGroup.position.set(0, MONITOR_SCREEN_Y, MONITOR_SCREEN_Z);
     bezelGroup.rotation.set(MONITOR_TILT_X, 0, 0);
@@ -795,7 +766,7 @@ export class WildernessStage {
 
     const encloseMat = this._regMat(
       new THREE.MeshBasicMaterial({
-        color: 0x48493f,
+        color: 0x16181c,
         side: THREE.DoubleSide,
       }),
     );
@@ -830,7 +801,7 @@ export class WildernessStage {
 
     bezelGroup.add(leftWall, rightWall, topWall, botWall);
 
-    // Load mhrmsg/outer-site multi-layer CRT glass textures & Perlin coffee steam texture in browser!
+    // Load mhrmsg/outer-site multi-layer LCD glass textures & Perlin coffee steam texture in browser!
     if (typeof window !== "undefined") {
       const texLoader = new THREE.TextureLoader();
 
@@ -844,12 +815,12 @@ export class WildernessStage {
           new THREE.MeshBasicMaterial({
             map: shadowTex,
             transparent: true,
-            opacity: 0.85,
+            opacity: 0.42,
             depthWrite: false,
           }),
         ),
       );
-      shadowLayer.position.set(0, 0, 0.012);
+      shadowLayer.position.set(0, 0, 0.0015);
       bezelGroup.add(shadowLayer);
 
       const smudgeTex = this._regTex(
@@ -863,12 +834,12 @@ export class WildernessStage {
             map: smudgeTex,
             blending: THREE.AdditiveBlending,
             transparent: true,
-            opacity: 0.11,
+            opacity: 0.08,
             depthWrite: false,
           }),
         ),
       );
-      smudgeLayer.position.set(0, 0, 0.048);
+      smudgeLayer.position.set(0, 0, 0.003);
       bezelGroup.add(smudgeLayer);
 
       const reflTex = this._regTex(
@@ -882,15 +853,15 @@ export class WildernessStage {
             map: reflTex,
             blending: THREE.AdditiveBlending,
             transparent: true,
-            opacity: 0.07,
+            opacity: 0.055,
             depthWrite: false,
           }),
         ),
       );
-      reflLayer.position.set(0, 0, 0.075);
+      reflLayer.position.set(0, 0, 0.0045);
       bezelGroup.add(reflLayer);
 
-      // CRT Power-off / oblique perspective glass tint
+      // Power-off glass tint
       this.crtDimmerMat = this._regMat(
         new THREE.MeshBasicMaterial({
           color: 0x05080c,
@@ -903,10 +874,10 @@ export class WildernessStage {
         this._regGeo(new THREE.PlaneGeometry(sw, sh)),
         this.crtDimmerMat,
       );
-      dimmer.position.set(0, 0, 0.02);
+      dimmer.position.set(0, 0, 0.002);
       bezelGroup.add(dimmer);
 
-      // mhrmsg/outer-site Rising Perlin-Noise Coffee Steam right over the ceramic mug!
+      // mhrmsg/outer-site Rising Perlin-Noise Coffee Steam right over the silky ceramic mug at (0.74, 0.108, 0.16)!
       const perlinTex = this._regTex(
         texLoader.load("/assets/wilderness/monitor/perlin.png"),
       );
@@ -926,10 +897,10 @@ export class WildernessStage {
           side: THREE.DoubleSide,
         }),
       );
-      const steamGeo = this._regGeo(new THREE.PlaneGeometry(0.36, 0.92, 16, 48));
-      steamGeo.translate(0, 0.46, 0);
+      const steamGeo = this._regGeo(new THREE.PlaneGeometry(0.11, 0.34, 16, 48));
+      steamGeo.translate(0, 0.17, 0);
       const steamMesh = new THREE.Mesh(steamGeo, this.coffeeSteamMat);
-      steamMesh.position.set(1.93, 0.04, 1.01);
+      steamMesh.position.set(0.74, 0.108, 0.16);
       this.scene.add(steamMesh);
     }
   }
@@ -939,20 +910,27 @@ export class WildernessStage {
     this.assetLoaded = false;
     const loader = new GLTFLoader();
     loader.load(
-      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004c",
+      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004showcase",
       (gltf) => {
         const root = gltf.scene;
         root.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) {
             const mesh = obj as THREE.Mesh;
-            const mats = Array.isArray(mesh.material)
-              ? mesh.material
-              : [mesh.material];
-            mats.forEach((m) => {
-              if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
-                this.bakedMats.push(m as THREE.MeshBasicMaterial);
-              }
-            });
+            if (obj.name === "Win_GoldenCurtain") {
+              this.windowCurtainMat = this._regMat(
+                new THREE.MeshBasicMaterial({ color: 0xffebc6 }),
+              );
+              mesh.material = this.windowCurtainMat;
+            } else {
+              const mats = Array.isArray(mesh.material)
+                ? mesh.material
+                : [mesh.material];
+              mats.forEach((m) => {
+                if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+                  this.bakedMats.push(m as THREE.MeshBasicMaterial);
+                }
+              });
+            }
           }
 
           const nm = obj.name;
@@ -966,31 +944,49 @@ export class WildernessStage {
             this.clockHourHand = obj;
           }
 
-          if (nm === "Comp_computer") {
+          if (nm.startsWith("Mon_")) {
+            this.hotspots.push({
+              mesh: obj,
+              id: "monitor",
+              notice: {
+                zh: "HP TCO '03 液晶显示器：已推近屏幕 · 点击银色边框可随时拉开全景",
+                en: "HP TCO '03 LCD MONITOR: FOCUSED · CLICK BEZEL EDGE TO PULL BACK",
+              },
+            });
+          } else if (nm === "Comp_computer") {
             this.hotspots.push({
               mesh: obj,
               id: "crt",
               notice: {
-                zh: "复古软驱台式机：已切换 CRT 显像管扫描线与色散后期滤镜",
+                zh: "复古软驱台式主机：已切换 CRT 扫描线与色散后期滤镜",
                 en: "RETRO FLOPPY PC: TOGGLED CRT SCANLINE & CHROMATIC SHADER",
               },
             });
-          } else if (nm === "PH_DeskLamp_Root") {
+          } else if (nm.startsWith("PH_DeskLamp_")) {
             this.hotspots.push({
               mesh: obj,
               id: "lamp",
               notice: {
-                zh: "金属摇臂护眼台灯：已切换 2004 千禧午后 / 梦核暮夜光影",
-                en: "ARTICULATED DESK LAMP: TOGGLED 2004 DAYLIGHT / DREAMCORE TWILIGHT",
+                zh: "橙色金属摇臂台灯：已切换 2004 夕阳黄昏 / 梦核深夜光影",
+                en: "ARTICULATED STUDY LAMP: TOGGLED GOLDEN SUNSET / DREAMCORE NIGHT",
               },
             });
-          } else if (nm === "PH_Cassette_Root" || nm === "PH_Boombox_Root") {
+          } else if (nm.startsWith("PH_Cassette_") || nm.startsWith("PH_Boombox_")) {
             this.hotspots.push({
               mesh: obj,
               id: "music",
               notice: {
-                zh: "千禧磁带随身听 & 收录机：正在播放程序化梦核电钢琴合成器电台",
+                zh: "千禧磁带随身听 & 双卡收录机：正在流式合成梦核电钢琴 BGM",
                 en: "Y2K WALKMAN & BOOMBOX: STREAMING DREAMCORE RHODES SYNTH BGM",
+              },
+            });
+          } else if (nm.startsWith("PH_GamingConsole_") || nm.startsWith("PH_Gamepad_")) {
+            this.hotspots.push({
+              mesh: obj,
+              id: "console",
+              notice: {
+                zh: "书架次世代家用主机：D 盘中隐藏着《刀剑神域·第74层》3D 实机彩蛋",
+                en: "BEDROOM CONSOLE: CHECK D:\\ IN WINDOWS XP FOR HIDDEN 3D SAO FLOOR 74",
               },
             });
           }
@@ -1011,50 +1007,45 @@ export class WildernessStage {
   }
 
   private _buildBubblesAndMotes(): void {
-    // 14 subtle floating Dreamcore iridescent soap bubbles drifting around the outer study perimeter
-    const bubbleGeo = this._regGeo(new THREE.SphereGeometry(1, 24, 18));
-    for (let i = 0; i < 14; i++) {
-      const bMat = this._regMat(
+    // 3 Volumetric Golden-Hour Sunbeam Light-Shafts streaming diagonally from the recessed casement window onto the oak desk!
+    const beamConfigs = [
+      { pos: [-0.82, 0.44, -0.14], rot: [-0.52, 0.56, -0.34], size: [0.92, 1.55], op: 0.085 },
+      { pos: [-0.66, 0.48, -0.18], rot: [-0.48, 0.62, -0.30], size: [0.76, 1.48], op: 0.068 },
+      { pos: [-0.96, 0.38, -0.06], rot: [-0.56, 0.48, -0.38], size: [0.68, 1.38], op: 0.062 },
+    ];
+    for (const cfg of beamConfigs) {
+      const sMat = this._regMat(
         new THREE.ShaderMaterial({
-          vertexShader: BUBBLE_VERT,
-          fragmentShader: BUBBLE_FRAG,
+          vertexShader: SUNBEAM_VERT,
+          fragmentShader: SUNBEAM_FRAG,
           uniforms: {
             uTime: { value: 0 },
-            uPhase: { value: i * 1.13 },
+            uNight: { value: 0 },
+            uOpacity: { value: cfg.op },
           },
           transparent: true,
           depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
         }),
       );
-      const bMesh = new THREE.Mesh(bubbleGeo, bMat);
-      const radius = 0.14 + (i % 4) * 0.065;
-      bMesh.scale.setScalar(radius);
-      const ang = -0.85 + (i / 13) * 2.55;
-      const dist = 4.6 + (i % 3) * 1.85;
-      const basePos = new THREE.Vector3(
-        Math.sin(ang) * dist,
-        -0.4 + ((i * 37) % 100) * 0.032,
-        -Math.cos(ang) * dist * 0.72,
+      const sMesh = new THREE.Mesh(
+        this._regGeo(new THREE.PlaneGeometry(cfg.size[0], cfg.size[1], 1, 1)),
+        sMat,
       );
-      bMesh.position.copy(basePos);
-      this.scene.add(bMesh);
-      this.bubbles.push({
-        mesh: bMesh,
-        mat: bMat,
-        basePos,
-        speed: 0.28 + (i % 5) * 0.07,
-        phase: i * 1.7,
-        amp: 0.22 + (i % 3) * 0.08,
-      });
+      sMesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      sMesh.rotation.set(cfg.rot[0], cfg.rot[1], cfg.rot[2]);
+      this.scene.add(sMesh);
+      this.sunbeamMats.push(sMat);
     }
 
-    // Floating sunlit dust motes
-    const count = 80;
+    // Warm floating sunlit dust motes drifting inside the golden bedroom volume
+    const count = 72;
     this.dustPositions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      this.dustPositions[i * 3] = (Math.random() - 0.5) * 11.0;
-      this.dustPositions[i * 3 + 1] = -2.2 + Math.random() * 5.2;
-      this.dustPositions[i * 3 + 2] = -2.5 + Math.random() * 6.5;
+      this.dustPositions[i * 3] = -1.65 + Math.random() * 2.85;
+      this.dustPositions[i * 3 + 1] = -0.55 + Math.random() * 1.95;
+      this.dustPositions[i * 3 + 2] = -0.48 + Math.random() * 1.75;
     }
     const dustGeo = this._regGeo(new THREE.BufferGeometry());
     dustGeo.setAttribute(
@@ -1063,10 +1054,10 @@ export class WildernessStage {
     );
     const dustMat = this._regMat(
       new THREE.PointsMaterial({
-        color: 0xfff5dc,
-        size: 0.032,
+        color: 0xffdf9e,
+        size: 0.014,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.52,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
@@ -1076,21 +1067,17 @@ export class WildernessStage {
   }
 
   private _applyMoodToBakedMaterials(): void {
-    // Smoothly tint Cycles-baked unlit materials between crisp 2004 daylight and cozy warm-violet Dreamcore twilight!
+    // Smoothly shift Cycles-baked unlit materials between warm 5:28 PM Golden-Hour Sunset and cozy Dreamcore Indigo-Amber Night!
     const dayCol = new THREE.Color(0xffffff);
-    const nightCol = new THREE.Color(0xb8aee0);
+    const nightCol = new THREE.Color(0x8884c8);
     const mixed = dayCol.lerp(nightCol, this.nightBlend);
     for (const m of this.bakedMats) {
-      if (m.map) {
-        m.color.copy(mixed);
-      } else {
-        // Infinite ground plane matching baked_environment.jpg perimeter!
-        m.color.setRGB(
-          THREE.MathUtils.lerp(0.773, 0.44, this.nightBlend),
-          THREE.MathUtils.lerp(0.788, 0.40, this.nightBlend),
-          THREE.MathUtils.lerp(0.812, 0.52, this.nightBlend),
-        );
-      }
+      m.color.copy(mixed);
+    }
+    if (this.windowCurtainMat) {
+      this.windowCurtainMat.color
+        .setHex(0xffebc6)
+        .lerp(new THREE.Color(0x2a3158), this.nightBlend);
     }
   }
 
@@ -1114,8 +1101,8 @@ export class WildernessStage {
   }
 
   toggleApproachHalo(): boolean {
-    this.targetWalk = this.targetWalk > 0.55 ? 0.14 : 0.94;
-    return this.targetWalk > 0.55;
+    this.targetWalk = this.targetWalk > 0.58 ? 0.06 : 0.96;
+    return this.targetWalk > 0.58;
   }
 
   stepWalk(delta: number): boolean {
@@ -1131,8 +1118,8 @@ export class WildernessStage {
   }
 
   resetWalk(): void {
-    this.walkProgress = 0.92;
-    this.targetWalk = 0.92;
+    this.walkProgress = 0.96;
+    this.targetWalk = 0.96;
   }
 
   suspendCombat(paused: boolean, preview = false): void {
@@ -1143,7 +1130,7 @@ export class WildernessStage {
   setSwordHand(_reversed: boolean): void {}
 
   setPortraitView(closeUp: boolean): void {
-    this.targetWalk = closeUp ? 0.96 : 0.16;
+    this.targetWalk = closeUp ? 0.96 : 0.06;
   }
 
   setExternalMove(_dx: number, _dz: number): void {}
@@ -1161,16 +1148,42 @@ export class WildernessStage {
   onClick(ndc: { x: number; y: number }): boolean {
     this.queuePointer(ndc);
     this._raycastProps();
-    if (!this.hoveredHotspot) return false;
     const hit = this.hoveredHotspot;
+
+    // When zoomed in on the monitor (focus mode): clicking the monitor bezel edge, stand, desk, or wall
+    // smoothly pulls the camera back out to the 3/4 Millennium Bedroom Diorama!
+    if (this.walkProgress > 0.58) {
+      if (hit && hit.id !== "monitor") {
+        this.onSfx?.({ type: "tap" });
+        if (hit.id === "crt") this.crtFilterOn = !this.crtFilterOn;
+        else if (hit.id === "lamp") this.nightMode = !this.nightMode;
+        else if (hit.id === "music") this.bloomPulse = 0.65;
+        this.onInteract?.(hit.notice);
+        return true;
+      }
+      this.targetWalk = 0.06;
+      this.onSfx?.({ type: "tap" });
+      this.onInteract?.({
+        zh: "已拉开至千禧梦核卧室全景 · 点击显示器可再次推近",
+        en: "PULLED BACK TO DREAMCORE BEDROOM DIORAMA · CLICK MONITOR TO ZOOM IN",
+      });
+      return true;
+    }
+
+    // When pulled back in 3/4 Bedroom Diorama view: clicking the monitor zooms in; clicking props interacts!
+    if (!hit) return false;
     this.onSfx?.({ type: "tap" });
 
-    if (hit.id === "crt") {
+    if (hit.id === "monitor") {
+      this.targetWalk = 0.96;
+    } else if (hit.id === "crt") {
       this.crtFilterOn = !this.crtFilterOn;
     } else if (hit.id === "lamp") {
       this.nightMode = !this.nightMode;
     } else if (hit.id === "music") {
       this.bloomPulse = 0.65;
+    } else if (hit.id === "console") {
+      this.bloomPulse = 0.45;
     }
     this.onInteract?.(hit.notice);
     return true;
@@ -1206,7 +1219,7 @@ export class WildernessStage {
     const hits = this.raycaster.intersectObjects(objs, true);
     if (hits.length === 0) {
       this.hoveredHotspot = null;
-      this.hoveredInteractive = false;
+      this.hoveredInteractive = this.walkProgress > 0.58;
       return;
     }
     let cur: THREE.Object3D | null = hits[0].object;
@@ -1216,7 +1229,7 @@ export class WildernessStage {
       cur = cur.parent;
     }
     this.hoveredHotspot = matched;
-    this.hoveredInteractive = matched !== null;
+    this.hoveredInteractive = matched !== null || this.walkProgress > 0.58;
   }
 
   private _updateCamera(
@@ -1226,26 +1239,27 @@ export class WildernessStage {
     tilt: number,
   ): void {
     const w = this.walkProgress;
-    // Smooth cubic dolly between 3/4 Millennium Dreamcore Study Diorama (w=0) and Focused CRT Screen (w=1)
+    // Smooth cubic dolly between 3/4 Three.js-Journey Cutaway Bedroom Diorama (w=0) and Focused 19" HP LCD Screen (w=1)
     const focusCurve = smooth(0.04, 0.96, w);
 
-    // At w=0 (3/4 study diorama): (-2.65, 1.75, 8.65) framing bookshelf, stereo boombox, full desk, CRT, lamp, chair, plant, retro TV & floor shadow!
-    // At w=1 (CRT screen focus):  (0.0, 1.02, 2.24) perpendicular to the -3° tilted CRT glass!
-    const baseX = THREE.MathUtils.lerp(-2.65, 0.0, focusCurve);
-    const baseY = THREE.MathUtils.lerp(1.75, 1.02, focusCurve);
-    const baseZ = THREE.MathUtils.lerp(8.65, 2.24, focusCurve);
+    // At w=0 (3/4 cutaway bedroom diorama): (1.38, 1.24, 2.86) framing 4-tier oak bookshelf, sunlit window & blinds,
+    // posters, honey-oak desk, 19" HP monitor, keyboard, Walkman, dictionary, magazine, orange lamp, mug, chair & rug!
+    // At w=1 (HP LCD screen focus): (0.0, 0.466, 0.748) perpendicular to -3° tilted 0.60x0.48 LCD while keeping all 4 silver bezel edges clickable!
+    const baseX = THREE.MathUtils.lerp(1.38, 0.0, focusCurve);
+    const baseY = THREE.MathUtils.lerp(1.24, 0.466, focusCurve);
+    const baseZ = THREE.MathUtils.lerp(2.86, 0.748, focusCurve);
 
-    const lookX = THREE.MathUtils.lerp(-0.38, 0.0, focusCurve);
-    const lookY = THREE.MathUtils.lerp(-0.42, MONITOR_SCREEN_Y - 0.01, focusCurve);
-    const lookZ = THREE.MathUtils.lerp(0.0, MONITOR_SCREEN_Z, focusCurve);
+    const lookX = THREE.MathUtils.lerp(-0.26, 0.0, focusCurve);
+    const lookY = THREE.MathUtils.lerp(0.16, MONITOR_SCREEN_Y - 0.004, focusCurve);
+    const lookZ = THREE.MathUtils.lerp(-0.04, MONITOR_SCREEN_Z, focusCurve);
 
-    const orbitScale = THREE.MathUtils.lerp(1.0, 0.14, focusCurve);
+    const orbitScale = THREE.MathUtils.lerp(1.0, 0.08, focusCurve);
     const effOrbit = orbit * orbitScale;
-    const effTilt = tilt * THREE.MathUtils.lerp(0.32, 0.04, focusCurve);
+    const effTilt = tilt * THREE.MathUtils.lerp(0.24, 0.025, focusCurve);
 
-    const breathe = Math.sin(time * 0.6) * 0.012 * (1 - focusCurve * 0.8);
-    const px = softPointer.x * THREE.MathUtils.lerp(0.28, 0.025, focusCurve);
-    const py = softPointer.y * THREE.MathUtils.lerp(0.16, 0.018, focusCurve);
+    const breathe = Math.sin(time * 0.6) * 0.008 * (1 - focusCurve * 0.85);
+    const px = softPointer.x * THREE.MathUtils.lerp(0.18, 0.014, focusCurve);
+    const py = softPointer.y * THREE.MathUtils.lerp(0.11, 0.010, focusCurve);
 
     const dx = baseX - lookX;
     const dz = baseZ - lookZ;
@@ -1260,7 +1274,7 @@ export class WildernessStage {
 
     this._camLook.set(lookX, lookY, lookZ);
     this.camera.lookAt(this._camLook);
-    this.camera.fov = THREE.MathUtils.lerp(43, 37, focusCurve);
+    this.camera.fov = THREE.MathUtils.lerp(40, 36, focusCurve);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
@@ -1367,6 +1381,10 @@ export class WildernessStage {
 
     this.skyMat.uniforms.uTime.value = time;
     this.skyMat.uniforms.uNight.value = this.nightBlend;
+    for (const sm of this.sunbeamMats) {
+      sm.uniforms.uTime.value = time;
+      sm.uniforms.uNight.value = this.nightBlend;
+    }
     if (this.coffeeSteamMat) {
       this.coffeeSteamMat.uniforms.uTime.value = time;
     }
@@ -1397,25 +1415,14 @@ export class WildernessStage {
         this.clockMinuteHand.rotation.z = -time * (Math.PI / 1800);
       }
 
-      // Floating Dreamcore rainbow soap bubbles
-      for (const b of this.bubbles) {
-        b.mat.uniforms.uTime.value = time;
-        b.mesh.position.x =
-          b.basePos.x + Math.sin(time * b.speed + b.phase) * b.amp;
-        b.mesh.position.y =
-          b.basePos.y + Math.cos(time * b.speed * 0.8 + b.phase) * b.amp * 0.85;
-        b.mesh.position.z =
-          b.basePos.z + Math.sin(time * b.speed * 0.6 - b.phase) * (b.amp * 0.5);
-      }
-
-      // Dust motes
+      // Dust motes drifting gently through the golden window sunbeams
       const posAttr = this.dustPoints.geometry.getAttribute(
         "position",
       ) as THREE.BufferAttribute;
       for (let i = 0; i < this.dustPositions.length; i += 3) {
-        this.dustPositions[i + 1] += dt * 0.045;
-        this.dustPositions[i] += Math.sin(time * 0.6 + i) * dt * 0.02;
-        if (this.dustPositions[i + 1] > 3.2) this.dustPositions[i + 1] = -2.2;
+        this.dustPositions[i + 1] += dt * 0.022;
+        this.dustPositions[i] += Math.sin(time * 0.65 + i) * dt * 0.012;
+        if (this.dustPositions[i + 1] > 1.45) this.dustPositions[i + 1] = -0.55;
       }
       posAttr.needsUpdate = true;
     }

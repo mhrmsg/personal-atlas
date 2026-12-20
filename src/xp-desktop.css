@@ -120,6 +120,25 @@
     filter 0.35s ease;
 }
 
+/* Transparent click-to-zoom-in shield active only when pulled back in 3/4 bedroom diorama view */
+.xp-zoom-shield {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 9999;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.xp-screen-mount:not([data-view-mode="focus"]) .xp-zoom-shield {
+  display: block;
+}
+
 .xp-screen-mount[data-shutting-down="true"] .xp-desktop-surface {
   filter: saturate(0.18) brightness(0.75);
 }
