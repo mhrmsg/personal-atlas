@@ -158,7 +158,7 @@ const BLOOM_PREFILTER_FRAG = /* glsl */ `
     vec3 d = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0,  1.0)).rgb;
     vec3 col = (a + b + c + d) * 0.25;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float knee = smoothstep(uThreshold - 0.16, uThreshold + 0.30, lum);
+    float knee = smoothstep(uThreshold - 0.22, uThreshold + 0.36, lum);
     gl_FragColor = vec4(min(col * knee, vec3(5.5)), 1.0);
   }
 `;
@@ -196,24 +196,25 @@ const COMPOSITE_FRAG = /* glsl */ `
 
   void main() {
     vec2 uv = vUv;
-    vec3 hdr;
-    if (uCrtMode > 0.01) {
-      vec2 dir = uv - vec2(0.5);
-      float off = 0.0016 * uCrtMode * (0.35 + length(dir));
-      float r = texture2D(tScene, uv + dir * off).r;
-      float g = texture2D(tScene, uv).g;
-      float b = texture2D(tScene, uv - dir * off).b;
-      hdr = vec3(r, g, b);
-    } else {
-      hdr = texture2D(tScene, uv).rgb;
-    }
+    vec2 dir = uv - vec2(0.5);
+    // Subtle 2002 Digicam / Dreamcore radial chromatic dispersion at outer edges (stronger when CRT mode toggled)
+    float abStrength = 0.00085 + 0.0018 * uCrtMode;
+    float off = abStrength * (0.20 + length(dir) * 1.15);
+    float r = texture2D(tScene, uv + dir * off).r;
+    float g = texture2D(tScene, uv).g;
+    float b = texture2D(tScene, uv - dir * off).b;
+    vec3 hdr = vec3(r, g, b);
 
     vec3 bloom = texture2D(tBloom, uv).rgb;
+    // Authentic Dreamcore Orton Soft-Focus Halation: milky luminous highlight bleed into pastel shadows
     vec3 col = (hdr + bloom * uBloomStrength) * uExposure;
+    col = mix(col, col * 0.85 + bloom * 0.52, 0.20);
     col = acesFilm(col);
 
-    // Subtle nostalgic 2002 CCD warm highlights & soft cool shadows
-    col = mix(col, pow(col, vec3(0.96, 0.97, 0.99)), 0.25);
+    // Dreamcore Periwinkle-Lavender shadow lift & nostalgic peach-rose highlight warmth
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col += vec3(0.032, 0.030, 0.072) * (1.0 - smoothstep(0.0, 0.48, luma));
+    col = mix(col, pow(max(col, vec3(0.0)), vec3(0.95, 0.96, 0.93)), 0.26);
 
     if (uCrtMode > 0.01) {
       float scan = sin(uv.y * uResolution.y * 1.15 + uTime * 3.0) * 0.5 + 0.5;
@@ -221,10 +222,10 @@ const COMPOSITE_FRAG = /* glsl */ `
     }
 
     vec2 d = uv - vec2(0.5);
-    float vig = 1.0 - dot(d, d) * 0.26;
-    col *= clamp(vig, 0.78, 1.0);
+    float vig = 1.0 - dot(d, d) * 0.24;
+    col *= clamp(vig, 0.80, 1.0);
 
-    // Subtle 35mm analog film grain (Yuming Huang / nostalgic 2003 CCD warmth)
+    // Subtle 35mm analog film grain (nostalgic 2002 CCD / memory haze)
     float grainSeed = dot(uv * uResolution, vec2(12.9898, 78.233)) + fract(uTime * 13.7) * 41.3;
     float filmGrain = fract(sin(grainSeed) * 43758.5453) - 0.5;
     col += filmGrain * 0.015;
@@ -274,7 +275,7 @@ class DreamcorePostComposer {
       uniforms: {
         tDiffuse: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / 16, 1 / 16) },
-        uThreshold: { value: 0.78 },
+        uThreshold: { value: 0.68 },
       },
       depthTest: false,
       depthWrite: false,
@@ -360,12 +361,12 @@ class DreamcorePostComposer {
 
     this.quadMesh.material = this.blurMat;
     this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
-    this.blurMat.uniforms.uRadius.value = 1.45;
+    this.blurMat.uniforms.uRadius.value = 1.85;
     renderer.setRenderTarget(this.bloomB);
     renderer.render(this.quadScene, this.quadCam);
 
     this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
-    this.blurMat.uniforms.uRadius.value = 2.65;
+    this.blurMat.uniforms.uRadius.value = 3.65;
     renderer.setRenderTarget(this.bloomA);
     renderer.render(this.quadScene, this.quadCam);
 
@@ -373,8 +374,8 @@ class DreamcorePostComposer {
     this.compositeMat.uniforms.tScene.value = this.sceneTarget.texture;
     this.compositeMat.uniforms.tBloom.value = this.bloomA.texture;
     this.compositeMat.uniforms.uBloomStrength.value =
-      (nightMode ? 0.36 : 0.24) + bloomBoost * 0.24;
-    this.compositeMat.uniforms.uExposure.value = nightMode ? 0.96 : 1.03;
+      (nightMode ? 0.44 : 0.30) + bloomBoost * 0.24;
+    this.compositeMat.uniforms.uExposure.value = nightMode ? 0.96 : 0.99;
     this.compositeMat.uniforms.uCrtMode.value = crtMode;
     this.compositeMat.uniforms.uPortalVeil.value = portalVeil;
     this.compositeMat.uniforms.uTime.value = time;
@@ -446,17 +447,17 @@ const SKY_DOME_FRAG = /* glsl */ `
     vec3 dir = normalize(vWorldDir);
     float y = dir.y;
 
-    // Seamless Three.js-Journey Showcase Studio Sweep Backdrop!
-    // Complements the cutaway golden-hour cream-plaster walls & walnut plinth with zero harsh horizon seam.
-    vec3 dayZenith  = vec3(0.16, 0.13, 0.13);
-    vec3 dayMid     = vec3(0.25, 0.20, 0.18);
-    vec3 dayHorizon = vec3(0.36, 0.28, 0.23);
-    vec3 dayGround  = vec3(0.13, 0.10, 0.09);
+    // Authentic Millennium Dreamcore Sky & Endless Cloud-Sea Backdrop!
+    // Vivid Windows-XP-Bliss cerulean sky & pastel lavender-rose horizon (kept below bloom blowout so white Sky-Doors & clouds pop!).
+    vec3 dayZenith  = vec3(0.09, 0.34, 0.86);
+    vec3 dayMid     = vec3(0.22, 0.52, 0.92);
+    vec3 dayHorizon = vec3(0.68, 0.58, 0.84);
+    vec3 dayGround  = vec3(0.36, 0.44, 0.78);
 
-    vec3 nightZenith  = vec3(0.05, 0.06, 0.12);
-    vec3 nightMid     = vec3(0.09, 0.10, 0.19);
-    vec3 nightHorizon = vec3(0.16, 0.15, 0.26);
-    vec3 nightGround  = vec3(0.04, 0.05, 0.09);
+    vec3 nightZenith  = vec3(0.05, 0.05, 0.18);
+    vec3 nightMid     = vec3(0.15, 0.12, 0.36);
+    vec3 nightHorizon = vec3(0.44, 0.23, 0.58);
+    vec3 nightGround  = vec3(0.14, 0.13, 0.32);
 
     vec3 zenith  = mix(dayZenith, nightZenith, uNight);
     vec3 mid     = mix(dayMid, nightMid, uNight);
@@ -464,20 +465,79 @@ const SKY_DOME_FRAG = /* glsl */ `
     vec3 ground  = mix(dayGround, nightGround, uNight);
 
     vec3 col;
-    if (y >= -0.08) {
-      col = mix(horizon, mid, smoothstep(-0.08, 0.22, y));
-      col = mix(col, zenith, smoothstep(0.18, 0.72, y));
+    if (y >= -0.06) {
+      col = mix(horizon, mid, smoothstep(-0.06, 0.08, y));
+      col = mix(col, zenith, smoothstep(0.08, 0.48, y));
     } else {
-      col = mix(horizon, ground, smoothstep(0.0, 0.42, -(y + 0.08)));
+      col = mix(horizon, ground, smoothstep(0.0, 0.36, -(y + 0.06)));
     }
 
-    // Soft radial golden-hour sunset halo behind the left-back casement window quadrant
-    vec3 sunGlowDir = normalize(vec3(-0.62, 0.24, -0.75));
-    float sunGlow = pow(max(0.0, dot(dir, sunGlowDir)), 3.2);
-    vec3 glowTint = mix(vec3(0.68, 0.43, 0.22), vec3(0.20, 0.24, 0.46), uNight);
-    col += glowTint * sunGlow * mix(0.42, 0.22, uNight);
+    // Billowing Dreamcore Cumulus Cloud Sea above & below the floating childhood bedroom island!
+    float absY = abs(y + 0.04) + 0.15;
+    vec2 cuv1 = dir.xz / absY * 1.45 + vec2(uTime * 0.012, -uTime * 0.007);
+    vec2 cuv2 = dir.xz / absY * 2.60 - vec2(uTime * 0.008, uTime * 0.010);
+    float cn = fbm(cuv1) * 0.68 + fbm(cuv2) * 0.32;
+    float cMask = smoothstep(0.47, 0.76, cn) * smoothstep(-0.52, -0.06, y) * (1.0 - smoothstep(0.28, 0.66, y));
+    vec3 cloudLit = mix(vec3(0.96, 0.88, 0.96), vec3(0.72, 0.52, 0.90), uNight);
+    vec3 cloudShad = mix(vec3(0.58, 0.64, 0.92), vec3(0.26, 0.20, 0.48), uNight);
+    vec3 cloudCol = mix(cloudShad, cloudLit, smoothstep(0.50, 0.80, cn));
+    col = mix(col, cloudCol, cMask * 0.78);
+
+    // Dreamy Apricot-Rose Sun Glow & Subtle Pastel Iridescent Rainbow Halo Ring outside the open window!
+    vec3 sunGlowDir = normalize(vec3(-0.48, 0.14, -0.86));
+    float sunCos = max(0.0, dot(dir, sunGlowDir));
+    float sunGlow = pow(sunCos, 5.5);
+    col += mix(vec3(0.58, 0.34, 0.38), vec3(0.34, 0.18, 0.52), uNight) * sunGlow * 0.36;
+
+    // Faint iridescent Dreamcore optical rainbow parhelion arc outside the open window
+    float haloRing = exp(-pow((sunCos - 0.84) * 16.0, 2.0));
+    vec3 rainbow = 0.55 + 0.45 * cos((sunCos - 0.82) * 42.0 + vec3(0.0, 2.1, 4.2));
+    col += rainbow * haloRing * mix(0.18, 0.12, uNight);
+
+    // Translucent Daytime / Lucid-Dream Crescent Moon floating in the upper-right sky above the cutaway wall!
+    vec3 moonDir = normalize(vec3(0.26, 0.34, -0.90));
+    float mDot = dot(dir, moonDir);
+    if (mDot > 0.982) {
+      float rim = smoothstep(0.982, 0.985, mDot);
+      float cut = smoothstep(0.981, 0.988, dot(dir, normalize(moonDir + vec3(0.055, -0.03, 0.0))));
+      vec3 mCol = mix(vec3(0.98, 0.96, 1.04), vec3(1.08, 0.92, 1.10), uNight);
+      col = mix(col, mCol, rim * (1.0 - cut * 0.82) * 0.78);
+    }
 
     gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const CLOUD_SEA_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const CLOUD_SEA_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uNight;
+  uniform sampler2D uPerlinTexture;
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  void main() {
+    vec2 centered = vUv - vec2(0.5);
+    float r = length(centered) * 2.0;
+    float radialFade = smoothstep(1.0, 0.30, r);
+    // Leave clean breathing room right under the immediate bedroom floor center, thickening into surrounding cloud sea
+    float n1 = texture2D(uPerlinTexture, vUv * 3.2 + vec2(uTime * 0.008, -uTime * 0.005)).r;
+    float n2 = texture2D(uPerlinTexture, vUv * 6.8 - vec2(uTime * 0.011, uTime * 0.007)).r;
+    float puff = smoothstep(0.36, 0.78, n1 * 0.65 + n2 * 0.35);
+    vec3 topCol = mix(vec3(1.0, 0.94, 0.98), vec3(0.56, 0.42, 0.78), uNight);
+    vec3 botCol = mix(vec3(0.74, 0.78, 0.98), vec3(0.24, 0.22, 0.48), uNight);
+    vec3 c = mix(botCol, topCol, puff);
+    float alpha = clamp(puff * radialFade * 0.56, 0.0, 0.75);
+    gl_FragColor = vec4(c, alpha);
   }
 `;
 
@@ -509,7 +569,7 @@ const SUNBEAM_FRAG = /* glsl */ `
     float facing = smoothstep(0.22, 0.70, abs(dot(normalize(vNormalW), normalize(vViewDir))));
     float shimmer = 0.94 + 0.06 * sin(uTime * 0.7 + vUv.y * 4.0);
     float alpha = clamp(edgeX * fadeY * slats * facing * shimmer * uOpacity * (1.0 - uNight * 0.88), 0.0, 1.0);
-    vec3 beamCol = mix(vec3(1.0, 0.74, 0.38), vec3(0.48, 0.58, 0.95), uNight);
+    vec3 beamCol = mix(vec3(1.0, 0.72, 0.62), vec3(0.62, 0.56, 1.0), uNight);
     gl_FragColor = vec4(beamCol, alpha);
   }
 `;
@@ -624,7 +684,12 @@ export class WildernessStage {
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
   private windowCurtainMat: THREE.MeshBasicMaterial | null = null;
+  private cloudSeaMats: THREE.ShaderMaterial[] = [];
   private chairSeatObj: THREE.Object3D | null = null;
+  private skyDoorIslandObj: THREE.Object3D | null = null;
+  private archIslandObj: THREE.Object3D | null = null;
+  private skyDoorBaseY = 0;
+  private floatingPortals: { group: THREE.Group; baseY: number; phase: number }[] = [];
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
   private clockHourHand: THREE.Object3D | null = null;
@@ -673,7 +738,7 @@ export class WildernessStage {
     this.onInteract = onInteract;
     this.composer = new DreamcorePostComposer(maxSamples);
 
-    this.scene.background = new THREE.Color(0x211a17);
+    this.scene.background = new THREE.Color(0x88a4ee);
 
     this._buildLighting();
     this._buildDreamcoreSkyAndHorizon();
@@ -902,6 +967,33 @@ export class WildernessStage {
       const steamMesh = new THREE.Mesh(steamGeo, this.coffeeSteamMat);
       steamMesh.position.set(0.74, 0.108, 0.16);
       this.scene.add(steamMesh);
+
+      // Two billowing 3D Dreamcore Cloud-Carpet Strata floating gently beneath our 2002 bedroom island!
+      for (const [cy, csize] of [
+        [-1.08, 28],
+        [-1.65, 42],
+      ] as [number, number][]) {
+        const csMat = this._regMat(
+          new THREE.ShaderMaterial({
+            vertexShader: CLOUD_SEA_VERT,
+            fragmentShader: CLOUD_SEA_FRAG,
+            uniforms: {
+              uTime: { value: 0 },
+              uNight: { value: 0 },
+              uPerlinTexture: { value: perlinTex },
+            },
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        const csGeo = this._regGeo(new THREE.PlaneGeometry(csize, csize, 1, 1));
+        csGeo.rotateX(-Math.PI / 2);
+        const csMesh = new THREE.Mesh(csGeo, csMat);
+        csMesh.position.set(-0.2, cy, -0.8);
+        this.scene.add(csMesh);
+        this.cloudSeaMats.push(csMat);
+      }
     }
   }
 
@@ -910,7 +1002,7 @@ export class WildernessStage {
     this.assetLoaded = false;
     const loader = new GLTFLoader();
     loader.load(
-      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004showcase",
+      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004dreamcore",
       (gltf) => {
         const root = gltf.scene;
         root.traverse((obj) => {
@@ -936,6 +1028,11 @@ export class WildernessStage {
           const nm = obj.name;
           if (nm.includes("Env_chair_seat")) {
             this.chairSeatObj = obj;
+          } else if (nm === "Dream_SkydoorIsland") {
+            this.skyDoorIslandObj = obj;
+            this.skyDoorBaseY = obj.position.y;
+          } else if (nm === "Dream_LiminalArchIsland") {
+            this.archIslandObj = obj;
           } else if (nm.includes("second_hand")) {
             this.clockSecondHand = obj;
           } else if (nm.includes("minute_hand")) {
@@ -1039,7 +1136,46 @@ export class WildernessStage {
       this.sunbeamMats.push(sMat);
     }
 
-    // Warm floating sunlit dust motes drifting inside the golden bedroom volume
+    // 3 Surreal Dreamcore Floating White Liminal Window/Door Portals suspended around the floating bedroom island!
+    const frameMat = this._regMat(
+      new THREE.MeshBasicMaterial({ color: 0xf6f4ff }),
+    );
+    const innerPortalMat = this._regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffc8ea,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const portalSpecs = [
+      { pos: [-3.45, 0.85, 0.45], rot: [0.08, 0.62, -0.06], s: 0.85 },
+      { pos: [2.75, 1.05, -0.85], rot: [-0.05, -0.54, 0.07], s: 0.92 },
+      { pos: [-2.65, 2.05, -2.35], rot: [0.10, 0.32, 0.08], s: 0.76 },
+    ];
+    const barVGeo = this._regGeo(new THREE.BoxGeometry(0.055, 1.15, 0.055));
+    const barHGeo = this._regGeo(new THREE.BoxGeometry(0.76, 0.055, 0.055));
+    const paneGeo = this._regGeo(new THREE.PlaneGeometry(0.65, 1.04));
+    portalSpecs.forEach((ps, idx) => {
+      const g = new THREE.Group();
+      const lBar = new THREE.Mesh(barVGeo, frameMat);
+      lBar.position.x = -0.35;
+      const rBar = new THREE.Mesh(barVGeo, frameMat);
+      rBar.position.x = 0.35;
+      const tBar = new THREE.Mesh(barHGeo, frameMat);
+      tBar.position.y = 0.55;
+      const bBar = new THREE.Mesh(barHGeo, frameMat);
+      bBar.position.y = -0.55;
+      const pane = new THREE.Mesh(paneGeo, innerPortalMat);
+      g.add(lBar, rBar, tBar, bBar, pane);
+      g.position.set(ps.pos[0], ps.pos[1], ps.pos[2]);
+      g.rotation.set(ps.rot[0], ps.rot[1], ps.rot[2]);
+      g.scale.setScalar(ps.s);
+      this.scene.add(g);
+      this.floatingPortals.push({ group: g, baseY: ps.pos[1], phase: idx * 2.1 });
+    });
+
+    // Warm floating sunlit dust motes drifting inside the Dreamcore bedroom & cloud volume
     const count = 72;
     this.dustPositions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -1242,16 +1378,17 @@ export class WildernessStage {
     // Smooth cubic dolly between 3/4 Three.js-Journey Cutaway Bedroom Diorama (w=0) and Focused 19" HP LCD Screen (w=1)
     const focusCurve = smooth(0.04, 0.96, w);
 
-    // At w=0 (3/4 cutaway bedroom diorama): (1.38, 1.24, 2.86) framing 4-tier oak bookshelf, sunlit window & blinds,
-    // posters, honey-oak desk, 19" HP monitor, keyboard, Walkman, dictionary, magazine, orange lamp, mug, chair & rug!
+    // At w=0 (3/4 Floating Dreamcore Bedroom Island in the Cloud Sea): (1.92, 1.62, 3.92) reveals the ENTIRE floating
+    // cutaway 2002 bedroom corner resting on puffy 3D clouds in the cerulean-lavender sky, glowing fairy string lights,
+    // phosphor wall stars, open window to the floating Bliss Sky-Doorway, and floating white liminal portals around the room!
     // At w=1 (HP LCD screen focus): (0.0, 0.466, 0.748) perpendicular to -3° tilted 0.60x0.48 LCD while keeping all 4 silver bezel edges clickable!
-    const baseX = THREE.MathUtils.lerp(1.38, 0.0, focusCurve);
-    const baseY = THREE.MathUtils.lerp(1.24, 0.466, focusCurve);
-    const baseZ = THREE.MathUtils.lerp(2.86, 0.748, focusCurve);
+    const baseX = THREE.MathUtils.lerp(1.92, 0.0, focusCurve);
+    const baseY = THREE.MathUtils.lerp(1.62, 0.466, focusCurve);
+    const baseZ = THREE.MathUtils.lerp(3.92, 0.748, focusCurve);
 
-    const lookX = THREE.MathUtils.lerp(-0.26, 0.0, focusCurve);
-    const lookY = THREE.MathUtils.lerp(0.16, MONITOR_SCREEN_Y - 0.004, focusCurve);
-    const lookZ = THREE.MathUtils.lerp(-0.04, MONITOR_SCREEN_Z, focusCurve);
+    const lookX = THREE.MathUtils.lerp(-0.24, 0.0, focusCurve);
+    const lookY = THREE.MathUtils.lerp(0.24, MONITOR_SCREEN_Y - 0.004, focusCurve);
+    const lookZ = THREE.MathUtils.lerp(-0.08, MONITOR_SCREEN_Z, focusCurve);
 
     const orbitScale = THREE.MathUtils.lerp(1.0, 0.08, focusCurve);
     const effOrbit = orbit * orbitScale;
@@ -1274,7 +1411,7 @@ export class WildernessStage {
 
     this._camLook.set(lookX, lookY, lookZ);
     this.camera.lookAt(this._camLook);
-    this.camera.fov = THREE.MathUtils.lerp(40, 36, focusCurve);
+    this.camera.fov = THREE.MathUtils.lerp(43, 36, focusCurve);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
@@ -1385,6 +1522,10 @@ export class WildernessStage {
       sm.uniforms.uTime.value = time;
       sm.uniforms.uNight.value = this.nightBlend;
     }
+    for (const cm of this.cloudSeaMats) {
+      cm.uniforms.uTime.value = time;
+      cm.uniforms.uNight.value = this.nightBlend;
+    }
     if (this.coffeeSteamMat) {
       this.coffeeSteamMat.uniforms.uTime.value = time;
     }
@@ -1402,9 +1543,20 @@ export class WildernessStage {
       : 0.02;
 
     if (motion && !this.paused) {
-      // Subtle chair swivel idle motion
+      // Subtle chair swivel idle motion & weightless floating Dreamcore Sky-Door islands!
       if (this.chairSeatObj) {
         this.chairSeatObj.rotation.y = Math.sin(time * 0.55) * 0.06;
+      }
+      if (this.skyDoorIslandObj) {
+        this.skyDoorIslandObj.position.y =
+          this.skyDoorBaseY + Math.sin(time * 0.46) * 0.085;
+      }
+      if (this.archIslandObj) {
+        this.archIslandObj.position.y = Math.cos(time * 0.38 + 1.1) * 0.095;
+      }
+      for (const fp of this.floatingPortals) {
+        fp.group.position.y = fp.baseY + Math.sin(time * 0.55 + fp.phase) * 0.11;
+        fp.group.rotation.z = Math.sin(time * 0.35 + fp.phase) * 0.06;
       }
 
       // Live Poly Haven twin-bell alarm clock hands
