@@ -3,20 +3,24 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { smooth } from "./motion";
 
 /**
- * Volume II — Real Cycles-Baked Retro CRT Workstation × Millennium Dreamcore Sanctuary
+ * Volume II — Photorealistic Woodland Clearing × 2004 Honey-Oak Millennium Workstation
  * ------------------------------------------------------------------------------------
- * Powered by genuine artist-modeled & Cycles GI-raytraced open-source 3D assets:
- *  - `millennium_dreamcore_scene.glb`: Henry Heffernan's Cycles GI-baked retro CRT monitor,
- *    horizontal 3.5" floppy desktop PC, 104-key PS/2 mechanical keyboard, mouse, cables,
- *    dark drawer desk, swivel chair, paper trays, binders, ceramic mug, and Monstera plant
- *    (MIT License), enriched with Poly Haven CC0 photoscanned vintage Walkman cassette player,
- *    twin-bell mechanical alarm clock, articulated metal study lamp, hardcover encyclopedias,
- *    wooden bookshelf, stereo boombox, and vintage CRT TV.
- *  - `mhrmsg/outer-site` multi-layer recessed CRT glass shaders (`shadow-compressed.png`,
- *    `smudges.jpg`, `reflection-compressed.png` + 4 enclosing CRT bezel depth walls) and
- *    animated Perlin-noise rising coffee steam shader (`perlin.png`).
- *  - Seamless Yuming-Huang × Millennium Dreamcore cloud-mist sky horizon, giant translucent
- *    Y2K moon, floating iridescent thin-film 3D soap bubbles, and 4x MSAA soft-halation bloom.
+ * Powered by photoscanned CC0 1.0 Poly Haven nature assets & Cycles OptiX GI baking:
+ *  - `millennium_dreamcore_scene.glb`:
+ *      1) Sculpted 3D woodland clearing floor (`forest_ground_04` 2K soil/moss/pine-needles),
+ *         weathered cedar timber platform embedded in the earth, photoscanned mossy boulders
+ *         (`rock_moss_set_01/02`), mossy tree stump (`tree_stump_01`), and fallen mossy log
+ *         (`dead_tree_trunk_02`) baked with dappled canopy leaf shadows via Cycles OptiX +
+ *         `epping_forest_01_2k.hdr`.
+ *      2) Real-time alpha-cutout photoscanned broadleaf trees (`tree_small_02`), woodland firs
+ *         (`fir_sapling_medium`), understory shrubs (`shrub_02`), ferns (`fern_02`), and
+ *         woodland grass (`grass_medium_01`) with gentle breeze sway.
+ *      3) Grounded 2004 honey-oak desk, swivel chair, 19" `HP TCO '03` 4:3 silver LCD monitor,
+ *         mechanical keyboard, mouse, floppy PC, steaming ceramic coffee mug, vintage Walkman,
+ *         boombox, 《现代汉语词典》, 2003 magazine, twin-bell clock, and orange desk lamp.
+ *  - `forest_pano_2k.jpg`: Authentic 360° real sunlit forest photography (`epping_forest_01`)
+ *    seamlessly fused with `THREE.FogExp2` woodland mist, Tyndall canopy sunbeams, drifting
+ *    forest pollen / twilight fireflies, and photographic ACES Filmic color grading.
  */
 
 const DESK_RADIUS = 14.2;
@@ -135,7 +139,7 @@ export interface SaoGameSnapshot {
 }
 
 // ============================================================================
-// Dreamcore Soft-Halation + Dual-Kawase HDR Bloom Post-Processing Composer
+// Photographic ACES Filmic + Natural Canopy Bloom Post-Processing Composer
 // ============================================================================
 
 const POST_VERT = /* glsl */ `
@@ -158,8 +162,8 @@ const BLOOM_PREFILTER_FRAG = /* glsl */ `
     vec3 d = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0,  1.0)).rgb;
     vec3 col = (a + b + c + d) * 0.25;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float knee = smoothstep(uThreshold - 0.22, uThreshold + 0.36, lum);
-    gl_FragColor = vec4(min(col * knee, vec3(5.5)), 1.0);
+    float knee = smoothstep(uThreshold - 0.18, uThreshold + 0.38, lum);
+    gl_FragColor = vec4(min(col * knee, vec3(4.5)), 1.0);
   }
 `;
 
@@ -197,24 +201,22 @@ const COMPOSITE_FRAG = /* glsl */ `
   void main() {
     vec2 uv = vUv;
     vec2 dir = uv - vec2(0.5);
-    // Subtle 2002 Digicam / Dreamcore radial chromatic dispersion at outer edges (stronger when CRT mode toggled)
-    float abStrength = 0.00085 + 0.0018 * uCrtMode;
-    float off = abStrength * (0.20 + length(dir) * 1.15);
+    // Crisp photographic optics by default; stronger vintage dispersion only when CRT filter is toggled
+    float abStrength = 0.00028 + 0.0018 * uCrtMode;
+    float off = abStrength * (0.18 + length(dir) * 1.10);
     float r = texture2D(tScene, uv + dir * off).r;
     float g = texture2D(tScene, uv).g;
     float b = texture2D(tScene, uv - dir * off).b;
     vec3 hdr = vec3(r, g, b);
 
     vec3 bloom = texture2D(tBloom, uv).rgb;
-    // Authentic Dreamcore Orton Soft-Focus Halation: milky luminous highlight bleed into pastel shadows
     vec3 col = (hdr + bloom * uBloomStrength) * uExposure;
-    col = mix(col, col * 0.85 + bloom * 0.52, 0.20);
     col = acesFilm(col);
 
-    // Dreamcore Periwinkle-Lavender shadow lift & nostalgic peach-rose highlight warmth
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col += vec3(0.032, 0.030, 0.072) * (1.0 - smoothstep(0.0, 0.48, luma));
-    col = mix(col, pow(max(col, vec3(0.0)), vec3(0.95, 0.96, 0.93)), 0.26);
+    // Subtle Kodak Portra natural woodland color balance (rich deep moss greens & warm sunlit bark, zero plastic purple tint!)
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col += vec3(0.006, 0.011, 0.008) * (1.0 - smoothstep(0.0, 0.42, luma));
+    col = mix(col, smoothstep(vec3(-0.015), vec3(1.015), col), 0.12);
 
     if (uCrtMode > 0.01) {
       float scan = sin(uv.y * uResolution.y * 1.15 + uTime * 3.0) * 0.5 + 0.5;
@@ -222,21 +224,21 @@ const COMPOSITE_FRAG = /* glsl */ `
     }
 
     vec2 d = uv - vec2(0.5);
-    float vig = 1.0 - dot(d, d) * 0.24;
-    col *= clamp(vig, 0.80, 1.0);
+    float vig = 1.0 - dot(d, d) * 0.22;
+    col *= clamp(vig, 0.82, 1.0);
 
-    // Subtle 35mm analog film grain (nostalgic 2002 CCD / memory haze)
+    // Subtle 35mm photographic grain
     float grainSeed = dot(uv * uResolution, vec2(12.9898, 78.233)) + fract(uTime * 13.7) * 41.3;
     float filmGrain = fract(sin(grainSeed) * 43758.5453) - 0.5;
-    col += filmGrain * 0.015;
+    col += filmGrain * 0.009;
 
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
-    col = mix(col, vec3(0.94, 0.96, 0.99), clamp(uPortalVeil, 0.0, 1.0));
+    col = mix(col, vec3(0.94, 0.96, 0.95), clamp(uPortalVeil, 0.0, 1.0));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-class DreamcorePostComposer {
+class WoodlandPostComposer {
   sceneTarget: THREE.WebGLRenderTarget;
   bloomA: THREE.WebGLRenderTarget;
   bloomB: THREE.WebGLRenderTarget;
@@ -275,7 +277,7 @@ class DreamcorePostComposer {
       uniforms: {
         tDiffuse: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / 16, 1 / 16) },
-        uThreshold: { value: 0.68 },
+        uThreshold: { value: 0.78 },
       },
       depthTest: false,
       depthWrite: false,
@@ -299,8 +301,8 @@ class DreamcorePostComposer {
       uniforms: {
         tScene: { value: null },
         tBloom: { value: null },
-        uBloomStrength: { value: 0.28 },
-        uExposure: { value: 1.03 },
+        uBloomStrength: { value: 0.18 },
+        uExposure: { value: 1.02 },
         uCrtMode: { value: 0 },
         uPortalVeil: { value: 0 },
         uTime: { value: 0 },
@@ -361,12 +363,12 @@ class DreamcorePostComposer {
 
     this.quadMesh.material = this.blurMat;
     this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
-    this.blurMat.uniforms.uRadius.value = 1.85;
+    this.blurMat.uniforms.uRadius.value = 1.75;
     renderer.setRenderTarget(this.bloomB);
     renderer.render(this.quadScene, this.quadCam);
 
     this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
-    this.blurMat.uniforms.uRadius.value = 3.65;
+    this.blurMat.uniforms.uRadius.value = 3.4;
     renderer.setRenderTarget(this.bloomA);
     renderer.render(this.quadScene, this.quadCam);
 
@@ -374,8 +376,8 @@ class DreamcorePostComposer {
     this.compositeMat.uniforms.tScene.value = this.sceneTarget.texture;
     this.compositeMat.uniforms.tBloom.value = this.bloomA.texture;
     this.compositeMat.uniforms.uBloomStrength.value =
-      (nightMode ? 0.44 : 0.30) + bloomBoost * 0.24;
-    this.compositeMat.uniforms.uExposure.value = nightMode ? 0.96 : 0.99;
+      (nightMode ? 0.30 : 0.17) + bloomBoost * 0.22;
+    this.compositeMat.uniforms.uExposure.value = nightMode ? 0.96 : 1.02;
     this.compositeMat.uniforms.uCrtMode.value = crtMode;
     this.compositeMat.uniforms.uPortalVeil.value = portalVeil;
     this.compositeMat.uniforms.uTime.value = time;
@@ -398,117 +400,78 @@ class DreamcorePostComposer {
 }
 
 // ============================================================================
-// Shaders: Dreamcore Sky Dome, Iridescent Soap Bubbles & Outer-Site Coffee Steam
+// Shaders: 360° Real Forest Panorama Sky, Canopy Tyndall Sunbeams & Coffee Steam
 // ============================================================================
+
+const WOODLAND_BACKDROP_FN = /* glsl */ `
+  const float PI = 3.14159265359;
+
+  vec3 evalWoodlandBackdrop(
+    vec3 rawDir,
+    sampler2D panoTex,
+    float hasPano,
+    float nightAmt,
+    vec3 fogColor
+  ) {
+    vec3 dir = normalize(rawDir);
+    float az = atan(dir.z, dir.x) + 2.35;
+    float u = fract(az / (2.0 * PI));
+    float v = clamp(asin(clamp(dir.y, -1.0, 1.0)) / PI + 0.5, 0.002, 0.998);
+
+    vec3 panoSrgb = texture2D(panoTex, vec2(u, v)).rgb;
+    vec3 panoLin = pow(max(panoSrgb, vec3(0.0)), vec3(2.2));
+
+    vec3 fallbackTop = vec3(0.24, 0.44, 0.28);
+    vec3 fallbackHor = vec3(0.40, 0.48, 0.36);
+    vec3 fallbackGnd = vec3(0.10, 0.12, 0.08);
+    vec3 fallback = dir.y >= 0.0
+      ? mix(fallbackHor, fallbackTop, smoothstep(0.0, 0.65, dir.y))
+      : mix(fallbackHor, fallbackGnd, smoothstep(0.0, 0.45, -dir.y));
+
+    vec3 col = mix(fallback, panoLin, hasPano);
+
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    vec3 moonlitWoods = mix(vec3(0.014, 0.028, 0.042), vec3(0.075, 0.135, 0.175), clamp(lum * 1.45, 0.0, 1.0));
+    col = mix(col, moonlitWoods, nightAmt);
+
+    vec3 sunDir = normalize(vec3(-0.56, 0.64, -0.52));
+    float sunCos = max(0.0, dot(dir, sunDir));
+    col += mix(vec3(0.42, 0.36, 0.20), vec3(0.05, 0.09, 0.14), nightAmt) * pow(sunCos, 7.0) * 0.34;
+
+    float horizonMist = exp(-pow(max(0.0, dir.y + 0.04) * 5.2, 2.0)) * 0.42;
+    float lowerGroundMist = smoothstep(-0.02, -0.34, dir.y) * 0.55;
+    float mistAmt = clamp(max(horizonMist, lowerGroundMist), 0.0, 0.78);
+    col = mix(col, fogColor, mistAmt);
+    return col;
+  }
+`;
 
 const SKY_DOME_VERT = /* glsl */ `
   varying vec3 vWorldDir;
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldDir = normalize(wp.xyz);
+    vWorldDir = normalize(wp.xyz - cameraPosition);
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
 const SKY_DOME_FRAG = /* glsl */ `
+  uniform sampler2D uPanoTex;
+  uniform float uHasPano;
   uniform float uTime;
   uniform float uNight;
+  uniform vec3 uFogColor;
   varying vec3 vWorldDir;
 
-  float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-  }
-
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float s = 0.0;
-    float a = 0.52;
-    for (int i = 0; i < 4; i++) {
-      s += a * vnoise(p);
-      p = p * 2.04 + vec2(7.3, 3.1);
-      a *= 0.5;
-    }
-    return s;
-  }
+  ${WOODLAND_BACKDROP_FN}
 
   void main() {
-    vec3 dir = normalize(vWorldDir);
-    float y = dir.y;
-
-    // Authentic Millennium Dreamcore Sky & Endless Cloud-Sea Backdrop!
-    // Vivid Windows-XP-Bliss cerulean sky & pastel lavender-rose horizon (kept below bloom blowout so white Sky-Doors & clouds pop!).
-    vec3 dayZenith  = vec3(0.09, 0.34, 0.86);
-    vec3 dayMid     = vec3(0.22, 0.52, 0.92);
-    vec3 dayHorizon = vec3(0.68, 0.58, 0.84);
-    vec3 dayGround  = vec3(0.36, 0.44, 0.78);
-
-    vec3 nightZenith  = vec3(0.05, 0.05, 0.18);
-    vec3 nightMid     = vec3(0.15, 0.12, 0.36);
-    vec3 nightHorizon = vec3(0.44, 0.23, 0.58);
-    vec3 nightGround  = vec3(0.14, 0.13, 0.32);
-
-    vec3 zenith  = mix(dayZenith, nightZenith, uNight);
-    vec3 mid     = mix(dayMid, nightMid, uNight);
-    vec3 horizon = mix(dayHorizon, nightHorizon, uNight);
-    vec3 ground  = mix(dayGround, nightGround, uNight);
-
-    vec3 col;
-    if (y >= -0.06) {
-      col = mix(horizon, mid, smoothstep(-0.06, 0.08, y));
-      col = mix(col, zenith, smoothstep(0.08, 0.48, y));
-    } else {
-      col = mix(horizon, ground, smoothstep(0.0, 0.36, -(y + 0.06)));
-    }
-
-    // Billowing Dreamcore Cumulus Cloud Sea above & below the floating childhood bedroom island!
-    float absY = abs(y + 0.04) + 0.15;
-    vec2 cuv1 = dir.xz / absY * 1.45 + vec2(uTime * 0.012, -uTime * 0.007);
-    vec2 cuv2 = dir.xz / absY * 2.60 - vec2(uTime * 0.008, uTime * 0.010);
-    float cn = fbm(cuv1) * 0.68 + fbm(cuv2) * 0.32;
-    float cMask = smoothstep(0.47, 0.76, cn) * smoothstep(-0.52, -0.06, y) * (1.0 - smoothstep(0.28, 0.66, y));
-    vec3 cloudLit = mix(vec3(0.96, 0.88, 0.96), vec3(0.72, 0.52, 0.90), uNight);
-    vec3 cloudShad = mix(vec3(0.58, 0.64, 0.92), vec3(0.26, 0.20, 0.48), uNight);
-    vec3 cloudCol = mix(cloudShad, cloudLit, smoothstep(0.50, 0.80, cn));
-    col = mix(col, cloudCol, cMask * 0.78);
-
-    // Dreamy Apricot-Rose Sun Glow & Subtle Pastel Iridescent Rainbow Halo Ring outside the open window!
-    vec3 sunGlowDir = normalize(vec3(-0.48, 0.14, -0.86));
-    float sunCos = max(0.0, dot(dir, sunGlowDir));
-    float sunGlow = pow(sunCos, 5.5);
-    col += mix(vec3(0.58, 0.34, 0.38), vec3(0.34, 0.18, 0.52), uNight) * sunGlow * 0.36;
-
-    // Faint iridescent Dreamcore optical rainbow parhelion arc outside the open window
-    float haloRing = exp(-pow((sunCos - 0.84) * 16.0, 2.0));
-    vec3 rainbow = 0.55 + 0.45 * cos((sunCos - 0.82) * 42.0 + vec3(0.0, 2.1, 4.2));
-    col += rainbow * haloRing * mix(0.18, 0.12, uNight);
-
-    // Translucent Daytime / Lucid-Dream Crescent Moon floating in the upper-right sky above the cutaway wall!
-    vec3 moonDir = normalize(vec3(0.26, 0.34, -0.90));
-    float mDot = dot(dir, moonDir);
-    if (mDot > 0.982) {
-      float rim = smoothstep(0.982, 0.985, mDot);
-      float cut = smoothstep(0.981, 0.988, dot(dir, normalize(moonDir + vec3(0.055, -0.03, 0.0))));
-      vec3 mCol = mix(vec3(0.98, 0.96, 1.04), vec3(1.08, 0.92, 1.10), uNight);
-      col = mix(col, mCol, rim * (1.0 - cut * 0.82) * 0.78);
-    }
-
+    vec3 col = evalWoodlandBackdrop(vWorldDir, uPanoTex, uHasPano, uNight, uFogColor);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-const CLOUD_SEA_VERT = /* glsl */ `
+const FOREST_GROUND_VERT = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldPos;
   void main() {
@@ -519,25 +482,40 @@ const CLOUD_SEA_VERT = /* glsl */ `
   }
 `;
 
-const CLOUD_SEA_FRAG = /* glsl */ `
-  uniform float uTime;
+const FOREST_GROUND_FRAG = /* glsl */ `
+  uniform sampler2D tBaked;
+  uniform vec3 uBakeTint;
+  uniform sampler2D uPanoTex;
+  uniform float uHasPano;
   uniform float uNight;
-  uniform sampler2D uPerlinTexture;
+  uniform vec3 uFogColor;
   varying vec2 vUv;
   varying vec3 vWorldPos;
+
+  ${WOODLAND_BACKDROP_FN}
+
   void main() {
-    vec2 centered = vUv - vec2(0.5);
-    float r = length(centered) * 2.0;
-    float radialFade = smoothstep(1.0, 0.30, r);
-    // Leave clean breathing room right under the immediate bedroom floor center, thickening into surrounding cloud sea
-    float n1 = texture2D(uPerlinTexture, vUv * 3.2 + vec2(uTime * 0.008, -uTime * 0.005)).r;
-    float n2 = texture2D(uPerlinTexture, vUv * 6.8 - vec2(uTime * 0.011, uTime * 0.007)).r;
-    float puff = smoothstep(0.36, 0.78, n1 * 0.65 + n2 * 0.35);
-    vec3 topCol = mix(vec3(1.0, 0.94, 0.98), vec3(0.56, 0.42, 0.78), uNight);
-    vec3 botCol = mix(vec3(0.74, 0.78, 0.98), vec3(0.24, 0.22, 0.48), uNight);
-    vec3 c = mix(botCol, topCol, puff);
-    float alpha = clamp(puff * radialFade * 0.56, 0.0, 0.75);
-    gl_FragColor = vec4(c, alpha);
+    vec3 bakedSrgb = texture2D(tBaked, vUv).rgb;
+    vec3 bakedLin = pow(max(bakedSrgb, vec3(0.0)), vec3(2.2)) * uBakeTint;
+
+    float rad = length(vWorldPos.xz);
+    // Natural multi-scale woodland moss & leaf-litter micro-variation + sunlit earth warmth across the 3D glade floor
+    float micro = 0.88 + 0.12 * sin(vWorldPos.x * 5.3 + cos(vWorldPos.z * 4.7) * 2.1)
+                       + 0.08 * cos(vWorldPos.x * 13.7 - vWorldPos.z * 11.9);
+    float outerMask = smoothstep(1.55, 2.55, rad);
+    bakedLin *= mix(vec3(1.0), vec3(1.65, 1.62, 1.36) * micro, outerMask);
+
+    float distCam = length(vWorldPos - cameraPosition);
+    float fogF = 1.0 - exp(-pow(distCam * 0.028, 2.0));
+    bakedLin = mix(bakedLin, uFogColor, clamp(fogF, 0.0, 0.62));
+
+    vec3 rayDir = normalize(vWorldPos - cameraPosition);
+    vec3 backdropCol = evalWoodlandBackdrop(rayDir, uPanoTex, uHasPano, uNight, uFogColor);
+
+    // Keep 100% solid 3D mossy woodland floor all the way out to r = 8.0m, then feather seamlessly into the distant forest horizon by 10.6m!
+    float edgeBlend = smoothstep(8.0, 10.6, rad);
+    vec3 col = mix(bakedLin, backdropCol, edgeBlend);
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -562,19 +540,18 @@ const SUNBEAM_FRAG = /* glsl */ `
   varying vec3 vNormalW;
   varying vec3 vViewDir;
   void main() {
-    float edgeX = smoothstep(0.02, 0.30, vUv.x) * smoothstep(0.98, 0.70, vUv.x);
-    float fadeY = smoothstep(0.02, 0.20, vUv.y) * smoothstep(0.98, 0.72, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.25);
-    // Subtle Venetian-blind light striations along the beam
-    float slats = 0.78 + 0.22 * sin(vUv.x * 22.0 + vUv.y * 6.0);
-    float facing = smoothstep(0.22, 0.70, abs(dot(normalize(vNormalW), normalize(vViewDir))));
-    float shimmer = 0.94 + 0.06 * sin(uTime * 0.7 + vUv.y * 4.0);
-    float alpha = clamp(edgeX * fadeY * slats * facing * shimmer * uOpacity * (1.0 - uNight * 0.88), 0.0, 1.0);
-    vec3 beamCol = mix(vec3(1.0, 0.72, 0.62), vec3(0.62, 0.56, 1.0), uNight);
+    float edgeX = smoothstep(0.03, 0.34, vUv.x) * smoothstep(0.97, 0.66, vUv.x);
+    float fadeY = smoothstep(0.02, 0.22, vUv.y) * smoothstep(0.98, 0.70, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.25);
+    // Natural leaf-gap Tyndall striations slowly shimmering as upper leaves sway in the breeze
+    float leafGaps = 0.76 + 0.24 * sin(vUv.x * 15.0 + sin(uTime * 0.45) * 1.1 + vUv.y * 4.0);
+    float facing = smoothstep(0.20, 0.68, abs(dot(normalize(vNormalW), normalize(vViewDir))));
+    float alpha = clamp(edgeX * fadeY * leafGaps * facing * uOpacity * (1.0 - uNight * 0.78), 0.0, 1.0);
+    vec3 beamCol = mix(vec3(0.98, 0.93, 0.74), vec3(0.36, 0.56, 0.68), uNight);
     gl_FragColor = vec4(beamCol, alpha);
   }
 `;
 
-// Authentic mhrmsg/outer-site Perlin-Noise Twisting Rising Coffee Steam Shader!
+// Authentic mhrmsg/outer-site Perlin-Noise Twisting Rising Coffee Steam Shader
 const COFFEE_STEAM_VERT = /* glsl */ `
   uniform float uTime;
   uniform sampler2D uPerlinTexture;
@@ -627,7 +604,7 @@ const COFFEE_STEAM_FRAG = /* glsl */ `
     smoke *= smoothstep(0.0, 0.12, vUv.y);
     smoke *= smoothstep(1.0, 0.36, vUv.y);
 
-    gl_FragColor = vec4(0.92, 0.90, 0.88, smoke * 0.46);
+    gl_FragColor = vec4(0.92, 0.91, 0.88, smoke * 0.44);
   }
 `;
 
@@ -639,6 +616,16 @@ interface InteractiveHotspot {
   mesh: THREE.Object3D;
   id: "monitor" | "crt" | "lamp" | "music" | "console";
   notice: WildernessInteractionNotice;
+}
+
+interface FoliageSwayItem {
+  obj: THREE.Object3D;
+  rx: number;
+  ry: number;
+  rz: number;
+  amp: number;
+  freq: number;
+  phase: number;
 }
 
 export class WildernessStage {
@@ -654,7 +641,7 @@ export class WildernessStage {
 
   private onReady?: () => void;
   private onInteract?: (notice: WildernessInteractionNotice) => void;
-  private composer: DreamcorePostComposer;
+  private composer: WoodlandPostComposer;
 
   private width = 1280;
   private height = 720;
@@ -676,27 +663,30 @@ export class WildernessStage {
 
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
+  private fillDirLight!: THREE.DirectionalLight;
   private deskLampLight!: THREE.PointLight;
   private screenBounceLight!: THREE.PointLight;
+  private woodlandFog!: THREE.FogExp2;
+
   private skyMat!: THREE.ShaderMaterial;
+  private forestGroundMat: THREE.ShaderMaterial | null = null;
   private coffeeSteamMat: THREE.ShaderMaterial | null = null;
   private crtDimmerMat: THREE.MeshBasicMaterial | null = null;
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
-  private windowCurtainMat: THREE.MeshBasicMaterial | null = null;
-  private cloudSeaMats: THREE.ShaderMaterial[] = [];
+  private foliageSwayNodes: FoliageSwayItem[] = [];
   private chairSeatObj: THREE.Object3D | null = null;
-  private skyDoorIslandObj: THREE.Object3D | null = null;
-  private archIslandObj: THREE.Object3D | null = null;
-  private skyDoorBaseY = 0;
-  private floatingPortals: { group: THREE.Group; baseY: number; phase: number }[] = [];
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
-  private clockHourHand: THREE.Object3D | null = null;
 
   private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
+  private dustMat!: THREE.PointsMaterial;
   private dustPositions!: Float32Array;
+
+  private readonly dayFogLinear = new THREE.Color().setRGB(0.32, 0.39, 0.30);
+  private readonly nightFogLinear = new THREE.Color().setRGB(0.022, 0.042, 0.058);
+  private readonly curFogLinear = new THREE.Color().setRGB(0.32, 0.39, 0.30);
 
   private screenProjection: MillenniumScreenProjection = {
     left: 220,
@@ -736,15 +726,18 @@ export class WildernessStage {
   ) {
     this.onReady = onReady;
     this.onInteract = onInteract;
-    this.composer = new DreamcorePostComposer(maxSamples);
+    this.composer = new WoodlandPostComposer(maxSamples);
 
-    this.scene.background = new THREE.Color(0x88a4ee);
+    this.scene.background = new THREE.Color(0x52634d);
+    this.woodlandFog = new THREE.FogExp2(0x52634d, 0.028);
+    this.woodlandFog.color.copy(this.dayFogLinear);
+    this.scene.fog = this.woodlandFog;
 
     this._buildLighting();
-    this._buildDreamcoreSkyAndHorizon();
-    this._buildRecessedCrtGlassAndSteam();
-    this._buildBubblesAndMotes();
-    this._loadOpenSourceSceneGlb();
+    this._buildWoodlandSkyAndPanorama();
+    this._buildRecessedLcdGlassAndSteam();
+    this._buildCanopySunbeamsAndPollen();
+    this._loadWoodlandClearingSceneGlb();
     this._updateCamera(0, new THREE.Vector2(0, 0), 0, 0);
 
     if (typeof window === "undefined") {
@@ -776,51 +769,80 @@ export class WildernessStage {
   }
 
   private _buildLighting(): void {
-    this.hemiLight = new THREE.HemisphereLight(0xf3f7ff, 0xd8cec2, 1.35);
+    // Authentic Woodland Canopy Hemisphere Fill: sunlit sky-leaf bounce above, mossy soil bounce below!
+    this.hemiLight = new THREE.HemisphereLight(0xd9ecda, 0x3b482e, 1.55);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff7e8, 2.25);
-    this.sunLight.position.set(-4.5, 6.8, 5.2);
+    // Afternoon Woodland Sun matching Blender Cycles OptiX `sun_dir = (0.56, -0.52, -0.64)` -> Three.js light pos `(-5.6, 6.4, -5.2)`!
+    this.sunLight = new THREE.DirectionalLight(0xfff1d2, 2.55);
+    this.sunLight.position.set(-5.6, 6.4, -5.2);
     this.scene.add(this.sunLight);
 
-    const fillDir = new THREE.DirectionalLight(0xdceaff, 0.95);
-    fillDir.position.set(5.0, 3.8, 4.0);
-    this.scene.add(fillDir);
+    // Gentle front-right open-glade sky fill so camera-facing bark & leaves have rich botanical translucency!
+    this.fillDirLight = new THREE.DirectionalLight(0xcfe4d4, 1.05);
+    this.fillDirLight.position.set(4.2, 3.6, 5.0);
+    this.scene.add(this.fillDirLight);
 
-    // Warm incandescent pool from the Poly Haven orange articulated desk lamp
-    this.deskLampLight = new THREE.PointLight(0xffad5c, 0.9, 6.5, 1.6);
-    this.deskLampLight.position.set(-1.12, 1.28, -0.55);
+    // Warm incandescent pool from the orange articulated desk lamp on the right desk corner (0.60, 0.42, -0.24)
+    this.deskLampLight = new THREE.PointLight(0xffad5c, 0.75, 5.5, 1.6);
+    this.deskLampLight.position.set(0.58, 0.42, -0.18);
     this.scene.add(this.deskLampLight);
 
-    // Soft CRT phosphor bounce on keyboard
-    this.screenBounceLight = new THREE.PointLight(0x6db6ff, 0.55, 3.5, 1.8);
-    this.screenBounceLight.position.set(0, MONITOR_SCREEN_Y, MONITOR_SCREEN_Z + 0.36);
+    // Soft LCD screen glow onto mechanical keyboard & nearby ferns
+    this.screenBounceLight = new THREE.PointLight(0x78bcff, 0.45, 3.2, 1.8);
+    this.screenBounceLight.position.set(0, MONITOR_SCREEN_Y, MONITOR_SCREEN_Z + 0.34);
     this.scene.add(this.screenBounceLight);
   }
 
-  private _buildDreamcoreSkyAndHorizon(): void {
-    // 360° Dreamcore Sky Dome
+  private _buildWoodlandSkyAndPanorama(): void {
+    const dummyData = new Uint8Array([82, 108, 76, 255]);
+    const dummyTex = this._regTex(new THREE.DataTexture(dummyData, 1, 1));
+    dummyTex.needsUpdate = true;
+
     this.skyMat = this._regMat(
       new THREE.ShaderMaterial({
         vertexShader: SKY_DOME_VERT,
         fragmentShader: SKY_DOME_FRAG,
         uniforms: {
+          uPanoTex: { value: dummyTex },
+          uHasPano: { value: 0 },
           uTime: { value: 0 },
           uNight: { value: 0 },
+          uFogColor: { value: this.curFogLinear.clone() },
         },
         side: THREE.BackSide,
         depthWrite: false,
+        fog: false,
       }),
     );
+
+    if (typeof window !== "undefined") {
+      const texLoader = new THREE.TextureLoader();
+      const panoTex = this._regTex(
+        texLoader.load("/assets/wilderness/forest_pano_2k.jpg?v=epping2k", () => {
+          this.skyMat.uniforms.uHasPano.value = 1.0;
+          if (this.forestGroundMat) {
+            this.forestGroundMat.uniforms.uHasPano.value = 1.0;
+          }
+        }),
+      );
+      panoTex.minFilter = THREE.LinearFilter;
+      panoTex.magFilter = THREE.LinearFilter;
+      panoTex.wrapS = THREE.RepeatWrapping;
+      panoTex.wrapT = THREE.ClampToEdgeWrapping;
+      // Keep raw sRGB bytes and decode `pow(rgb, 2.2)` explicitly in SKY_DOME_FRAG for 1:1 linear HDR accuracy!
+      panoTex.colorSpace = THREE.NoColorSpace;
+      this.skyMat.uniforms.uPanoTex.value = panoTex;
+    }
+
     const skyDome = new THREE.Mesh(
-      this._regGeo(new THREE.SphereGeometry(95, 40, 28)),
+      this._regGeo(new THREE.SphereGeometry(95, 48, 32)),
       this.skyMat,
     );
     this.scene.add(skyDome);
   }
 
-  private _buildRecessedCrtGlassAndSteam(): void {
-    // Sleek 19" HP TCO '03 Flat-Panel LCD Inner Rim & Glass Layers
+  private _buildRecessedLcdGlassAndSteam(): void {
     const sw = MONITOR_SCREEN_W;
     const sh = MONITOR_SCREEN_H;
     const maxOffset = 0.008;
@@ -833,6 +855,7 @@ export class WildernessStage {
       new THREE.MeshBasicMaterial({
         color: 0x16181c,
         side: THREE.DoubleSide,
+        fog: false,
       }),
     );
 
@@ -866,7 +889,6 @@ export class WildernessStage {
 
     bezelGroup.add(leftWall, rightWall, topWall, botWall);
 
-    // Load mhrmsg/outer-site multi-layer LCD glass textures & Perlin coffee steam texture in browser!
     if (typeof window !== "undefined") {
       const texLoader = new THREE.TextureLoader();
 
@@ -880,8 +902,9 @@ export class WildernessStage {
           new THREE.MeshBasicMaterial({
             map: shadowTex,
             transparent: true,
-            opacity: 0.42,
+            opacity: 0.40,
             depthWrite: false,
+            fog: false,
           }),
         ),
       );
@@ -899,8 +922,9 @@ export class WildernessStage {
             map: smudgeTex,
             blending: THREE.AdditiveBlending,
             transparent: true,
-            opacity: 0.08,
+            opacity: 0.07,
             depthWrite: false,
+            fog: false,
           }),
         ),
       );
@@ -918,21 +942,22 @@ export class WildernessStage {
             map: reflTex,
             blending: THREE.AdditiveBlending,
             transparent: true,
-            opacity: 0.055,
+            opacity: 0.05,
             depthWrite: false,
+            fog: false,
           }),
         ),
       );
       reflLayer.position.set(0, 0, 0.0045);
       bezelGroup.add(reflLayer);
 
-      // Power-off glass tint
       this.crtDimmerMat = this._regMat(
         new THREE.MeshBasicMaterial({
           color: 0x05080c,
           transparent: true,
           opacity: 0.0,
           depthWrite: false,
+          fog: false,
         }),
       );
       const dimmer = new THREE.Mesh(
@@ -942,7 +967,7 @@ export class WildernessStage {
       dimmer.position.set(0, 0, 0.002);
       bezelGroup.add(dimmer);
 
-      // mhrmsg/outer-site Rising Perlin-Noise Coffee Steam right over the silky ceramic mug at (0.74, 0.108, 0.16)!
+      // Rising Perlin-Noise Coffee Steam above the ceramic mug at (0.74, 0.108, 0.16) in the cool woodland breeze!
       const perlinTex = this._regTex(
         texLoader.load("/assets/wilderness/monitor/perlin.png"),
       );
@@ -967,78 +992,116 @@ export class WildernessStage {
       const steamMesh = new THREE.Mesh(steamGeo, this.coffeeSteamMat);
       steamMesh.position.set(0.74, 0.108, 0.16);
       this.scene.add(steamMesh);
-
-      // Two billowing 3D Dreamcore Cloud-Carpet Strata floating gently beneath our 2002 bedroom island!
-      for (const [cy, csize] of [
-        [-1.08, 28],
-        [-1.65, 42],
-      ] as [number, number][]) {
-        const csMat = this._regMat(
-          new THREE.ShaderMaterial({
-            vertexShader: CLOUD_SEA_VERT,
-            fragmentShader: CLOUD_SEA_FRAG,
-            uniforms: {
-              uTime: { value: 0 },
-              uNight: { value: 0 },
-              uPerlinTexture: { value: perlinTex },
-            },
-            transparent: true,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-          }),
-        );
-        const csGeo = this._regGeo(new THREE.PlaneGeometry(csize, csize, 1, 1));
-        csGeo.rotateX(-Math.PI / 2);
-        const csMesh = new THREE.Mesh(csGeo, csMat);
-        csMesh.position.set(-0.2, cy, -0.8);
-        this.scene.add(csMesh);
-        this.cloudSeaMats.push(csMat);
-      }
     }
   }
 
-  private _loadOpenSourceSceneGlb(): void {
+  private _loadWoodlandClearingSceneGlb(): void {
     if (typeof window === "undefined") return;
     this.assetLoaded = false;
     const loader = new GLTFLoader();
     loader.load(
-      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004dreamcore",
+      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004forest1",
       (gltf) => {
         const root = gltf.scene;
+        let swayIdx = 0;
+
         root.traverse((obj) => {
+          const nm = obj.name;
+
           if ((obj as THREE.Mesh).isMesh) {
             const mesh = obj as THREE.Mesh;
-            if (obj.name === "Win_GoldenCurtain") {
-              this.windowCurtainMat = this._regMat(
-                new THREE.MeshBasicMaterial({ color: 0xffebc6 }),
+            // Seamlessly fuse Static_Atlas_ForestGround_2K perimeter into the real 360° forest photography (0.00% horizon cutoff!)
+            if (
+              nm.includes("ForestGround") &&
+              !Array.isArray(mesh.material) &&
+              (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial &&
+              (mesh.material as THREE.MeshBasicMaterial).map
+            ) {
+              const oldBm = mesh.material as THREE.MeshBasicMaterial;
+              const bakedTex = oldBm.map!;
+              bakedTex.colorSpace = THREE.NoColorSpace;
+              this.forestGroundMat = this._regMat(
+                new THREE.ShaderMaterial({
+                  vertexShader: FOREST_GROUND_VERT,
+                  fragmentShader: FOREST_GROUND_FRAG,
+                  side: THREE.DoubleSide,
+                  uniforms: {
+                    tBaked: { value: bakedTex },
+                    uBakeTint: { value: new THREE.Color(0xffffff) },
+                    uPanoTex: { value: this.skyMat.uniforms.uPanoTex.value },
+                    uHasPano: { value: this.skyMat.uniforms.uHasPano.value },
+                    uNight: { value: this.nightBlend },
+                    uFogColor: { value: this.curFogLinear.clone() },
+                  },
+                }),
               );
-              mesh.material = this.windowCurtainMat;
+              mesh.material = this.forestGroundMat;
             } else {
               const mats = Array.isArray(mesh.material)
                 ? mesh.material
                 : [mesh.material];
               mats.forEach((m) => {
+                if (!m) return;
                 if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
-                  this.bakedMats.push(m as THREE.MeshBasicMaterial);
+                  const bm = m as THREE.MeshBasicMaterial;
+                  bm.fog = true;
+                  this.bakedMats.push(bm);
+                } else if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+                  const sm = m as THREE.MeshStandardMaterial;
+                  const mLow = (sm.name || "").toLowerCase();
+                  const isAlphaFoliage =
+                    mLow.includes("leaves") ||
+                    mLow.includes("twigs") ||
+                    mLow.includes("shrub") ||
+                    mLow.includes("fern") ||
+                    mLow.includes("grass");
+                  if (isAlphaFoliage) {
+                    sm.alphaTest = 0.38;
+                    sm.transparent = false;
+                    sm.depthWrite = true;
+                    sm.side = THREE.DoubleSide;
+                    sm.roughness = 0.68;
+                    sm.metalness = 0.0;
+                  } else {
+                    sm.transparent = false;
+                    sm.depthWrite = true;
+                    sm.roughness = 0.86;
+                    sm.metalness = 0.0;
+                  }
+                  sm.fog = true;
+                  sm.needsUpdate = true;
                 }
               });
             }
           }
 
-          const nm = obj.name;
+          // Bury the photogrammetry plaster scan-base ring on `island_tree_02` cleanly below the solid 3D mossy earth!
+          if (nm.startsWith("Foliage_BroadleafOak_")) {
+            obj.position.y -= 0.22;
+          }
+
+          // Register organic woodland wind sway on trees, shrubs, ferns & grass!
+          if (nm.startsWith("Foliage_")) {
+            const isSmall =
+              nm.includes("Fern") || nm.includes("Grass") || nm.includes("Shrub");
+            this.foliageSwayNodes.push({
+              obj,
+              rx: obj.rotation.x,
+              ry: obj.rotation.y,
+              rz: obj.rotation.z,
+              amp: isSmall ? 0.022 : 0.0085,
+              freq: isSmall ? 1.15 : 0.62,
+              phase: swayIdx * 1.37,
+            });
+            swayIdx++;
+          }
+
           if (nm.includes("Env_chair_seat")) {
             this.chairSeatObj = obj;
-          } else if (nm === "Dream_SkydoorIsland") {
-            this.skyDoorIslandObj = obj;
-            this.skyDoorBaseY = obj.position.y;
-          } else if (nm === "Dream_LiminalArchIsland") {
-            this.archIslandObj = obj;
           } else if (nm.includes("second_hand")) {
             this.clockSecondHand = obj;
           } else if (nm.includes("minute_hand")) {
             this.clockMinuteHand = obj;
-          } else if (nm.includes("houd_hand")) {
-            this.clockHourHand = obj;
           }
 
           if (nm.startsWith("Mon_")) {
@@ -1046,8 +1109,8 @@ export class WildernessStage {
               mesh: obj,
               id: "monitor",
               notice: {
-                zh: "HP TCO '03 液晶显示器：已推近屏幕 · 点击银色边框可随时拉开全景",
-                en: "HP TCO '03 LCD MONITOR: FOCUSED · CLICK BEZEL EDGE TO PULL BACK",
+                zh: "HP TCO '03 液晶显示器：已走近屏幕 · 点击银色边框可退入林间",
+                en: "HP TCO '03 LCD MONITOR: FOCUSED · CLICK SILVER BEZEL TO STEP BACK",
               },
             });
           } else if (nm === "Comp_computer") {
@@ -1055,8 +1118,8 @@ export class WildernessStage {
               mesh: obj,
               id: "crt",
               notice: {
-                zh: "复古软驱台式主机：已切换 CRT 扫描线与色散后期滤镜",
-                en: "RETRO FLOPPY PC: TOGGLED CRT SCANLINE & CHROMATIC SHADER",
+                zh: "复古软驱台式主机：已切换千禧扫描线与光学色散滤镜",
+                en: "RETRO FLOPPY PC: TOGGLED VINTAGE SCANLINE & DISPERSION FILTER",
               },
             });
           } else if (nm.startsWith("PH_DeskLamp_")) {
@@ -1064,8 +1127,8 @@ export class WildernessStage {
               mesh: obj,
               id: "lamp",
               notice: {
-                zh: "橙色金属摇臂台灯：已切换 2004 夕阳黄昏 / 梦核深夜光影",
-                en: "ARTICULATED STUDY LAMP: TOGGLED GOLDEN SUNSET / DREAMCORE NIGHT",
+                zh: "橙色摇臂台灯：已切换 林间晴昼 / 林深暮夜 光影",
+                en: "ARTICULATED DESK LAMP: TOGGLED SUNLIT CLEARING / DEEP WOODS NIGHT",
               },
             });
           } else if (nm.startsWith("PH_Cassette_") || nm.startsWith("PH_Boombox_")) {
@@ -1073,17 +1136,17 @@ export class WildernessStage {
               mesh: obj,
               id: "music",
               notice: {
-                zh: "千禧磁带随身听 & 双卡收录机：正在流式合成梦核电钢琴 BGM",
-                en: "Y2K WALKMAN & BOOMBOX: STREAMING DREAMCORE RHODES SYNTH BGM",
+                zh: "磁带随身听与树桩收录机：正在流式合成林间电钢琴旋律",
+                en: "WALKMAN & STUMP BOOMBOX: STREAMING WOODLAND RHODES BGM",
               },
             });
-          } else if (nm.startsWith("PH_GamingConsole_") || nm.startsWith("PH_Gamepad_")) {
+          } else if (nm.startsWith("PH_GamingConsole_")) {
             this.hotspots.push({
               mesh: obj,
               id: "console",
               notice: {
-                zh: "书架次世代家用主机：D 盘中隐藏着《刀剑神域·第74层》3D 实机彩蛋",
-                en: "BEDROOM CONSOLE: CHECK D:\\ IN WINDOWS XP FOR HIDDEN 3D SAO FLOOR 74",
+                zh: "复古家用主机：Windows XP 的 D 盘中藏着第 74 层实机彩蛋",
+                en: "RETRO CONSOLE: CHECK DRIVE D:\\ IN WINDOWS XP FOR FLOOR 74 SURPRISE",
               },
             });
           }
@@ -1091,7 +1154,7 @@ export class WildernessStage {
 
         this.scene.add(root);
         this.assetLoaded = true;
-        this._applyMoodToBakedMaterials();
+        this._applyMoodToEnvironment();
         this.onReady?.();
       },
       undefined,
@@ -1103,12 +1166,12 @@ export class WildernessStage {
     );
   }
 
-  private _buildBubblesAndMotes(): void {
-    // 3 Volumetric Golden-Hour Sunbeam Light-Shafts streaming diagonally from the recessed casement window onto the oak desk!
+  private _buildCanopySunbeamsAndPollen(): void {
+    // 3 Soft Woodland Canopy Tyndall Light-Shafts slanting through upper tree leaves across the clearing & oak desk!
     const beamConfigs = [
-      { pos: [-0.82, 0.44, -0.14], rot: [-0.52, 0.56, -0.34], size: [0.92, 1.55], op: 0.085 },
-      { pos: [-0.66, 0.48, -0.18], rot: [-0.48, 0.62, -0.30], size: [0.76, 1.48], op: 0.068 },
-      { pos: [-0.96, 0.38, -0.06], rot: [-0.56, 0.48, -0.38], size: [0.68, 1.38], op: 0.062 },
+      { pos: [-1.15, 0.95, -0.55], rot: [-0.46, 0.58, -0.36], size: [1.35, 2.65], op: 0.056 },
+      { pos: [-0.35, 0.88, -0.42], rot: [-0.44, 0.62, -0.32], size: [1.15, 2.45], op: 0.046 },
+      { pos: [0.55, 0.92, -0.68], rot: [-0.48, 0.54, -0.35], size: [1.05, 2.35], op: 0.040 },
     ];
     for (const cfg of beamConfigs) {
       const sMat = this._regMat(
@@ -1136,84 +1199,66 @@ export class WildernessStage {
       this.sunbeamMats.push(sMat);
     }
 
-    // 3 Surreal Dreamcore Floating White Liminal Window/Door Portals suspended around the floating bedroom island!
-    const frameMat = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xf6f4ff }),
-    );
-    const innerPortalMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xffc8ea,
-        transparent: true,
-        opacity: 0.34,
-        side: THREE.DoubleSide,
-      }),
-    );
-    const portalSpecs = [
-      { pos: [-3.45, 0.85, 0.45], rot: [0.08, 0.62, -0.06], s: 0.85 },
-      { pos: [2.75, 1.05, -0.85], rot: [-0.05, -0.54, 0.07], s: 0.92 },
-      { pos: [-2.65, 2.05, -2.35], rot: [0.10, 0.32, 0.08], s: 0.76 },
-    ];
-    const barVGeo = this._regGeo(new THREE.BoxGeometry(0.055, 1.15, 0.055));
-    const barHGeo = this._regGeo(new THREE.BoxGeometry(0.76, 0.055, 0.055));
-    const paneGeo = this._regGeo(new THREE.PlaneGeometry(0.65, 1.04));
-    portalSpecs.forEach((ps, idx) => {
-      const g = new THREE.Group();
-      const lBar = new THREE.Mesh(barVGeo, frameMat);
-      lBar.position.x = -0.35;
-      const rBar = new THREE.Mesh(barVGeo, frameMat);
-      rBar.position.x = 0.35;
-      const tBar = new THREE.Mesh(barHGeo, frameMat);
-      tBar.position.y = 0.55;
-      const bBar = new THREE.Mesh(barHGeo, frameMat);
-      bBar.position.y = -0.55;
-      const pane = new THREE.Mesh(paneGeo, innerPortalMat);
-      g.add(lBar, rBar, tBar, bBar, pane);
-      g.position.set(ps.pos[0], ps.pos[1], ps.pos[2]);
-      g.rotation.set(ps.rot[0], ps.rot[1], ps.rot[2]);
-      g.scale.setScalar(ps.s);
-      this.scene.add(g);
-      this.floatingPortals.push({ group: g, baseY: ps.pos[1], phase: idx * 2.1 });
-    });
-
-    // Warm floating sunlit dust motes drifting inside the Dreamcore bedroom & cloud volume
-    const count = 72;
+    // Floating sunlit woodland pollen motes by day -> softly glowing forest fireflies (`林深流萤`) at night!
+    const count = 96;
     this.dustPositions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      this.dustPositions[i * 3] = -1.65 + Math.random() * 2.85;
-      this.dustPositions[i * 3 + 1] = -0.55 + Math.random() * 1.95;
-      this.dustPositions[i * 3 + 2] = -0.48 + Math.random() * 1.75;
+      this.dustPositions[i * 3] = -3.2 + Math.random() * 6.4;
+      this.dustPositions[i * 3 + 1] = -0.62 + Math.random() * 2.55;
+      this.dustPositions[i * 3 + 2] = -2.8 + Math.random() * 4.6;
     }
     const dustGeo = this._regGeo(new THREE.BufferGeometry());
     dustGeo.setAttribute(
       "position",
       new THREE.BufferAttribute(this.dustPositions, 3),
     );
-    const dustMat = this._regMat(
+    this.dustMat = this._regMat(
       new THREE.PointsMaterial({
-        color: 0xffdf9e,
-        size: 0.014,
+        color: 0xfff0b8,
+        size: 0.018,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.48,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
-    this.dustPoints = new THREE.Points(dustGeo, dustMat);
+    this.dustPoints = new THREE.Points(dustGeo, this.dustMat);
     this.scene.add(this.dustPoints);
   }
 
-  private _applyMoodToBakedMaterials(): void {
-    // Smoothly shift Cycles-baked unlit materials between warm 5:28 PM Golden-Hour Sunset and cozy Dreamcore Indigo-Amber Night!
-    const dayCol = new THREE.Color(0xffffff);
-    const nightCol = new THREE.Color(0x8884c8);
-    const mixed = dayCol.lerp(nightCol, this.nightBlend);
+  private _applyMoodToEnvironment(): void {
+    // Shift Cycles-baked unlit ground & desk smoothly between sunlit forest day and cool moonlit woodland night
+    const dayBake = new THREE.Color(0xffffff);
+    const nightBake = new THREE.Color(0x526b7a);
+    dayBake.lerp(nightBake, this.nightBlend);
     for (const m of this.bakedMats) {
-      m.color.copy(mixed);
+      m.color.copy(dayBake);
     }
-    if (this.windowCurtainMat) {
-      this.windowCurtainMat.color
-        .setHex(0xffebc6)
-        .lerp(new THREE.Color(0x2a3158), this.nightBlend);
+
+    // Sync FogExp2 & SkyDome horizon mist to exact same linear color so terrain perimeter vanishes seamlessly!
+    this.curFogLinear
+      .copy(this.dayFogLinear)
+      .lerp(this.nightFogLinear, this.nightBlend);
+    this.woodlandFog.color.copy(this.curFogLinear);
+    this.woodlandFog.density = THREE.MathUtils.lerp(0.026, 0.036, this.nightBlend);
+    this.scene.background = this.curFogLinear;
+    if (this.skyMat) {
+      (this.skyMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
+    }
+    if (this.forestGroundMat) {
+      (this.forestGroundMat.uniforms.uBakeTint.value as THREE.Color).copy(dayBake);
+      (this.forestGroundMat.uniforms.uFogColor.value as THREE.Color).copy(
+        this.curFogLinear,
+      );
+      this.forestGroundMat.uniforms.uNight.value = this.nightBlend;
+    }
+
+    // Shift floating pollen motes into glowing golden-lime woodland fireflies in night mode!
+    if (this.dustMat) {
+      this.dustMat.color
+        .setHex(0xfff0b8)
+        .lerp(new THREE.Color(0xc8ff68), this.nightBlend);
+      this.dustMat.size = THREE.MathUtils.lerp(0.017, 0.030, this.nightBlend);
     }
   }
 
@@ -1286,27 +1331,27 @@ export class WildernessStage {
     this._raycastProps();
     const hit = this.hoveredHotspot;
 
-    // When zoomed in on the monitor (focus mode): clicking the monitor bezel edge, stand, desk, or wall
-    // smoothly pulls the camera back out to the 3/4 Millennium Bedroom Diorama!
+    // When zoomed in on the monitor (focus mode): clicking the silver bezel edge, stand, desk, or trees
+    // smoothly pulls the camera back out into the photorealistic 3/4 Woodland Clearing!
     if (this.walkProgress > 0.58) {
       if (hit && hit.id !== "monitor") {
         this.onSfx?.({ type: "tap" });
         if (hit.id === "crt") this.crtFilterOn = !this.crtFilterOn;
         else if (hit.id === "lamp") this.nightMode = !this.nightMode;
-        else if (hit.id === "music") this.bloomPulse = 0.65;
+        else if (hit.id === "music") this.bloomPulse = 0.55;
         this.onInteract?.(hit.notice);
         return true;
       }
       this.targetWalk = 0.06;
       this.onSfx?.({ type: "tap" });
       this.onInteract?.({
-        zh: "已拉开至千禧梦核卧室全景 · 点击显示器可再次推近",
-        en: "PULLED BACK TO DREAMCORE BEDROOM DIORAMA · CLICK MONITOR TO ZOOM IN",
+        zh: "已退入林间空地全景 · 点击显示器屏幕可再次走近",
+        en: "STEPPED BACK INTO THE WOODLAND CLEARING · CLICK MONITOR TO FOCUS",
       });
       return true;
     }
 
-    // When pulled back in 3/4 Bedroom Diorama view: clicking the monitor zooms in; clicking props interacts!
+    // When pulled back in 3/4 Forest Clearing view: clicking the monitor zooms in; clicking props interacts!
     if (!hit) return false;
     this.onSfx?.({ type: "tap" });
 
@@ -1317,9 +1362,9 @@ export class WildernessStage {
     } else if (hit.id === "lamp") {
       this.nightMode = !this.nightMode;
     } else if (hit.id === "music") {
-      this.bloomPulse = 0.65;
+      this.bloomPulse = 0.55;
     } else if (hit.id === "console") {
-      this.bloomPulse = 0.45;
+      this.bloomPulse = 0.40;
     }
     this.onInteract?.(hit.notice);
     return true;
@@ -1375,28 +1420,24 @@ export class WildernessStage {
     tilt: number,
   ): void {
     const w = this.walkProgress;
-    // Smooth cubic dolly between 3/4 Three.js-Journey Cutaway Bedroom Diorama (w=0) and Focused 19" HP LCD Screen (w=1)
+    // Smooth cubic dolly between 3/4 Photorealistic Forest Clearing (w=0) and Focused 19" HP LCD Screen (w=1)
     const focusCurve = smooth(0.04, 0.96, w);
 
-    // At w=0 (3/4 Floating Dreamcore Bedroom Island in the Cloud Sea): (1.92, 1.62, 3.92) reveals the ENTIRE floating
-    // cutaway 2002 bedroom corner resting on puffy 3D clouds in the cerulean-lavender sky, glowing fairy string lights,
-    // phosphor wall stars, open window to the floating Bliss Sky-Doorway, and floating white liminal portals around the room!
-    // At w=1 (HP LCD screen focus): (0.0, 0.466, 0.748) perpendicular to -3° tilted 0.60x0.48 LCD while keeping all 4 silver bezel edges clickable!
-    const baseX = THREE.MathUtils.lerp(1.92, 0.0, focusCurve);
-    const baseY = THREE.MathUtils.lerp(1.62, 0.466, focusCurve);
-    const baseZ = THREE.MathUtils.lerp(3.92, 0.748, focusCurve);
+    const baseX = THREE.MathUtils.lerp(1.85, 0.0, focusCurve);
+    const baseY = THREE.MathUtils.lerp(1.42, 0.466, focusCurve);
+    const baseZ = THREE.MathUtils.lerp(3.82, 0.748, focusCurve);
 
-    const lookX = THREE.MathUtils.lerp(-0.24, 0.0, focusCurve);
-    const lookY = THREE.MathUtils.lerp(0.24, MONITOR_SCREEN_Y - 0.004, focusCurve);
-    const lookZ = THREE.MathUtils.lerp(-0.08, MONITOR_SCREEN_Z, focusCurve);
+    const lookX = THREE.MathUtils.lerp(-0.18, 0.0, focusCurve);
+    const lookY = THREE.MathUtils.lerp(0.26, MONITOR_SCREEN_Y - 0.004, focusCurve);
+    const lookZ = THREE.MathUtils.lerp(-0.12, MONITOR_SCREEN_Z, focusCurve);
 
     const orbitScale = THREE.MathUtils.lerp(1.0, 0.08, focusCurve);
     const effOrbit = orbit * orbitScale;
     const effTilt = tilt * THREE.MathUtils.lerp(0.24, 0.025, focusCurve);
 
-    const breathe = Math.sin(time * 0.6) * 0.008 * (1 - focusCurve * 0.85);
+    const breathe = Math.sin(time * 0.55) * 0.007 * (1 - focusCurve * 0.85);
     const px = softPointer.x * THREE.MathUtils.lerp(0.18, 0.014, focusCurve);
-    const py = softPointer.y * THREE.MathUtils.lerp(0.11, 0.010, focusCurve);
+    const py = softPointer.y * THREE.MathUtils.lerp(0.10, 0.010, focusCurve);
 
     const dx = baseX - lookX;
     const dz = baseZ - lookZ;
@@ -1411,7 +1452,7 @@ export class WildernessStage {
 
     this._camLook.set(lookX, lookY, lookZ);
     this.camera.lookAt(this._camLook);
-    this.camera.fov = THREE.MathUtils.lerp(43, 36, focusCurve);
+    this.camera.fov = THREE.MathUtils.lerp(42, 36, focusCurve);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
@@ -1506,7 +1547,7 @@ export class WildernessStage {
       1 - Math.exp(-dt * 3.8),
     );
     if (Math.abs(this.nightBlend - prevNight) > 0.0005) {
-      this._applyMoodToBakedMaterials();
+      this._applyMoodToEnvironment();
     }
 
     this.crtBlend = THREE.MathUtils.lerp(
@@ -1522,44 +1563,40 @@ export class WildernessStage {
       sm.uniforms.uTime.value = time;
       sm.uniforms.uNight.value = this.nightBlend;
     }
-    for (const cm of this.cloudSeaMats) {
-      cm.uniforms.uTime.value = time;
-      cm.uniforms.uNight.value = this.nightBlend;
-    }
     if (this.coffeeSteamMat) {
       this.coffeeSteamMat.uniforms.uTime.value = time;
     }
 
-    // Smooth day <-> Dreamcore twilight lighting
-    this.sunLight.intensity = THREE.MathUtils.lerp(2.3, 0.55, this.nightBlend);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(1.38, 0.72, this.nightBlend);
+    // Smooth sunlit afternoon woodland <-> moonlit deep-forest night lighting
+    this.sunLight.intensity = THREE.MathUtils.lerp(2.55, 0.32, this.nightBlend);
+    this.sunLight.color
+      .setHex(0xfff1d2)
+      .lerp(new THREE.Color(0x6e9bc4), this.nightBlend);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(1.55, 0.48, this.nightBlend);
+    this.fillDirLight.intensity = THREE.MathUtils.lerp(1.05, 0.25, this.nightBlend);
     this.deskLampLight.intensity = THREE.MathUtils.lerp(
-      0.85,
-      2.65,
+      0.70,
+      3.10,
       this.nightBlend,
     );
     this.screenBounceLight.intensity = this.monitorPowerOn
-      ? THREE.MathUtils.lerp(0.45, 0.95, this.nightBlend) + this.bloomPulse * 0.4
+      ? THREE.MathUtils.lerp(0.42, 0.95, this.nightBlend) + this.bloomPulse * 0.4
       : 0.02;
 
     if (motion && !this.paused) {
-      // Subtle chair swivel idle motion & weightless floating Dreamcore Sky-Door islands!
-      if (this.chairSeatObj) {
-        this.chairSeatObj.rotation.y = Math.sin(time * 0.55) * 0.06;
-      }
-      if (this.skyDoorIslandObj) {
-        this.skyDoorIslandObj.position.y =
-          this.skyDoorBaseY + Math.sin(time * 0.46) * 0.085;
-      }
-      if (this.archIslandObj) {
-        this.archIslandObj.position.y = Math.cos(time * 0.38 + 1.1) * 0.095;
-      }
-      for (const fp of this.floatingPortals) {
-        fp.group.position.y = fp.baseY + Math.sin(time * 0.55 + fp.phase) * 0.11;
-        fp.group.rotation.z = Math.sin(time * 0.35 + fp.phase) * 0.06;
+      // Gentle woodland breeze swaying trees, shrubs, ferns & grass
+      for (let i = 0; i < this.foliageSwayNodes.length; i++) {
+        const fn = this.foliageSwayNodes[i];
+        const w1 = Math.sin(time * fn.freq + fn.phase) * fn.amp;
+        const w2 = Math.cos(time * (fn.freq * 0.78) + fn.phase * 1.3) * fn.amp * 0.65;
+        fn.obj.rotation.x = fn.rx + w1;
+        fn.obj.rotation.z = fn.rz + w2;
       }
 
-      // Live Poly Haven twin-bell alarm clock hands
+      if (this.chairSeatObj) {
+        this.chairSeatObj.rotation.y = Math.sin(time * 0.50) * 0.055;
+      }
+
       if (this.clockSecondHand) {
         this.clockSecondHand.rotation.z = -time * (Math.PI / 30);
       }
@@ -1567,14 +1604,17 @@ export class WildernessStage {
         this.clockMinuteHand.rotation.z = -time * (Math.PI / 1800);
       }
 
-      // Dust motes drifting gently through the golden window sunbeams
+      // Drifting sunlit forest pollen motes (day) / hovering fireflies (night)
       const posAttr = this.dustPoints.geometry.getAttribute(
         "position",
       ) as THREE.BufferAttribute;
       for (let i = 0; i < this.dustPositions.length; i += 3) {
-        this.dustPositions[i + 1] += dt * 0.022;
-        this.dustPositions[i] += Math.sin(time * 0.65 + i) * dt * 0.012;
-        if (this.dustPositions[i + 1] > 1.45) this.dustPositions[i + 1] = -0.55;
+        this.dustPositions[i + 1] +=
+          dt * THREE.MathUtils.lerp(0.018, 0.008, this.nightBlend) +
+          Math.sin(time * 1.2 + i) * dt * 0.012 * this.nightBlend;
+        this.dustPositions[i] += Math.sin(time * 0.55 + i) * dt * 0.016;
+        this.dustPositions[i + 2] += Math.cos(time * 0.48 + i * 0.7) * dt * 0.014;
+        if (this.dustPositions[i + 1] > 1.95) this.dustPositions[i + 1] = -0.62;
       }
       posAttr.needsUpdate = true;
     }

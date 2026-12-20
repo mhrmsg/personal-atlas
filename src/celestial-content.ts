@@ -12,23 +12,23 @@ export interface WildernessMeta {
 export const wildernessMeta: WildernessMeta = {
   id: "wilderness",
   seal: {
-    zh: "下卷 · 千禧书房 · Windows XP 与梦核电台",
-    en: "VOLUME II · MILLENNIUM DESK · WINDOWS XP & DREAMCORE FM",
+    zh: "下卷 · 林间旧梦 · 千禧木桌与森林微风",
+    en: "VOLUME II · WOODLAND REVERIE · 2004 DESK & FOREST BREEZE",
   },
   title: {
-    zh: "千禧神经桌面 · 2004",
-    en: "Millennium XP · Dreamcore Desk",
+    zh: "林间旧梦 · 2004",
+    en: "Woodland Reverie · 2004",
   },
   poem: {
-    zh: "穿过 NerveGear 跃迁隧道，午后斜阳透过百叶窗落在 2004 年的银框 HP 显示器与衍射光盘上；梦核电钢琴缓缓流淌，大肥鱼、Claude 与 GPT 正从屏幕里探出头来。",
-    en: "Beyond the NerveGear warp tunnel, afternoon sunbeams slant across a 2004 silver-bezel HP monitor and holographic CDs—Dreamcore Rhodes drift through the room as Chubby Fish, Claude, and GPT hop out of Windows XP.",
+    zh: "穿过光影交织的记忆长廊，午后林间的斜阳越过树冠与蕨叶，落在老木桌与 2004 年的银框显示器上；风声与电钢琴轻响，旧日桌面依然在此守候。",
+    en: "Beyond the corridor of memory, afternoon sunlight filters through tall forest canopies onto a weathered oak desk and a 2004 silver-bezel monitor—wind and soft Rhodes drift among the ferns.",
   },
   hint: {
-    zh: "双击桌面图标启动应用 · 拖拽三维萌宠站上窗口标题栏 · 滚轮或右上角切换书房环视与专注屏幕",
-    en: "DOUBLE-CLICK XP ICONS · DRAG 3D MASCOTS ONTO WINDOWS · TOGGLE 3/4 DESK DIORAMA & MONITOR FOCUS",
+    zh: "双击桌面图标开启千禧应用 · 点击显示器边框退入林间全景 · 滚轮自由推进",
+    en: "DOUBLE-CLICK XP ICONS · CLICK MONITOR BEZEL FOR WOODLAND VIEW · SCROLL TO DOLLY",
   },
   mobileHint: {
-    zh: "点按图标打开千禧应用 · 拖拽大肥鱼/Claude/GPT 互动 · 右上角切换书房全景",
-    en: "TAP XP ICONS · POKE OR DRAG 3D MASCOTS · TOGGLE 3D BEDROOM VIEW TOP-RIGHT",
+    zh: "点按图标开启应用 · 点击屏幕边缘退入林间全景",
+    en: "TAP XP ICONS · TAP OUTSIDE SCREEN FOR WOODLAND CLEARING",
   },
 };

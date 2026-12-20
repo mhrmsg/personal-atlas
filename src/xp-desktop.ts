@@ -572,10 +572,10 @@ export class MillenniumXpSystem {
           <!-- Pale-Yellow System Tray Balloon -->
           <div class="xp-tray-balloon" hidden>
             <div class="xp-balloon-head">
-              <span>${this.t("2004 千禧梦核书房 & AI 二次元手办已唤醒", "2004 Dreamcore XP & 3D Anime Girls Ready")}</span>
+              <span>${this.t("2004 林间旧梦 · 千禧桌面已唤醒", "2004 Woodland Reverie · Windows XP Ready")}</span>
               <button type="button" class="xp-balloon-close" aria-label="Close">×</button>
             </div>
-            <div>${this.t("正在播放梦核合成器 BGM！DeepSeek女仆娘、Claude大小姐、GPT白龙前辈与Gemini双马尾已破屏跳出（D 盘还藏着《刀剑神域·第74层》隐藏彩蛋哦）。", "Dreamcore BGM playing! DeepSeek Maid, Claude Ojou, Dragon-Senpai GPT & Twin-tail Gemini hopped out in 3D (check D:\\ for the hidden SAO Floor 74 game)!")}</div>
+            <div>${this.t("林间微风与梦核电台正在流淌，桌面伙伴已从屏幕中探出身来（点击显示器银色边框可退入树林全景，D 盘还藏着第 74 层隐藏彩蛋）。", "Woodland breeze & Dreamcore FM playing! Click the silver monitor bezel anytime to pull back into the forest clearing (check D:\\ for the hidden Floor 74 game).")}</div>
           </div>
 
           <!-- Right-Click Desktop Context Menu -->
@@ -591,7 +591,7 @@ export class MillenniumXpSystem {
               <div class="xp-shutdown-choices">
                 <button type="button" class="xp-shutdown-choice" data-sd="standby">
                   <span style="background:linear-gradient(180deg,#ffc14d,#d98214)">☾</span>
-                  <b>${this.t("重播潜行(S)", "Re-Dive")}</b>
+                  <b>${this.t("重温序幕(S)", "Replay Intro")}</b>
                 </button>
                 <button type="button" class="xp-shutdown-choice" data-sd="turnoff">
                   <span style="background:linear-gradient(180deg,#f56c51,#c42810)">⏻</span>
@@ -837,8 +837,8 @@ export class MillenniumXpSystem {
       },
       {
         id: "mascots",
-        labelZh: "召唤二次元手办",
-        labelEn: "3D Anime Girls",
+        labelZh: "桌面伙伴集合",
+        labelEn: "Desktop Buddies",
         icon: "mascots",
         shortcut: true,
         action: () => this.mascots3D.summonOrCelebrateAll(),
@@ -960,7 +960,7 @@ export class MillenniumXpSystem {
       <div class="xp-start-footer">
         <button type="button" class="xp-footer-act" data-sm="redive">
           <span class="xp-footer-badge is-logoff">⇄</span>
-          <span>${this.t("重播潜行(L)", "LINK START")}</span>
+          <span>${this.t("重温序幕(L)", "Replay Intro")}</span>
         </button>
         <button type="button" class="xp-footer-act" data-sm="shutdown">
           <span class="xp-footer-badge is-shutdown">⏻</span>
@@ -1916,12 +1916,12 @@ export class MillenniumXpSystem {
       `;
     } else if (this.explorerFolder === "d_games") {
       mainHtml = `
-        <p class="xp-group-heading">${this.t("千禧经典游戏与隐藏完全潜行秘境 (D:)", "Millennium Classics & Hidden Full-Dive Realm (D:)")}</p>
+        <p class="xp-group-heading">${this.t("千禧经典游戏与第74层隐藏彩蛋 (D:)", "Millennium Classics & Hidden Floor 74 Archive (D:)")}</p>
         <div class="xp-drive-grid">
-          <button type="button" class="xp-drive-item" data-exp-sao="1">${xpSvgIcon("sao")}<div><strong>${this.t("[隐藏彩蛋] 刀剑神域·第74层.exe", "[Hidden] SAO_Floor74_FullDive.exe")}</strong><small>${this.t("点击潜行进入原版 3D 二刀流实战", "Launch Full 3D Dual-Blades Boss Raid")}</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-sao="1">${xpSvgIcon("sao")}<div><strong>${this.t("[隐藏彩蛋] 刀剑神域·第74层.exe", "[Hidden] SAO_Floor74_Archive.exe")}</strong><small>${this.t("启动原版 3D 二刀流实战彩蛋", "Launch Full 3D Dual-Blades Boss Raid")}</small></div></button>
           <button type="button" class="xp-drive-item" data-exp-app="cs15">${xpSvgIcon("cs15")}<div><strong>反恐精英 CS 1.5</strong><small>Dust2 反应练枪靶场</small></div></button>
           <button type="button" class="xp-drive-item" data-exp-app="meteor">${xpSvgIcon("meteor")}<div><strong>流星蝴蝶剑.net</strong><small>孟星魂连招试炼场</small></div></button>
-          <button type="button" class="xp-drive-item" data-exp-app="ranger">${xpSvgIcon("ranger")}<div><strong>金山游侠 V</strong><small>二次元手办内存修改器</small></div></button>
+          <button type="button" class="xp-drive-item" data-exp-app="ranger">${xpSvgIcon("ranger")}<div><strong>金山游侠 V</strong><small>桌面伙伴内存修改器</small></div></button>
           <button type="button" class="xp-drive-item" data-exp-app="minesweeper">${xpSvgIcon("mine")}<div><strong>Windows XP 扫雷</strong><small>9×9 经典初级</small></div></button>
           <button type="button" class="xp-drive-item" data-exp-app="oicq">${xpSvgIcon("oicq")}<div><strong>OICQ 2004 群聊</strong><small>DeepSeek女仆 / Claude / GPT</small></div></button>
         </div>
@@ -1970,6 +1970,12 @@ export class MillenniumXpSystem {
             <div class="xp-side-links">
               <button type="button" data-exp-go="docs">${this.t("我的文档", "My Documents")}</button>
               <a href="./projects/">${this.t("打开独立项目页 ↗", "Full Projects Page ↗")}</a>
+            </div>
+          </div>
+          <div class="xp-side-box">
+            <div class="xp-side-head">${this.t("角色模型署名", "Model Attribution")}</div>
+            <div class="xp-side-links" style="font-size:11px;line-height:1.45;color:#2b3e5e">
+              <span>AI娘 3D 二创：ApprenTice / ZipZipPipe《大 AI 与小 AI 们》/ 上善无形 (CC BY-NC-SA 4.0)</span>
             </div>
           </div>
         </aside>
@@ -2023,7 +2029,7 @@ export class MillenniumXpSystem {
           </div>
           <div class="xp-chat-msg">
             <header style="color:#b85230">Claude娘 · 橘金傲娇大小姐 (15:00:05)</header>
-            <p>哼，本小姐刚合上手里的红皮法典。看到半截绿墙裙、白纱窗帘外的梦核天空和银框 HP 显示器，倒确实有 2004 年夏天的味道。</p>
+            <p>哼，本小姐刚合上手里的红皮法典。松林与蕨叶间的丁达尔阳光洒在老木桌和银框 HP 显示器上，倒确实有 2004 年林间夏天的静谧味道。</p>
           </div>
           <div class="xp-chat-msg">
             <header style="color:#0d8a6a">GPT娘 · 银发白龙大前辈 (15:00:08)</header>
@@ -2097,7 +2103,7 @@ export class MillenniumXpSystem {
         appendMsg(
           "GPT白龙前辈",
           "#0d8a6a",
-          "老式半截绿墙裙、绿玻璃板压着的 2004 课程表、转着绿扇叶的小风扇，窗外还是漂浮着七彩肥皂泡的梦核蓝天……真是温柔的旧梦呀。",
+          "松树与阔叶树冠筛下斑驳的林间阳光，青苔石、蕨类草丛边摆着一张 2004 年的老木桌和冒着热气的咖啡……真是安静又温柔的旧梦呀。",
         );
         this.mascots3D.pokeMascotById(
           "gpt",

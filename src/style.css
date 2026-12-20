@@ -31,7 +31,33 @@
     color 0.6s ease,
     background-color 0.6s ease;
 }
-html[data-realm="celestial"] #project-entry {
+html[data-realm="celestial"]:not([data-sao-raid="true"]) #project-entry {
+  top: 18px !important;
+  left: 36px !important;
+  min-height: 24px !important;
+  padding: 0 2px !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(242, 245, 238, 0.36) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #f2f5ee !important;
+  text-shadow:
+    0 1px 10px rgba(10, 16, 12, 0.82),
+    0 1px 2px rgba(10, 16, 12, 0.94) !important;
+  font-family:
+    "Segoe UI Variable Display", "HarmonyOS Sans", "Inter", "Noto Sans SC",
+    sans-serif !important;
+  font-size: 12px !important;
+  backdrop-filter: none;
+  letter-spacing: 0.12em !important;
+}
+html[data-realm="celestial"]:not([data-sao-raid="true"]) #project-entry:hover {
+  background: transparent !important;
+  border-bottom-color: #c6dec0 !important;
+  color: #d8ebd2 !important;
+}
+html[data-realm="celestial"][data-sao-raid="true"] #project-entry {
   top: 18px !important;
   left: 36px !important;
   min-height: 24px !important;
@@ -49,11 +75,6 @@ html[data-realm="celestial"] #project-entry {
   font-size: 12px !important;
   backdrop-filter: none;
   letter-spacing: 0.12em !important;
-}
-html[data-realm="celestial"] #project-entry:hover {
-  background: transparent !important;
-  border-bottom-color: #1d9e78 !important;
-  color: #28486e !important;
 }
 html[data-palette="twilight"] {
   --paper: #1d242f;
@@ -894,6 +915,19 @@ svg {
   width: 1px;
   height: 12px;
   background: rgba(21, 21, 20, 0.24);
+}
+html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-top-link {
+  color: #f2f5ee;
+  text-shadow:
+    0 1px 10px rgba(10, 16, 12, 0.82),
+    0 1px 2px rgba(10, 16, 12, 0.94);
+}
+html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-top-link:hover {
+  color: #d8ebd2;
+  border-bottom-color: rgba(216, 235, 210, 0.75);
+}
+html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
+  background: rgba(242, 245, 238, 0.34);
 }
 
 /* Center SAO System Announcement & Floor Cleared Ribbon */

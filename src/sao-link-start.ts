@@ -60,8 +60,8 @@ export const SAO_ACT_META: SAOActMeta[] = [
     key: "auth",
     start: 8850,
     end: 11150,
-    zh: "语言胶囊与潜行认证",
-    en: "Language Capsule & Account Auth",
+    zh: "区域校验与身份核验",
+    en: "Region Capsule & Account Auth",
   },
   {
     id: "06",
@@ -235,7 +235,7 @@ export class SAOLinkStartInstance {
       locale: loc,
       languageText:
         options.languageText ??
-        (loc === "zh" ? "CHINESE // JP" : "ENGLISH // JP"),
+        (loc === "zh" ? "CHINESE // CN" : "ENGLISH // CN"),
       accountText: options.accountText ?? "MHR // kirito",
       welcomeTitle: options.welcomeTitle ?? "Welcome to Sword Art Online!",
       welcomeSub:
@@ -272,8 +272,8 @@ export class SAOLinkStartInstance {
     root.setAttribute(
       "aria-label",
       this.opts.locale === "zh"
-        ? "NerveGear 刀剑神域完全潜行加载序列"
-        : "NerveGear Sword Art Online Full-Dive Sequence",
+        ? "NerveGear 神经接驳序幕"
+        : "NerveGear Neural Link Sequence",
     );
 
     let railItemsHTML = "";
@@ -298,10 +298,10 @@ export class SAOLinkStartInstance {
       : this.sound.enabled
         ? "AUDIO ON"
         : "MUTED";
-    const skipText = isZh ? "跳过潜行 · ESC" : "SKIP DIVE · ESC";
+    const skipText = isZh ? "跳过序幕 · ESC" : "SKIP INTRO · ESC";
     const promptText = isZh
-      ? "点击画面或按 SPACE 立即点火潜行"
-      : "CLICK OR PRESS SPACE FOR INSTANT LINK START";
+      ? "轻触画面或按 SPACE 即刻潜入"
+      : "CLICK OR PRESS SPACE TO ENTER";
 
     root.innerHTML = `
       <canvas class="sao-gl-canvas"></canvas>
@@ -463,10 +463,10 @@ export class SAOLinkStartInstance {
     this.el.arrivalMain.textContent = this.opts.welcomeTitle;
     this.el.arrivalSub.textContent = this.opts.welcomeSub;
     this.el.bootPrompt.textContent = isZh
-      ? "点击画面或按 SPACE 立即点火潜行"
-      : "CLICK OR PRESS SPACE FOR INSTANT LINK START";
+      ? "轻触画面或按 SPACE 即刻潜入"
+      : "CLICK OR PRESS SPACE TO ENTER";
     if (this.el.btnSkip) {
-      this.el.btnSkip.textContent = isZh ? "跳过潜行 · ESC" : "SKIP DIVE · ESC";
+      this.el.btnSkip.textContent = isZh ? "跳过序幕 · ESC" : "SKIP INTRO · ESC";
     }
     this.syncAudioButtonUI();
   }
@@ -490,7 +490,7 @@ export class SAOLinkStartInstance {
   setLocale(locale: "zh" | "en"): void {
     this.opts.locale = locale;
     this.opts.languageText =
-      locale === "zh" ? "CHINESE // JP" : "ENGLISH // JP";
+      locale === "zh" ? "CHINESE // CN" : "ENGLISH // CN";
     this._syncStaticTexts();
   }
 

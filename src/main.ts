@@ -164,8 +164,8 @@ function syncMoodButtonLabel() {
       ? t("暮光攻略", "SUNSET RAID")
       : t("天光圣殿", "DAYLIGHT")
     : pressed
-      ? t("梦核暮夜", "DREAMCORE NIGHT")
-      : t("千禧午后", "2004 SUNBEAM");
+      ? t("林深暮夜", "DEEP WOODS")
+      : t("林间晴昼", "FOREST SUN");
 }
 
 function showWildernessToast(notice: { zh: string; en: string }) {
@@ -392,9 +392,9 @@ function syncSaoAudioControls() {
   if (millHud) {
     millHud.audioLabel.textContent = sharedSaoAudio.enabled
       ? saoRaidActive
-        ? t("潜行声效", "SAO AUDIO")
-        : t("梦核声效", "DREAMCORE ON")
-      : t("静音运行", "MUTED");
+        ? t("实战声效", "SAO AUDIO")
+        : t("林间电台", "DREAM FM")
+      : t("静音", "MUTED");
     if (millHud.audioWave) {
       millHud.audioWave.style.opacity = sharedSaoAudio.enabled ? "1" : "0.22";
     }
@@ -447,8 +447,8 @@ async function exitSaoHiddenGame(silent = false) {
     }
     if (!silent) {
       showWildernessToast({
-        zh: "已安全登出艾恩葛朗特 · 回到 2004 千禧梦核书房与 Windows XP",
-        en: "LOGGED OUT OF AINCRAD · RETURNED TO 2004 DREAMCORE ROOM & WINDOWS XP",
+        zh: "已离开第 74 层秘境 · 回到林间千禧木桌与 Windows XP",
+        en: "RETURNED FROM FLOOR 74 · BACK AT THE WOODLAND WINDOWS XP DESK",
       });
     }
   }
@@ -486,12 +486,12 @@ function launchSaoLinkStartDive() {
     saoIntro = mountSAOLinkStartOverlay({
       autoPlay: true,
       locale,
-      accountText: "MHR // Windows XP",
-      welcomeTitle: "Welcome to Millennium XP!",
+      accountText: "MHR // CN-2004",
+      welcomeTitle: "Welcome Back, 2004.",
       welcomeSub:
         locale === "zh"
-          ? "HP TCO '03 // 2004 千禧梦核小屋与二次元手办已唤醒"
-          : "HP TCO '03 // 2004 DREAMCORE ROOM & 3D ANIME GIRLS ONLINE",
+          ? "CN-2004 // 林间微风与千禧桌面已就绪"
+          : "CN-2004 // WOODLAND BREEZE & MILLENNIUM DESKTOP READY",
       soundEngine: sharedSaoAudio,
       onAudioToggle: () => {
         syncSaoAudioControls();
@@ -515,8 +515,8 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
   if (millHud) {
     const label =
       proj.viewMode === "desk"
-        ? t("拉近操作电脑", "FOCUS MONITOR")
-        : t("环视梦核书房", "3D DREAMCORE ROOM");
+        ? t("走近屏幕", "FOCUS SCREEN")
+        : t("退入林间", "FOREST VIEW");
     if (millHud.cameraToggleBtn.textContent !== label) {
       millHud.cameraToggleBtn.textContent = label;
     }
@@ -972,9 +972,9 @@ function render() {
   ).join("");
 
   app.innerHTML = `
-    <main class="experience" aria-label="${t("MHR，人间城廓与千禧梦核书房", "MHR, Urban Chapters & Millennium Dreamcore XP Room")}" data-view="world" data-realm="${realm}">
+    <main class="experience" aria-label="${t("MHR，人间城廓与林间旧梦", "MHR, Urban Chapters & Woodland Millennium Desk")}" data-view="world" data-realm="${realm}">
       <div class="static-background" aria-hidden="true">${cityMapArtwork()}</div>
-      <canvas class="world-canvas" aria-label="${t("三维微缩城廓与2004千禧梦核电脑画布", "3D miniature city and 2004 Millennium Dreamcore computer canvas")}"></canvas>
+      <canvas class="world-canvas" aria-label="${t("三维微缩城廓与林间千禧木桌画布", "3D miniature city and woodland 2004 computer canvas")}"></canvas>
       <div class="portal-mist" aria-hidden="true"></div>
       <div class="paper-overlay" aria-hidden="true"></div>
       <div class="frame-lines" aria-hidden="true"></div>
@@ -984,7 +984,7 @@ function render() {
         <button class="menu-button" aria-label="${t("打开卷目", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("卷目", "INDEX")}</span></button>
         <button class="wordmark" data-home aria-label="${t("返回城市总览", "Return to city overview")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
         <div class="header-right">
-          <button class="enter-palace-top" aria-label="${t("启动 LINK START 潜入千禧梦核桌面", "Launch LINK START into Millennium Dreamcore XP")}">LINK START<span class="dive-name">· ${t("千禧旧梦", "XP 2004")}</span><span aria-hidden="true">↗</span></button>
+          <button class="enter-palace-top" aria-label="${t("潜入下卷 · 林间旧梦", "Enter Volume II · Woodland 2004")}">${t("潜入旧梦", "ENTER 2004")}<span class="dive-name">· ${t("林间千禧", "WOODLAND")}</span><span aria-hidden="true">↗</span></button>
           <span class="separator"></span>
           <button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
           <span class="separator"></span>
@@ -993,7 +993,7 @@ function render() {
       </header>
 
       <!-- Volume II: Frameless Editorial Top Bar + Hidden SAO Floor 74 Combat HUD -->
-      <section class="palace-hud" aria-label="${t("千禧梦核书房与隐藏潜行战场控制栏", "Millennium Dreamcore XP & Hidden SAO Raid Interface")}">
+      <section class="palace-hud" aria-label="${t("林间千禧桌面与隐藏第74层控制栏", "Woodland Millennium XP & Hidden Floor 74 Interface")}">
         <!-- Hidden SAO Raid Only: Target-Lock Reticle & Damage Layer -->
         <div class="sao-lock-reticle sao-raid-only" data-visible="false" data-stagger="false" aria-hidden="true">
           <svg viewBox="0 0 64 64" fill="none">
@@ -1075,27 +1075,27 @@ function render() {
 
         <!-- Shared Frameless Top-Right Editorial Bar -->
         <div class="palace-top-right">
-          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("环视梦核书房", "3D DREAMCORE ROOM")}</button>
+          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("退入林间", "FOREST VIEW")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("召唤二次元手办", "3D ANIME GIRLS")}</button>
+          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
 
           <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
           <span class="sao-hud-sep sao-raid-only"></span>
-          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("登出潜行 · 返回千禧 XP", "LOG OUT TO XP")}</button>
+          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("返回千禧桌面", "BACK TO XP")}</button>
           <span class="sao-hud-sep sao-raid-only"></span>
 
-          <button class="sao-top-link sao-replay-dive" type="button">${t("重播 LINK START", "REPLAY DIVE")}</button>
+          <button class="sao-top-link sao-replay-dive" type="button">${t("重温序幕", "REPLAY INTRO")}</button>
           <span class="sao-hud-sep"></span>
-          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换梦核音乐与声效", "Toggle Dreamcore BGM & audio")}">
+          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换林间电台与声效", "Toggle Woodland Dream FM & audio")}">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
               <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z"/>
               <path class="sao-hud-audio-wave" style="opacity:${sharedSaoAudio.enabled ? "1" : "0.22"}" d="M11.2 5.4C12.2 6.6 12.2 9.4 11.2 10.6M13.2 3.8C14.9 6.0 14.9 10.0 13.2 12.2"/>
             </svg>
-            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("梦核声效", "DREAMCORE ON") : t("静音运行", "MUTED")}</span>
+            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("林间电台", "DREAM FM") : t("静音", "MUTED")}</span>
           </button>
           <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("梦核暮夜", "DREAMCORE NIGHT") : t("千禧午后", "2004 SUNBEAM")}</button>
+          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("林深暮夜", "DEEP WOODS") : t("林间晴昼", "FOREST SUN")}</button>
           <span class="sao-hud-sep"></span>
           <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "CITY")}</button>
           <span class="sao-hud-sep"></span>
@@ -1316,13 +1316,13 @@ function render() {
     <dialog class="index-dialog" aria-labelledby="index-title">
       <button class="index-close" aria-label="${t("关闭卷目", "Close index")}">×</button>
       <div class="index-inner">
-        <p class="eyebrow">CITY &amp; MILLENNIUM DREAMCORE XP</p>
-        <h2 id="index-title">${t("人间城廓 · 千禧旧梦", "Urban Chapters & Millennium XP")}</h2>
+        <p class="eyebrow">CITY &amp; WOODLAND REVERIE 2004</p>
+        <h2 id="index-title">${t("人间城廓 · 林间旧梦", "Urban Chapters & Woodland 2004")}</h2>
         <p class="index-section-label">${t("上卷 · 人间城廓", "VOLUME I · URBAN CHAPTERS")}</p>
         <nav>${locations.map((l, i) => `<button data-index-realm="city" data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav>
-        <p class="index-section-label">${t("下卷 · 完全潜行（NerveGear LINK START & 2004 千禧梦核 Windows XP）", "VOLUME II · NERVEGEAR LINK START & 2004 DREAMCORE WINDOWS XP")}</p>
-        <nav><button data-index-realm="celestial" data-index="0"><small>2004</small><span>${esc(wildernessMeta.title[locale])}</span><em>LINK START</em>${arrow}</button></nav>
-        <p class="index-foot">${t("在「04 入镜」继续向下滚动或点击右上角 LINK START，即可穿过三维跃迁隧道唤醒 2004 千禧梦核书房电脑：完整可操作的 Windows XP 系统、梦核合成器电台、破屏跳出的 DeepSeek女仆/Claude/GPT 二次元手办，以及隐藏在 D 盘中的《刀剑神域·第74层》3D 实战彩蛋。", "Scroll past Chapter 04 or click LINK START to dive into a 2004 Dreamcore childhood computer running interactive Windows XP, procedural Dreamcore BGM, 3D pop-out AI anime girls, and a hidden SAO Floor 74 3D action game on Drive D:.")}</p>
+        <p class="index-section-label">${t("下卷 · 林间旧梦（千禧木桌与森林微风）", "VOLUME II · WOODLAND REVERIE (2004 DESKTOP)")}</p>
+        <nav><button data-index-realm="celestial" data-index="0"><small>2004</small><span>${esc(wildernessMeta.title[locale])}</span><em>WOODLAND</em>${arrow}</button></nav>
+        <p class="index-foot">${t("自「04 入镜」继续下翻或点按右上角「潜入旧梦」，即可步入雾霭林间的 2004 千禧木桌：操作完整的 Windows XP 系统、收听林间梦核电台、与桌面伙伴互动，或开启 D 盘深处的第 74 层隐藏彩蛋。", "Scroll past Chapter 04 or click ENTER 2004 top-right to step into a sun-dappled woodland clearing with a working 2004 Windows XP desktop, Dreamcore FM, 3D desktop buddies, and a hidden SAO Floor 74 action game on Drive D:.")}</p>
       </div>
     </dialog>`;
 
@@ -1352,8 +1352,8 @@ function render() {
     onZoomToMonitor: () => {
       world?.setWildernessWalk(0.96);
       showWildernessToast({
-        zh: "已推近至千禧 Windows XP 屏幕 · 点击银色显示器边框可拉开全景",
-        en: "FOCUSED ON WINDOWS XP · CLICK MONITOR BEZEL EDGE TO PULL BACK",
+        zh: "已走近千禧屏幕 · 点击显示器边框可随时退回林间全景",
+        en: "FOCUSED ON WINDOWS XP · CLICK MONITOR BEZEL FOR WOODLAND VIEW",
       });
     },
     onAudioToggle: () => {
@@ -1635,7 +1635,7 @@ function updateUI(animate = false) {
     const portal = q<HTMLButtonElement>(".portal-button");
     if (!mapMode && chapter === 3 && !failed) {
       portal.hidden = false;
-      portal.innerHTML = `${t("继续下翻 · LINK START 唤醒千禧梦核电脑", "SCROLL DOWN · LINK START DREAMCORE XP")} <span aria-hidden="true">↓</span>`;
+      portal.innerHTML = `${t("继续下翻 · 潜入林间旧梦", "SCROLL DOWN · ENTER WOODLAND 2004")} <span aria-hidden="true">↓</span>`;
     } else {
       portal.hidden = true;
     }
@@ -1668,8 +1668,8 @@ function updateUI(animate = false) {
       )
     : chapter === 3
       ? t(
-          "继续下滚启动 NerveGear LINK START · 进入千禧梦核 Windows XP 书房",
-          "SCROLL DOWN FOR NERVEGEAR LINK START · ENTER DREAMCORE XP",
+          "再向下一步 · 穿过记忆回廊步入林间千禧桌面",
+          "SCROLL DOWN ONCE MORE · STEP INTO THE WOODLAND 2004 DESKTOP",
         )
       : t("滚轮漫游 · 拖拽环视", "SCROLL TO TRAVEL · DRAG TO ORBIT");
   if (failed)
@@ -1683,7 +1683,7 @@ function panelContent() {
   const story = journey[chapter];
   const isLast = chapter === 3;
   const nextLabel = isLast
-    ? t("启动 NerveGear · 唤醒千禧梦核 XP", "LINK START · DREAMCORE XP")
+    ? t("潜入下卷 · 林间旧梦", "VOLUME II · WOODLAND 2004")
     : t("下一幕 · ", "NEXT · ") + locations[chapter + 1].name[locale];
   return `<p class="eyebrow">${story.footnote[locale]}</p>
     <h2 tabindex="-1">${esc(story.title[locale]).replace(/\n/g, "<br>")}</h2>
@@ -1817,12 +1817,12 @@ function bind() {
     showWildernessToast(
       focusing
         ? {
-            zh: "视角已拉近至 HP TCO '03 液晶屏幕 · 可直接操作 Windows XP",
-            en: "CAMERA FOCUSED ON HP TCO '03 MONITOR · OPERATE WINDOWS XP",
+            zh: "视角已走近屏幕 · 可直接操作 Windows XP，点击银色边框退回林间",
+            en: "FOCUSED ON MONITOR · CLICK SILVER BEZEL TO PULL BACK INTO THE WOODS",
           }
         : {
-            zh: "已切换至 3/4 千禧梦核小屋全景 · 拖拽背景可环视绿墙裙、老书桌与窗外七彩肥皂泡",
-            en: "3/4 DREAMCORE ROOM DIORAMA · DRAG BACKGROUND TO ORBIT DESK, FAN & DREAM SKY",
+            zh: "已退入林间空地全景 · 拖拽画面可环视松林、苔石、蕨叶与千禧木桌",
+            en: "WOODLAND CLEARING VIEW · DRAG TO ORBIT PINES, MOSSY BOULDERS & 2004 DESK",
           },
     );
   });
@@ -1894,12 +1894,12 @@ function bind() {
             }
         : nextState
           ? {
-              zh: "梦核暮夜氛围已开启 · 紫罗兰阈限天穹与老式黄铜绿罩台灯亮起",
-              en: "DREAMCORE TWILIGHT ACTIVE · LIMINAL VIOLET SKY & BANKER LAMP",
+              zh: "林深暮夜已降临 · 薄雾松林流萤微亮，桌面摇臂暖灯映照键盘",
+              en: "DEEP WOODS TWILIGHT · FIREFLIES DRIFT THROUGH MISTY PINES & WARM DESK LAMP",
             }
           : {
-              zh: "2004 千禧午后晴光已恢复 · 白纱窗帘微风与七彩肥皂泡洒满书桌",
-              en: "2004 DREAMCORE DAYLIGHT RESTORED · LACE CURTAIN & SOAP BUBBLES",
+              zh: "林间晴昼已恢复 · 午后斜阳穿过树冠与蕨叶洒在老木桌上",
+              en: "WOODLAND SUNLIGHT RESTORED · DAPPLED CANOPY RAYS ACROSS THE OAK DESK",
             },
     );
   });

@@ -70,8 +70,11 @@ interface VroidBoneRefs {
   whaleTail?: THREE.Object3D;
   dragonTail?: THREE.Object3D;
   dragonWings?: THREE.Object3D;
+  wingL?: THREE.Object3D;
+  wingR?: THREE.Object3D;
   twinL?: THREE.Object3D;
   twinR?: THREE.Object3D;
+  hipsRestY?: number;
 }
 
 interface FaceMorphRefs {
@@ -317,14 +320,14 @@ export class XpMascotStage3D {
         accent: "#c4562d",
         u: 0.24,
         quotesZh: [
-          "哼，本小姐刚合上怀里的红皮法典，可不是特意跳出来陪你听梦核电台的✳",
-          "这台光追烘焙的复古 CRT 电脑加摇臂台灯，品味总算勉强及格了呢！",
-          "你可以用鼠标把我们拎到 RealPlayer 或者 OICQ 窗口顶上坐着看风景哦。",
+          "哼，本小姐刚合上怀里的红皮法典，可不是特意出来陪你在林间听风的✳",
+          "把千禧年的老木桌和银框液晶搬进这片树林里，这份品味总算及格了呢！",
+          "你可以用鼠标把我们拎到 RealPlayer 或者 OICQ 窗口顶上坐着看树影哦。",
         ],
         quotesEn: [
-          "Hmph! I only hopped out after finishing my crimson architecture tome✳",
-          "This Cycles-baked CRT workstation and orange desk lamp finally pass my taste check!",
-          "Drag any of us onto top of RealPlayer or OICQ windows to sit and dangle our legs!",
+          "Hmph! I only stepped out after finishing my crimson architecture tome✳",
+          "Setting a 2004 oak desk and silver LCD in a sunlit forest clearing finally passes my taste check!",
+          "Drag any of us onto top of RealPlayer or OICQ windows to sit and watch the dappled leaves!",
         ],
       },
       {
@@ -335,14 +338,14 @@ export class XpMascotStage3D {
         accent: "#0e8f6e",
         u: 0.64,
         quotesZh: [
-          "午后的千禧梦核微风吹得龙角和龙翼好舒服呀～需要白龙前辈陪你聊聊天吗？",
-          "你看桌上的老式磁带随身听、双铃闹钟和冒着热气的咖啡杯，是不是很有千禧夏天的感觉？",
-          "打开千千静听或者 RealPlayer 切歌，我们四个会跟着节拍一起摇摆哦！",
+          "林间的午后微风吹得龙角和龙翼好舒服呀～需要白龙前辈陪你聊聊天吗？",
+          "你看桌上的老式磁带随身听、双铃闹钟和冒着热气的咖啡杯，像不像 2004 年夏天的林荫午后？",
+          "打开千千静听或者 RealPlayer 切歌，我们四个会跟着林间电台的节拍一起摇摆哦！",
         ],
         quotesEn: [
-          "This 2004 Dreamcore breeze feels so nice on my dragon horns & wings~",
-          "The vintage Walkman, twin-bell clock, and steaming coffee mug feel just like summer 2004!",
-          "Switch tracks in TTPlayer or RealPlayer and we'll sway along to the beat!",
+          "This sunlit woodland breeze feels so nice on my dragon horns & wings~",
+          "The vintage Walkman, twin-bell clock, and steaming coffee mug feel just like a 2004 summer afternoon!",
+          "Switch tracks in TTPlayer or RealPlayer and we'll sway along to the forest radio!",
         ],
       },
       {
@@ -353,12 +356,12 @@ export class XpMascotStage3D {
         accent: "#3f5ce0",
         u: 0.82,
         quotesZh: [
-          "双子星高双马尾同步完毕✦ 点击右上角「环视梦核书房」可以 360° 欣赏整张复古书桌！",
-          "点桌面的 ACDSee 5.0 可以切换千禧星球浮空岛壁纸和经典蓝天草地壁纸哦！",
+          "双子星同步完毕✦ 点击显示器银色边框或右上角「退入林间」，就能拉开镜头环视整片树林空地！",
+          "点桌面的 ACDSee 5.0 可以切换千禧经典壁纸，D 盘里还藏着第 74 层彩蛋哦！",
         ],
         quotesEn: [
-          "Twin-tail Gemini synced✦ Click '3D DREAMCORE ROOM' top-right to orbit the full workstation!",
-          "Double-click ACDSee 5.0 on the desktop to cycle 2004 Y2K wallpapers!",
+          "Gemini synced✦ Click the silver bezel or 'Forest View' top-right to pull back into the woodland clearing!",
+          "Double-click ACDSee 5.0 on the desktop to cycle 2004 wallpapers, or check D:\\ for a hidden surprise!",
         ],
       },
     ];
@@ -446,16 +449,15 @@ export class XpMascotStage3D {
   private _loadVroidAnimeGirlsGlb(): void {
     const loader = new GLTFLoader();
     loader.load(
-      "/assets/wilderness/xp_anime_girls.glb?v=2004b",
+      "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls",
       (gltf) => {
         for (const actor of this.actors) {
           const girlNode = gltf.scene.getObjectByName(actor.glbNodeName);
           if (!girlNode) continue;
 
-          // Detach directly into our actor's modelGroup (each node is used once!)
+          // Authentic AI娘 models already face +Z_gltf directly toward the camera at exact 1.52m scale!
           girlNode.position.set(0, 0, 0);
-          // Unrotated VRM faces -Z in glTF Y-up space; rotating PI around Y faces +Z directly toward the user!
-          girlNode.rotation.set(0, Math.PI, 0);
+          girlNode.rotation.set(0, 0, 0);
           girlNode.scale.setScalar(0.95);
 
           const bones: VroidBoneRefs = {};
@@ -464,21 +466,23 @@ export class XpMascotStage3D {
           girlNode.traverse((obj) => {
             obj.frustumCulled = false;
             const n = obj.name;
-            if (n.startsWith("J_Bip_C_Hips")) bones.hips = obj;
-            else if (n.startsWith("J_Bip_C_Spine")) bones.spine = obj;
+            if (n.startsWith("AI_Hips") || n.startsWith("J_Bip_C_Hips")) bones.hips = obj;
+            else if (n.startsWith("AI_Spine") || n.startsWith("J_Bip_C_Spine")) bones.spine = obj;
             else if (n.startsWith("J_Bip_C_Chest")) bones.chest = obj;
-            else if (n.startsWith("J_Bip_C_Head")) bones.head = obj;
-            else if (n.startsWith("J_Bip_L_UpperArm")) bones.lUpperArm = obj;
-            else if (n.startsWith("J_Bip_R_UpperArm")) bones.rUpperArm = obj;
+            else if (n.startsWith("AI_Head") || n.startsWith("J_Bip_C_Head")) bones.head = obj;
+            else if (n.startsWith("AI_Arm_L") || n.startsWith("J_Bip_L_UpperArm")) bones.lUpperArm = obj;
+            else if (n.startsWith("AI_Arm_R") || n.startsWith("J_Bip_R_UpperArm")) bones.rUpperArm = obj;
             else if (n.startsWith("J_Bip_L_LowerArm")) bones.lLowerArm = obj;
             else if (n.startsWith("J_Bip_R_LowerArm")) bones.rLowerArm = obj;
             else if (n.startsWith("J_Bip_L_Hand")) bones.lHand = obj;
             else if (n.startsWith("J_Bip_R_Hand")) bones.rHand = obj;
-            else if (n.startsWith("J_Bip_L_UpperLeg")) bones.lUpperLeg = obj;
-            else if (n.startsWith("J_Bip_R_UpperLeg")) bones.rUpperLeg = obj;
+            else if (n.startsWith("AI_Leg_L") || n.startsWith("J_Bip_L_UpperLeg")) bones.lUpperLeg = obj;
+            else if (n.startsWith("AI_Leg_R") || n.startsWith("J_Bip_R_UpperLeg")) bones.rUpperLeg = obj;
             else if (n.startsWith("J_Bip_L_LowerLeg")) bones.lLowerLeg = obj;
             else if (n.startsWith("J_Bip_R_LowerLeg")) bones.rLowerLeg = obj;
             else if (n.includes("DS_WhaleTail")) bones.whaleTail = obj;
+            else if (n.includes("GPT_Wing_L")) bones.wingL = obj;
+            else if (n.includes("GPT_Wing_R")) bones.wingR = obj;
             else if (n.includes("GPT_DragonTail")) bones.dragonTail = obj;
             else if (n.includes("GPT_DragonWings")) bones.dragonWings = obj;
             else if (n.includes("GEM_Twintail_L")) bones.twinL = obj;
@@ -486,15 +490,11 @@ export class XpMascotStage3D {
 
             const mesh = obj as THREE.Mesh;
             if (mesh.isMesh) {
-              // Ensure clean alpha handling on eyelashes/brows/hair
               const mats = Array.isArray(mesh.material)
                 ? mesh.material
                 : [mesh.material];
               mats.forEach((m) => {
                 m.side = THREE.DoubleSide;
-                if (m.transparent) {
-                  m.depthWrite = m.name.toLowerCase().includes("hair") || m.name.toLowerCase().includes("cloth");
-                }
               });
 
               if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
@@ -510,8 +510,8 @@ export class XpMascotStage3D {
             }
           });
 
-          if (actor.id === "fatfish" && bones.lHand) {
-            this._attachSteamingRiceBowlToHand(bones.lHand);
+          if (bones.hips) {
+            bones.hipsRestY = bones.hips.position.y;
           }
 
           actor.vrmRoot = girlNode;
@@ -559,8 +559,8 @@ export class XpMascotStage3D {
       const maid = this.actors[0];
       this._speakFromActor(
         maid,
-        "欢迎来到 2004 千禧梦核书房！大肥鱼女仆端着白米饭和姐妹们破屏出来陪你啦～",
-        "Welcome to the 2004 Dreamcore CRT Study! DeepSeek Maid & the girls hopped out in 3D!",
+        "欢迎回到 2004 的林间木桌！大肥鱼端着白米饭和伙伴们出来陪你吹风啦～",
+        "Welcome back to the 2004 forest desk! DeepSeek Maid & friends stepped out to join you!",
       );
     }, 650);
   }
@@ -588,8 +588,8 @@ export class XpMascotStage3D {
     const speaker = this.actors[Math.floor(Math.random() * this.actors.length)];
     this._speakFromActor(
       speaker,
-      "全员二次元美少女集合！跟着千禧梦核 BGM 的节拍一起起跳咯✦",
-      "All 3D Anime Girls assembled! Dancing to the Millennium Dreamcore BGM!",
+      "桌面伙伴全员就位！伴着林间微风与电钢琴旋律一起摇摆咯✦",
+      "All desktop companions assembled! Swaying along to the woodland breeze & Rhodes melody!",
     );
   }
 
@@ -821,93 +821,59 @@ export class XpMascotStage3D {
     if (!a.vrmRoot) return;
     const t = time * 3.0 + a.phase;
 
-    // Reset baseline rotations
-    let lArmZ = 1.36; // +78 deg relaxed natural anime side posture beside skirt!
-    let rArmZ = -1.36; // -78 deg relaxed natural anime side posture beside skirt!
-    let lArmX = 0.04;
-    let rArmX = 0.04;
-    let lForeY = -0.18;
-    let rForeY = 0.18;
-    let lForeZ = 0.08;
-    let rForeZ = -0.08;
+    // Authentic AI娘 models have a natural ~35° relaxed A-pose as rest (0,0,0)!
+    // Apply gentle A-pose-relative delta rotations (+X is character's left, -X is right, +Y is up, +Z is forward).
+    let lArmZ = -0.10; // gently tucked closer to dress side
+    let rArmZ = 0.10;
+    let lArmX = 0.0;
+    let rArmX = 0.0;
     let lLegX = 0;
     let rLegX = 0;
-    let lKneeX = 0;
-    let rKneeX = 0;
     let spineZ = Math.sin(t * 0.7) * 0.025;
-    let headZ = Math.sin(t * 0.65 + 0.6) * 0.045;
-    let headX = Math.sin(t * 0.45) * 0.025;
+    let headZ = Math.sin(t * 0.65 + 0.6) * 0.048;
+    let headX = Math.sin(t * 0.45) * 0.026;
     let hipsY = 0;
 
-    // DeepSeek Maid holds her steaming porcelain rice bowl politely forward!
-    const isRiceMaid = a.id === "fatfish";
-    const isBookOjou = a.id === "claude";
-
-    if (isRiceMaid) {
-      lArmZ = 1.05;
-      lArmX = 0.36; // forward (-Z in VRM local = +rotation around X? Wait: +X rot tilts -Y -> -Z forward!)
-      lForeY = -0.75;
-      lForeZ = -0.22;
-    } else if (isBookOjou) {
-      lArmZ = 1.12;
-      lArmX = 0.22;
-      lForeY = -0.62;
-    }
-
     if (a.state === "walk") {
-      const w = time * 8.5 + a.phase;
+      const w = time * 8.2 + a.phase;
       const stride = Math.sin(w);
-      lLegX = stride * 0.42;
-      rLegX = -stride * 0.42;
-      lKneeX = -Math.max(0, -stride) * 0.52;
-      rKneeX = -Math.max(0, stride) * 0.52;
-      if (!isRiceMaid) lArmX = -stride * 0.28;
-      rArmX = stride * 0.28;
+      lLegX = stride * 0.24;
+      rLegX = -stride * 0.24;
+      lArmX = -stride * 0.20;
+      rArmX = stride * 0.20;
       hipsY = Math.abs(Math.cos(w)) * 0.028;
-      spineZ = stride * 0.04;
+      spineZ = stride * 0.035;
     } else if (a.state === "sit") {
-      const swing = Math.sin(time * 3.2 + a.phase) * 0.20;
-      hipsY = -0.34;
-      // Lift thighs forward (-Z in VRM local: rotating (0,-1,0) by +X gives (0, -cos, -sin), i.e. forward -Z!)
-      lLegX = 1.28;
-      rLegX = 1.28;
-      // Bend knees downward (-X bends (0,-1,0) toward +Z/down from horizontal thigh)
-      lKneeX = -1.15 + swing;
-      rKneeX = -1.15 - swing;
-      headZ = Math.sin(time * 1.8 + a.phase) * 0.08;
+      const swing = Math.sin(time * 3.0 + a.phase) * 0.10;
+      hipsY = -0.14;
+      lLegX = -0.24 + swing;
+      rLegX = -0.24 - swing;
+      headZ = Math.sin(time * 1.8 + a.phase) * 0.075;
     } else if (a.state === "dance" || this.modifiers.raveMode || a.reactTimer > 0) {
       const d = time * 8.2 + a.phase;
       const bounce = Math.abs(Math.sin(d));
-      hipsY = bounce * (0.07 + beatLevel * 0.06);
-      spineZ = Math.sin(d * 0.5) * 0.09;
-      headZ = -Math.sin(d * 0.5) * 0.11;
-      // Cute cheering right-hand wave!
-      rArmZ = -0.35 + Math.sin(d) * 0.25;
-      rForeZ = -0.65 + Math.cos(d) * 0.30;
-      if (!isRiceMaid) {
-        lArmZ = 0.72 - Math.sin(d) * 0.18;
-      }
-      lLegX = Math.sin(d * 0.5) * 0.16;
-      rLegX = -Math.sin(d * 0.5) * 0.16;
-      lKneeX = -Math.max(0, Math.sin(d * 0.5)) * 0.32;
-      rKneeX = -Math.max(0, -Math.sin(d * 0.5)) * 0.32;
+      hipsY = bounce * (0.068 + beatLevel * 0.055);
+      spineZ = Math.sin(d * 0.5) * 0.075;
+      headZ = -Math.sin(d * 0.5) * 0.095;
+      // Playful cheering arm wave from A-pose!
+      rArmZ = -0.34 - Math.sin(d) * 0.18;
+      lArmZ = 0.26 + Math.sin(d) * 0.15;
+      lLegX = Math.sin(d * 0.5) * 0.12;
+      rLegX = -Math.sin(d * 0.5) * 0.12;
     } else if (a.state === "drag") {
       const flail = Math.sin(time * 15 + a.phase);
-      rArmZ = -0.45 + flail * 0.20;
-      if (!isRiceMaid) lArmZ = 0.45 - flail * 0.20;
-      lLegX = flail * 0.26;
-      rLegX = -flail * 0.26;
-      lKneeX = -0.25;
-      rKneeX = -0.25;
+      rArmZ = -0.32 + flail * 0.16;
+      lArmZ = 0.32 - flail * 0.16;
+      lLegX = flail * 0.18;
+      rLegX = -flail * 0.18;
     } else {
-      // Cute breathing idle sway
       const br = Math.sin(t);
-      if (!isRiceMaid) lArmZ = 1.18 + br * 0.03;
-      rArmZ = -1.18 - br * 0.03;
+      lArmZ = -0.10 + br * 0.025;
+      rArmZ = 0.10 - br * 0.025;
     }
 
     if (b.hips) {
-      b.hips.position.y = 0.80 + hipsY;
+      b.hips.position.y = (b.hipsRestY ?? 0.76) + hipsY;
     }
     if (b.spine) {
       b.spine.rotation.set(0, 0, spineZ);
@@ -921,40 +887,23 @@ export class XpMascotStage3D {
     if (b.rUpperArm) {
       b.rUpperArm.rotation.set(rArmX, 0, rArmZ);
     }
-    if (b.lLowerArm) {
-      b.lLowerArm.rotation.set(0, lForeY, lForeZ);
-    }
-    if (b.rLowerArm) {
-      b.rLowerArm.rotation.set(0, rForeY, rForeZ);
-    }
     if (b.lUpperLeg) {
-      b.lUpperLeg.rotation.set(lLegX, 0, -0.03);
+      b.lUpperLeg.rotation.set(lLegX, 0, 0);
     }
     if (b.rUpperLeg) {
-      b.rUpperLeg.rotation.set(rLegX, 0, 0.03);
-    }
-    if (b.lLowerLeg) {
-      b.lLowerLeg.rotation.set(lKneeX, 0, 0);
-    }
-    if (b.rLowerLeg) {
-      b.rLowerLeg.rotation.set(rKneeX, 0, 0);
+      b.rUpperLeg.rotation.set(rLegX, 0, 0);
     }
 
-    // Secondary tail / wing / twin-tail bounce
+    // Secondary whale-tail wag & silver dragon-wing flutter!
     if (b.whaleTail) {
       b.whaleTail.rotation.y = Math.sin(time * 5.2 + a.phase) * 0.24;
+      b.whaleTail.rotation.x = Math.cos(time * 2.8 + a.phase) * 0.06;
     }
-    if (b.dragonTail) {
-      b.dragonTail.rotation.y = Math.sin(time * 4.0 + a.phase) * 0.20;
+    if (b.wingL) {
+      b.wingL.rotation.y = -Math.sin(time * 4.2 + a.phase) * 0.16;
     }
-    if (b.dragonWings) {
-      b.dragonWings.rotation.x = Math.sin(time * 3.6 + a.phase) * 0.08;
-    }
-    if (b.twinL) {
-      b.twinL.rotation.z = Math.sin(time * 3.8 + a.phase) * 0.06;
-    }
-    if (b.twinR) {
-      b.twinR.rotation.z = -Math.sin(time * 3.8 + a.phase) * 0.06;
+    if (b.wingR) {
+      b.wingR.rotation.y = Math.sin(time * 4.2 + a.phase) * 0.16;
     }
 
     // Real VRoid 3D Anime Facial Expressions (Eyelash Blink + ^ ^ Joy Smile + Talking Mouth!)
