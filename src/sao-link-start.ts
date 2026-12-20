@@ -848,34 +848,22 @@ export class SAOLinkStartInstance {
         `rotate(${(t * 0.064).toFixed(1)} 180 180)`,
       );
 
-      if (t < 7020) {
-        const okTouch = t >= 6020;
-        const okSight = t >= 6320;
-        this.el.chipLSense.textContent = "TOUCH";
-        this.el.chipLState.textContent = okTouch ? "OK" : "CHECKING";
-        this.el.chipL.classList.toggle("is-ok", okTouch);
+      // Single decisive calibration pass on the Twin Vernier Dials (never resets OK -> CHECKING twice!)
+      // while the 5 senses cascade cleanly once down the right-hand rail.
+      const okNeural = t >= 6180;
+      const okOptic = t >= 6620;
+      this.el.chipLSense.textContent = "NEURAL";
+      this.el.chipLState.textContent = okNeural ? "OK" : "CHECKING";
+      this.el.chipL.classList.toggle("is-ok", okNeural);
 
-        this.el.chipRSense.textContent = "SIGHT";
-        this.el.chipRState.textContent = okSight ? "OK" : "CHECKING";
-        this.el.chipR.classList.toggle("is-ok", okSight);
-      } else {
-        const okHearing = t >= 7240;
-        const showSmell = t >= 7640;
-        const okRight = showSmell ? t >= 7800 : t >= 7520;
-
-        this.el.chipLSense.textContent = "HEARING";
-        this.el.chipLState.textContent = okHearing ? "OK" : "CHECKING";
-        this.el.chipL.classList.toggle("is-ok", okHearing);
-
-        this.el.chipRSense.textContent = showSmell ? "SMELL" : "TASTE";
-        this.el.chipRState.textContent = okRight ? "OK" : "CHECKING";
-        this.el.chipR.classList.toggle("is-ok", okRight);
-      }
+      this.el.chipRSense.textContent = "OPTIC";
+      this.el.chipRState.textContent = okOptic ? "OK" : "CHECKING";
+      this.el.chipR.classList.toggle("is-ok", okOptic);
     }
 
-    const railVisible = t >= 6100 && t <= 11140;
+    const railVisible = t >= 6020 && t <= 11140;
     const railExit = 1 - seg(t, 10940, 11140);
-    const unlockTimes = [6050, 6350, 7260, 7540, 7820];
+    const unlockTimes = [6050, 6460, 6900, 7340, 7780];
     for (let i = 0; i < this.el.railItems.length; i++) {
       const item = this.el.railItems[i];
       if (!railVisible) {

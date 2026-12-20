@@ -2022,6 +2022,174 @@ export class SAOSoundEngine {
       if (m) this._playCelestaDroplet(m, when, eighthSec * 3.2, 0.092);
     }
   }
+
+  /**
+   * SwitchLab × Clicks Multi-Switch Mechanical Keyboard Acoustic Synthesizer
+   * Models bottom-out plate cavity resonance, PBT/ABS transient, two-stage MX Blue click jacket,
+   * spacebar/enter lubed stabilizer hollow resonance, and distinct key-up top-out return ticks.
+   */
+  playMechSwitchSfx(
+    profile: "oilking" | "mxblue" | "holypanda" = "oilking",
+    keyKind: "alpha" | "mod" | "space" | "enter" = "alpha",
+    isKeyUp = false,
+    pitchSeed = 0.5,
+  ): void {
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === "suspended") {
+      void this.ctx.resume();
+    }
+    if (!this._ready() || !this._noiseBuffer) return;
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const jitter = 0.91 + Math.max(0, Math.min(1, pitchSeed)) * 0.18;
+    const pan = (Math.max(0, Math.min(1, pitchSeed)) - 0.5) * 0.36;
+    const sizeMul =
+      keyKind === "space"
+        ? 0.72
+        : keyKind === "enter"
+          ? 0.82
+          : keyKind === "mod"
+            ? 0.89
+            : 1.0;
+
+    if (isKeyUp) {
+      // Subtle top-housing stem return tick
+      const src = ctx.createBufferSource();
+      src.buffer = this._noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(
+        (profile === "mxblue" ? 3200 : profile === "holypanda" ? 2150 : 1680) *
+          jitter *
+          sizeMul,
+        now,
+      );
+      bp.Q.value = profile === "mxblue" ? 4.2 : 2.4;
+      const g = ctx.createGain();
+      const peak = profile === "mxblue" ? 0.11 : 0.075;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.0012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.013);
+      src.connect(bp);
+      bp.connect(g);
+      this._route(g, 1.0, 0.08, pan);
+      this._track(src);
+      src.start(now, (pitchSeed * 1.37) % 1.8);
+      src.stop(now + 0.018);
+      return;
+    }
+
+    // 1. CNC Case & Plate Cavity Thud (Foam-damped low-end body)
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = "triangle";
+    const fStart =
+      (profile === "oilking" ? 235 : profile === "holypanda" ? 340 : 275) *
+      sizeMul *
+      jitter;
+    const fEnd =
+      (profile === "oilking" ? 78 : profile === "holypanda" ? 112 : 105) *
+      sizeMul;
+    bodyOsc.frequency.setValueAtTime(fStart, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.036);
+
+    const bodyGain = ctx.createGain();
+    const bodyAmp =
+      (profile === "oilking" ? 0.30 : profile === "holypanda" ? 0.27 : 0.17) *
+      (keyKind === "space" ? 1.25 : 1.0);
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(bodyAmp, now + 0.0018);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+    bodyOsc.connect(bodyGain);
+    this._route(bodyGain, 1.0, 0.10, pan);
+    this._track(bodyOsc);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.046);
+
+    // 2. Keycap & Stem Bottom-Out Transient (Creamy POM/PBT vs Crisp ABS vs Marble Tactile)
+    const hitOffset = profile === "mxblue" ? 0.0045 : 0.0;
+    const hitTime = now + hitOffset;
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = this._noiseBuffer;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    const centerHz =
+      (profile === "oilking"
+        ? 1280
+        : profile === "holypanda"
+          ? 2180
+          : 2450) *
+      jitter *
+      sizeMul;
+    bp.frequency.setValueAtTime(centerHz, hitTime);
+    bp.Q.value =
+      profile === "oilking" ? 2.1 : profile === "holypanda" ? 3.2 : 2.8;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(
+      profile === "oilking" ? 2900 : profile === "holypanda" ? 4800 : 6800,
+      hitTime,
+    );
+
+    const nGain = ctx.createGain();
+    const nAmp =
+      profile === "oilking" ? 0.24 : profile === "holypanda" ? 0.28 : 0.22;
+    nGain.gain.setValueAtTime(0.0001, hitTime);
+    nGain.gain.linearRampToValueAtTime(nAmp, hitTime + 0.0012);
+    nGain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      hitTime + (profile === "oilking" ? 0.022 : 0.018),
+    );
+    nSrc.connect(bp);
+    bp.connect(lp);
+    lp.connect(nGain);
+    this._route(nGain, 1.0, 0.12, pan);
+    this._track(nSrc);
+    nSrc.start(hitTime, (pitchSeed * 0.91 + 0.2) % 1.8);
+    nSrc.stop(hitTime + 0.028);
+
+    // 3. MX Blue Click-Jacket Pre-Travel Metallic Snap (4.5ms ahead of bottom-out!)
+    if (profile === "mxblue") {
+      const cSrc = ctx.createBufferSource();
+      cSrc.buffer = this._noiseBuffer;
+      const cBp = ctx.createBiquadFilter();
+      cBp.type = "bandpass";
+      cBp.frequency.setValueAtTime(4250 * jitter, now);
+      cBp.Q.value = 5.6;
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.0001, now);
+      cGain.gain.linearRampToValueAtTime(0.26, now + 0.0007);
+      cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.0085);
+      cSrc.connect(cBp);
+      cBp.connect(cGain);
+      this._route(cGain, 1.0, 0.09, pan);
+      this._track(cSrc);
+      cSrc.start(now, (pitchSeed * 1.63) % 1.8);
+      cSrc.stop(now + 0.012);
+    }
+
+    // 4. Spacebar / Enter Lubed Stabilizer PBT Cavity Harmonic
+    if (keyKind === "space" || keyKind === "enter") {
+      const cavOsc = ctx.createOscillator();
+      cavOsc.type = "sine";
+      const cavHz = (keyKind === "space" ? 385 : 460) * jitter;
+      cavOsc.frequency.setValueAtTime(cavHz, hitTime);
+      cavOsc.frequency.exponentialRampToValueAtTime(cavHz * 0.76, hitTime + 0.028);
+      const cavGain = ctx.createGain();
+      cavGain.gain.setValueAtTime(0.0001, hitTime);
+      cavGain.gain.linearRampToValueAtTime(0.11, hitTime + 0.0015);
+      cavGain.gain.exponentialRampToValueAtTime(0.0001, hitTime + 0.030);
+      cavOsc.connect(cavGain);
+      this._route(cavGain, 1.0, 0.11, pan);
+      this._track(cavOsc);
+      cavOsc.start(hitTime);
+      cavOsc.stop(hitTime + 0.034);
+    }
+  }
 }
 
 export const sharedSaoAudio = new SAOSoundEngine();

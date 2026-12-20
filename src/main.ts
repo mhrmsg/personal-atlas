@@ -385,6 +385,14 @@ function dispatchSaoSfx(cue: SaoSfxCue) {
     case "tap":
       sharedSaoAudio.playSaoMenuSelect();
       break;
+    case "mechKey":
+      sharedSaoAudio.playMechSwitchSfx(
+        cue.profile,
+        cue.keyKind,
+        cue.up,
+        cue.seed,
+      );
+      break;
   }
 }
 
@@ -455,13 +463,16 @@ async function exitSaoHiddenGame(silent = false) {
 }
 
 function launchSaoLinkStartDive() {
+  if (diveActive && saoIntro && !saoIntro.exited) {
+    return;
+  }
   if (saoRaidActive) {
     void exitSaoHiddenGame(true);
   }
   diveActive = true;
   syncXpVisibility();
   world?.setSwordMenu(true);
-  world?.setWildernessWalk(0.06);
+  world?.setWildernessWalk(0.04);
   sharedSaoAudio.stopDreamcoreBgm();
   sharedSaoAudio.stopArenaAmbience();
   if (navigator.userActivation?.hasBeenActive) void sharedSaoAudio.unlock();
@@ -469,8 +480,8 @@ function launchSaoLinkStartDive() {
   const onDiveFinished = () => {
     diveActive = false;
     world?.setSwordMenu(false);
-    // Smooth Three.js-Journey / Yuming-style 3/4 childhood bedroom diorama -> HP monitor screen dolly!
-    world?.setWildernessWalk(0.96);
+    // Gentle arrival into the open 3/4 Woodland Clearing & Custom 3D Keyboard Panorama (never prematurely locking onto the screen!)
+    world?.setWildernessWalk(0.18);
     syncSaoAudioControls();
     syncXpVisibility();
     if (realm === "celestial") {
@@ -479,6 +490,10 @@ function launchSaoLinkStartDive() {
       if (bgmWantedPlaying && sharedSaoAudio.enabled) {
         sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
       }
+      showWildernessToast({
+        zh: "林间草甸与客制机械键盘已就绪 · 可直接敲击键盘听轴、环视风景，或点击显示器走近屏幕",
+        en: "WOODLAND MEADOW & 3D CUSTOM KEYBOARD READY · TYPE TO TEST SWITCHES, ORBIT, OR CLICK MONITOR TO FOCUS",
+      });
     }
   };
 
@@ -514,7 +529,7 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
 
   if (millHud) {
     const label =
-      proj.viewMode === "desk"
+      proj.viewMode !== "focus"
         ? t("走近屏幕", "FOCUS SCREEN")
         : t("退入林间", "FOREST VIEW");
     if (millHud.cameraToggleBtn.textContent !== label) {
@@ -522,7 +537,7 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
     }
     millHud.cameraToggleBtn.setAttribute(
       "aria-pressed",
-      String(proj.viewMode === "desk"),
+      String(proj.viewMode !== "focus"),
     );
   }
 
@@ -1075,7 +1090,9 @@ function render() {
 
         <!-- Shared Frameless Top-Right Editorial Bar -->
         <div class="palace-top-right">
-          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("退入林间", "FOREST VIEW")}</button>
+          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("走近屏幕", "FOCUS SCREEN")}</button>
+          <span class="sao-hud-sep xp-desk-only"></span>
+          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button">${t("键盘试轴", "KEYBOARD")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
@@ -1507,7 +1524,7 @@ function render() {
         });
       } else {
         if (realm === "celestial" && !diveActive) {
-          world.setWildernessWalk(0.92);
+          world.setWildernessWalk(0.18);
         }
         if (wildernessSunbreak) world.toggleWildernessMood();
       }
@@ -1830,6 +1847,21 @@ function bind() {
   q(".xp-summon-mascots").addEventListener("click", () => {
     void sharedSaoAudio.unlock();
     xpSystem?.mascots3D.summonOrCelebrateAll();
+  });
+
+  q(".xp-keyboard-focus").addEventListener("click", () => {
+    void sharedSaoAudio.unlock();
+    const cur = world?.getWildernessWalk() ?? 0.18;
+    if (Math.abs(cur - 0.50) < 0.12) {
+      // Already viewing the keyboard -> cycle mechanical switch profile & trigger a demo chord!
+      world?.triggerSaoAction(1);
+    } else {
+      world?.setWildernessWalk(0.50);
+      showWildernessToast({
+        zh: "已推近客制机械键盘 · 直接敲击物理键盘或点击键帽试轴，再次点击「键盘试轴」可切换轴体",
+        en: "FOCUSED ON 3D MECHANICAL KEYBOARD · TYPE OR CLICK KEYCAPS; CLICK 'KEYBOARD' AGAIN TO CYCLE SWITCHES",
+      });
+    }
   });
 
   q(".sao-logout-xp").addEventListener("click", () => {
