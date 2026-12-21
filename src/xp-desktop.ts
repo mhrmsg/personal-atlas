@@ -678,10 +678,10 @@ export class MillenniumXpSystem {
 
     this.css3dObject = new CSS3DObject(this.screenMount);
     const scaleX = 0.60 / 1024;
-    const scaleY = 0.48 / 820;
+    const scaleY = 0.479 / 820;
     this.css3dObject.scale.set(scaleX, scaleY, scaleX);
-    this.css3dObject.position.set(0, 0.42, -0.16);
-    this.css3dObject.rotation.set(-3 * (Math.PI / 180), 0, 0);
+    this.css3dObject.position.set(0, 0.4194, -0.1582);
+    this.css3dObject.rotation.set(-3.05 * (Math.PI / 180), 0, 0);
     this.css3dScene.add(this.css3dObject);
 
     this.screenMount

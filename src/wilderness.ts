@@ -23,10 +23,10 @@ import { smooth } from "./motion";
 
 const DESK_RADIUS = 14.2;
 export const MONITOR_SCREEN_W = 0.60;
-export const MONITOR_SCREEN_H = 0.48;
-export const MONITOR_SCREEN_Y = 0.42;
-export const MONITOR_SCREEN_Z = -0.16;
-export const MONITOR_TILT_X = -3 * (Math.PI / 180);
+export const MONITOR_SCREEN_H = 0.479;
+export const MONITOR_SCREEN_Y = 0.4194;
+export const MONITOR_SCREEN_Z = -0.1582;
+export const MONITOR_TILT_X = -3.05 * (Math.PI / 180);
 
 export function hillHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
@@ -250,9 +250,9 @@ const COMPOSITE_FRAG = /* glsl */ `
     float vig = 1.0 - dot(d, d) * 0.16;
     col *= clamp(vig, 0.86, 1.0);
 
-    float grainSeed = dot(uv * uResolution, vec2(12.9898, 78.233)) + fract(uTime * 13.7) * 41.3;
+    float grainSeed = dot(floor(uv * uResolution), vec2(12.9898, 78.233));
     float filmGrain = fract(sin(grainSeed) * 43758.5453) - 0.5;
-    col += filmGrain * 0.007;
+    col += filmGrain * 0.003;
 
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
     col = mix(col, vec3(0.95, 0.97, 0.99), clamp(uPortalVeil, 0.0, 1.0));
@@ -2289,52 +2289,140 @@ export class WildernessStage {
     }
   }
 
+  private _stripMonitorCoplanarGasketFaces(mesh: THREE.Mesh): void {
+    // `Mon_Interactive` in `millennium_dreamcore_scene.glb` contains a duplicate dark inner gasket box
+    // (islands 24..47, 432 triangles in X=[-0.305,0.305], Y=[0.1746,0.6648], Z=[-0.1877,-0.1442])
+    // that overlaps coplanarly within 0.0..0.2mm against the outer silver HP bezel (islands 0..23),
+    // causing severe Z-fighting along the left and bottom monitor bezel edges.
+    // Group welded 3D islands by quantized world position and strip ONLY those redundant overlapping inner-gasket islands.
+    mesh.updateWorldMatrix(true, false);
+    const mw = mesh.matrixWorld;
+    const geo = mesh.geometry;
+    const pos = geo.getAttribute("position");
+    if (!pos) return;
+
+    const indexAttr = geo.getIndex();
+    const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(pos.count / 3);
+    if (triCount <= 0) return;
+
+    const parent = new Int32Array(triCount);
+    for (let i = 0; i < triCount; i++) parent[i] = i;
+    const find = (x: number): number => {
+      let cur = x;
+      while (parent[cur] !== cur) {
+        parent[cur] = parent[parent[cur]];
+        cur = parent[cur];
+      }
+      return cur;
+    };
+
+    const posOwner = new Map<string, number>();
+    const triWorldX = new Float32Array(triCount * 3);
+    const triWorldY = new Float32Array(triCount * 3);
+    const triWorldZ = new Float32Array(triCount * 3);
+    const vTmp = new THREE.Vector3();
+
+    for (let t = 0; t < triCount; t++) {
+      for (let k = 0; k < 3; k++) {
+        const vi = indexAttr ? indexAttr.getX(t * 3 + k) : t * 3 + k;
+        vTmp.fromBufferAttribute(pos, vi).applyMatrix4(mw);
+        triWorldX[t * 3 + k] = vTmp.x;
+        triWorldY[t * 3 + k] = vTmp.y;
+        triWorldZ[t * 3 + k] = vTmp.z;
+        const key = `${Math.round(vTmp.x * 20000)},${Math.round(vTmp.y * 20000)},${Math.round(vTmp.z * 20000)}`;
+        const prev = posOwner.get(key);
+        if (prev !== undefined) {
+          const ra = find(t);
+          const rb = find(prev);
+          if (ra !== rb) parent[ra] = rb;
+        } else {
+          posOwner.set(key, t);
+        }
+      }
+    }
+
+    const bounds = new Map<
+      number,
+      { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+    >();
+    for (let t = 0; t < triCount; t++) {
+      const r = find(t);
+      let b = bounds.get(r);
+      if (!b) {
+        b = {
+          x0: Infinity,
+          x1: -Infinity,
+          y0: Infinity,
+          y1: -Infinity,
+          z0: Infinity,
+          z1: -Infinity,
+        };
+        bounds.set(r, b);
+      }
+      for (let k = 0; k < 3; k++) {
+        const wx = triWorldX[t * 3 + k];
+        const wy = triWorldY[t * 3 + k];
+        const wz = triWorldZ[t * 3 + k];
+        if (wx < b.x0) b.x0 = wx;
+        if (wx > b.x1) b.x1 = wx;
+        if (wy < b.y0) b.y0 = wy;
+        if (wy > b.y1) b.y1 = wy;
+        if (wz < b.z0) b.z0 = wz;
+        if (wz > b.z1) b.z1 = wz;
+      }
+    }
+
+    const dropRoots = new Set<number>();
+    for (const [r, b] of bounds) {
+      if (
+        b.x0 >= -0.3055 &&
+        b.x1 <= 0.3055 &&
+        b.y0 >= 0.1740 &&
+        b.y1 <= 0.6652 &&
+        b.z0 >= -0.1885 &&
+        b.z1 <= -0.1438
+      ) {
+        dropRoots.add(r);
+      }
+    }
+    if (dropRoots.size === 0) return;
+
+    const keptIndices: number[] = [];
+    for (let t = 0; t < triCount; t++) {
+      if (dropRoots.has(find(t))) continue;
+      for (let k = 0; k < 3; k++) {
+        keptIndices.push(indexAttr ? indexAttr.getX(t * 3 + k) : t * 3 + k);
+      }
+    }
+    const nextGeo = geo.clone();
+    nextGeo.setIndex(keptIndices);
+    mesh.geometry = this._regGeo(nextGeo);
+  }
+
   private _buildRecessedLcdGlassAndSteam(): void {
     const sw = MONITOR_SCREEN_W;
     const sh = MONITOR_SCREEN_H;
-    const maxOffset = 0.008;
+    const innerW = sw - 0.008;
+    const innerH = sh - 0.008;
     const bezelGroup = new THREE.Group();
     bezelGroup.position.set(0, MONITOR_SCREEN_Y, MONITOR_SCREEN_Z);
     bezelGroup.rotation.set(MONITOR_TILT_X, 0, 0);
     this.scene.add(bezelGroup);
 
-    const encloseMat = this._regMat(
+    // Single recessed matte LCD backing plane safely 6mm behind the bezel aperture (ZERO coplanar side walls!)
+    // Prevents any sky/foliage subpixel leak around the CSS3D screen without Z-fighting `Mon_Interactive`'s inner bevel walls!
+    const backingMat = this._regMat(
       new THREE.MeshBasicMaterial({
-        color: 0x16181c,
-        side: THREE.DoubleSide,
+        color: 0x13161b,
         fog: false,
       }),
     );
-
-    const leftWall = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(maxOffset, sh)),
-      encloseMat,
+    const backingPlane = new THREE.Mesh(
+      this._regGeo(new THREE.PlaneGeometry(sw + 0.012, sh + 0.012)),
+      backingMat,
     );
-    leftWall.position.set(-sw * 0.5, 0, maxOffset * 0.5);
-    leftWall.rotation.y = Math.PI * 0.5;
-
-    const rightWall = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(maxOffset, sh)),
-      encloseMat,
-    );
-    rightWall.position.set(sw * 0.5, 0, maxOffset * 0.5);
-    rightWall.rotation.y = Math.PI * 0.5;
-
-    const topWall = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(sw, maxOffset)),
-      encloseMat,
-    );
-    topWall.position.set(0, sh * 0.5, maxOffset * 0.5);
-    topWall.rotation.x = Math.PI * 0.5;
-
-    const botWall = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(sw, maxOffset)),
-      encloseMat,
-    );
-    botWall.position.set(0, -sh * 0.5, maxOffset * 0.5);
-    botWall.rotation.x = Math.PI * 0.5;
-
-    bezelGroup.add(leftWall, rightWall, topWall, botWall);
+    backingPlane.position.set(0, 0, -0.006);
+    bezelGroup.add(backingPlane);
 
     if (typeof window !== "undefined") {
       const texLoader = new THREE.TextureLoader();
@@ -2344,7 +2432,7 @@ export class WildernessStage {
       );
       shadowTex.colorSpace = THREE.SRGBColorSpace;
       const shadowLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(sw, sh)),
+        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
         this._regMat(
           new THREE.MeshBasicMaterial({
             map: shadowTex,
@@ -2355,7 +2443,7 @@ export class WildernessStage {
           }),
         ),
       );
-      shadowLayer.position.set(0, 0, 0.0015);
+      shadowLayer.position.set(0, 0, -0.0035);
       bezelGroup.add(shadowLayer);
 
       const smudgeTex = this._regTex(
@@ -2363,7 +2451,7 @@ export class WildernessStage {
       );
       smudgeTex.colorSpace = THREE.SRGBColorSpace;
       const smudgeLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(sw, sh)),
+        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
         this._regMat(
           new THREE.MeshBasicMaterial({
             map: smudgeTex,
@@ -2375,7 +2463,7 @@ export class WildernessStage {
           }),
         ),
       );
-      smudgeLayer.position.set(0, 0, 0.003);
+      smudgeLayer.position.set(0, 0, -0.0025);
       bezelGroup.add(smudgeLayer);
 
       const reflTex = this._regTex(
@@ -2383,7 +2471,7 @@ export class WildernessStage {
       );
       reflTex.colorSpace = THREE.SRGBColorSpace;
       const reflLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(sw, sh)),
+        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
         this._regMat(
           new THREE.MeshBasicMaterial({
             map: reflTex,
@@ -2395,7 +2483,7 @@ export class WildernessStage {
           }),
         ),
       );
-      reflLayer.position.set(0, 0, 0.0045);
+      reflLayer.position.set(0, 0, -0.0015);
       bezelGroup.add(reflLayer);
 
       this.crtDimmerMat = this._regMat(
@@ -2408,10 +2496,10 @@ export class WildernessStage {
         }),
       );
       const dimmer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(sw, sh)),
+        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
         this.crtDimmerMat,
       );
-      dimmer.position.set(0, 0, 0.002);
+      dimmer.position.set(0, 0, -0.003);
       bezelGroup.add(dimmer);
 
       const perlinTex = this._regTex(
@@ -2570,6 +2658,9 @@ export class WildernessStage {
           }
 
           if (nm.startsWith("Mon_")) {
+            if ((obj as THREE.Mesh).isMesh) {
+              this._stripMonitorCoplanarGasketFaces(obj as THREE.Mesh);
+            }
             this.hotspots.push({
               mesh: obj,
               id: "monitor",
@@ -2981,13 +3072,14 @@ export class WildernessStage {
     }
 
     const focusCurve = smooth(0.52, 0.96, w);
-    const orbitScale = THREE.MathUtils.lerp(0.75, 0.08, focusCurve);
+    const orbitScale = THREE.MathUtils.lerp(0.75, 0.0, focusCurve);
     const effOrbit = orbit * orbitScale;
-    const effTilt = tilt * THREE.MathUtils.lerp(0.24, 0.025, focusCurve);
+    const effTilt = tilt * THREE.MathUtils.lerp(0.24, 0.0, focusCurve);
 
-    const breathe = Math.sin(time * 0.55) * 0.007 * (1 - focusCurve * 0.85);
-    const px = softPointer.x * THREE.MathUtils.lerp(0.16, 0.014, focusCurve);
-    const py = softPointer.y * THREE.MathUtils.lerp(0.09, 0.010, focusCurve);
+    // Lock camera 100% subpixel-still in monitor focus mode so CSS3DRenderer matrix3d edges never crawl or shimmer!
+    const breathe = Math.sin(time * 0.55) * 0.006 * (1 - focusCurve);
+    const px = softPointer.x * THREE.MathUtils.lerp(0.14, 0.0, focusCurve);
+    const py = softPointer.y * THREE.MathUtils.lerp(0.08, 0.0, focusCurve);
 
     const dx = baseX - lookX;
     const dz = baseZ - lookZ;
