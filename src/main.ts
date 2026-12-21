@@ -1027,6 +1027,8 @@ function render() {
         <div class="header-right">
           <button class="enter-palace-top" aria-label="${t("潜入下卷 · 林间旧梦", "Enter Volume II · Woodland 2004")}">${t("潜入旧梦", "ENTER 2004")}<span class="dive-name">· ${t("林间千禧", "WOODLAND")}</span><span aria-hidden="true">↗</span></button>
           <span class="separator"></span>
+          <a class="enter-palace-top" href="./old-world/" style="text-decoration:none" aria-label="${t("打开旧世界活插画壁纸独立页", "Open Old World Living Illustration Study")}">${t("旧世界壁纸", "OLD WORLD")}<span aria-hidden="true">↗</span></a>
+          <span class="separator"></span>
           <button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
           <span class="separator"></span>
           <button class="map-button" aria-pressed="false"><span>${t("舆图", "MAP")}</span><svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="m1 4 8-3 10 3 8-3v13l-8 3-10-3-8 3V4Zm8-3v13m10-10v13" stroke="currentColor" stroke-width=".8"/></svg></button>
@@ -1118,11 +1120,11 @@ function render() {
         <div class="palace-top-right">
           <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("贴近屏幕", "FOCUS SCREEN")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-angler-diorama xp-desk-only" type="button" aria-pressed="false">${t("键盘垂钓", "ANGLER")}</button>
-          <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("远眺林间", "FOREST VISTA")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
+          <span class="sao-hud-sep xp-desk-only"></span>
+          <a class="sao-top-link xp-desk-only" href="./old-world/" style="text-decoration:none">${t("旧世界壁纸", "OLD WORLD")} ↗</a>
           <span class="sao-hud-sep xp-desk-only"></span>
 
           <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
@@ -1880,11 +1882,6 @@ function bind() {
   q(".xp-summon-mascots").addEventListener("click", () => {
     void sharedSaoAudio.unlock();
     xpSystem?.mascots3D.summonOrCelebrateAll();
-  });
-
-  q(".xp-angler-diorama").addEventListener("click", () => {
-    void sharedSaoAudio.unlock();
-    world?.configureWildernessKeyboard({ diorama: "toggle" });
   });
 
   q(".xp-keyboard-focus").addEventListener("click", () => {

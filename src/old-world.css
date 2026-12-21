@@ -1,0 +1,334 @@
+:root {
+  /* 随类赋彩 · 汝窑天青与宣纸微光 (Ruyao Celadon & Warm Xuan Alabaster) */
+  --bg: #eef2ef;
+  --bg-alt: #e2eae6;
+  --plinth-top: #f9fbf9;
+  --ink: #151715;
+  --ink-secondary: rgba(21, 23, 21, 0.80);
+  --ink-muted: rgba(21, 23, 21, 0.58);
+  --hairline: rgba(18, 24, 21, 0.11);
+  --accent: #35635b;
+
+  /* Over full-bleed painterly canvas: warm sunlit rice-paper ink on subtle frosted mineral veil */
+  --hud-ink: #f4efe1;
+  --hud-ink-muted: rgba(244, 239, 225, 0.76);
+  --hud-hairline: rgba(244, 239, 225, 0.24);
+  --hud-accent: #d9cfa3;
+
+  --font-sans: "Segoe UI Variable Display", "HarmonyOS Sans", "Inter", -apple-system,
+    BlinkMacSystemFont, "HarmonyOS Sans SC", "PingFang SC", "Noto Sans SC",
+    "Microsoft YaHei", sans-serif;
+  --font-serif: "Garamond 3 LT Std", "Cormorant Garamond", "Palatino Linotype",
+    "Georgia", "Noto Serif SC", "Songti SC", serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 72% 54% at 64% 18%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(ellipse 60% 50% at 68% 64%, var(--plinth-top) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, var(--bg-alt) 100%);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ow-mat-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Full-bleed Wallpaper Mode vs 1:1 Gallery Print Mat Mode */
+.ow-stage-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: padding 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ow-canvas-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transition:
+    width 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body[data-frame="square"] .ow-stage-wrap {
+  padding: 68px 36px 64px;
+}
+
+body[data-frame="square"] .ow-canvas-frame {
+  width: min(calc(100vh - 136px), calc(100vw - 72px));
+  height: min(calc(100vh - 136px), calc(100vw - 72px));
+  border-radius: 6px;
+  box-shadow:
+    0 2px 6px rgba(20, 28, 25, 0.08),
+    0 26px 58px -14px rgba(20, 30, 27, 0.22);
+}
+
+#ow-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#ow-canvas:active {
+  cursor: grabbing;
+}
+
+#ow-canvas.is-interactive {
+  cursor: pointer;
+}
+
+/* Top & Bottom Whisper-Minimal Hairline Bars */
+.ow-topbar,
+.ow-bottombar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 32px;
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.45s ease;
+}
+
+body[data-frame="bleed"] .ow-topbar {
+  background: linear-gradient(180deg, rgba(22, 39, 36, 0.44) 0%, rgba(22, 39, 36, 0) 100%);
+  color: var(--hud-ink);
+}
+
+body[data-frame="bleed"] .ow-bottombar {
+  background: linear-gradient(0deg, rgba(19, 36, 34, 0.54) 0%, rgba(19, 36, 34, 0) 100%);
+  color: var(--hud-ink);
+}
+
+body[data-frame="square"] .ow-topbar {
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink);
+}
+
+body[data-frame="square"] .ow-bottombar {
+  border-top: 1px solid var(--hairline);
+  color: var(--ink);
+}
+
+.ow-top-left,
+.ow-top-right,
+.ow-telemetry,
+.ow-pass-strip {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex-wrap: wrap;
+}
+
+.ow-sep {
+  width: 1px;
+  height: 13px;
+  background: var(--hud-hairline);
+}
+
+body[data-frame="square"] .ow-sep {
+  background: var(--hairline);
+}
+
+.ow-nav-link,
+.ow-action-link,
+.ow-pass-btn {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  margin: 0;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.09em;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  opacity: 0.82;
+  border-bottom: 1px solid transparent;
+  transition:
+    opacity 0.22s ease,
+    border-color 0.22s ease,
+    color 0.22s ease;
+}
+
+.ow-nav-link:hover,
+.ow-action-link:hover,
+.ow-pass-btn:hover {
+  opacity: 1;
+}
+
+.ow-nav-link:focus,
+.ow-action-link:focus,
+.ow-pass-btn:focus,
+.ow-cta-clean:focus {
+  outline: none;
+}
+
+.ow-nav-link:focus-visible,
+.ow-action-link:focus-visible,
+.ow-pass-btn:focus-visible,
+.ow-cta-clean:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+}
+
+.ow-pass-btn.is-active,
+.ow-action-link[aria-pressed="true"] {
+  opacity: 1;
+  border-bottom-color: currentColor;
+}
+
+.ow-provenance {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  opacity: 0.76;
+}
+
+.ow-witness {
+  width: 22px;
+  height: 1px;
+  background: var(--hud-accent);
+}
+
+body[data-frame="square"] .ow-witness {
+  background: var(--accent);
+}
+
+/* Single Primary CTA per Global Aesthetic Baseline */
+.ow-cta-clean {
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  padding: 6px 14px;
+  background: #151514;
+  color: #f5f2ea;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.ow-cta-clean:hover {
+  opacity: 0.88;
+}
+
+.ow-pip {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--hud-accent);
+  flex-shrink: 0;
+}
+
+body[data-frame="square"] .ow-pip {
+  background: var(--accent);
+}
+
+#ow-status-text {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  opacity: 0.86;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pure Wallpaper Clean Mode (Hides 100% of bars) */
+body[data-clean="true"] .ow-topbar {
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
+}
+
+body[data-clean="true"] .ow-bottombar {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+}
+
+.ow-restore-clean {
+  position: fixed;
+  top: 16px;
+  right: 24px;
+  z-index: 20;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  padding: 6px 12px;
+  background: rgba(21, 21, 20, 0.42);
+  color: #f4efe1;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+body[data-clean="true"] .ow-restore-clean {
+  opacity: 0.52;
+  pointer-events: auto;
+}
+
+body[data-clean="true"] .ow-restore-clean:hover {
+  opacity: 0.96;
+}
+
+@media (max-width: 860px) {
+  .ow-topbar,
+  .ow-bottombar {
+    padding: 10px 16px;
+  }
+  .ow-provenance {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-stage-wrap,
+  .ow-canvas-frame,
+  .ow-topbar,
+  .ow-bottombar {
+    transition: none;
+  }
+}

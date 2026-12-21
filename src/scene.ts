@@ -1215,8 +1215,6 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       profile?: "oilking" | "mxblue" | "holypanda";
       colorwayIdx?: number;
       autoType?: boolean | "toggle";
-      diorama?: boolean | "toggle";
-      illust?: boolean | "toggle";
     }) {
       void ensureWilderness().then((stage) => {
         stage?.configureKeyboard(cmd);

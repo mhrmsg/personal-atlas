@@ -23,7 +23,11 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 650,
     rollupOptions: {
-      input: { main: "index.html", projects: "projects/index.html" },
+      input: {
+        main: "index.html",
+        projects: "projects/index.html",
+        oldWorld: "old-world/index.html",
+      },
       output: {
         manualChunks: (id: string) => {
           const normalized = id.replace(/\\/g, "/");

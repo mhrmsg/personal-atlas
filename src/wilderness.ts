@@ -213,7 +213,6 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uBloomStrength;
   uniform float uExposure;
   uniform float uCrtMode;
-  uniform float uIllustStyle;
   uniform float uPortalVeil;
   uniform float uTime;
   uniform vec2 uResolution;
@@ -236,23 +235,6 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 bloom = texture2D(tBloom, uv).rgb;
     vec3 col = (hdr + bloom * uBloomStrength) * uExposure;
     col = acesFilm(col);
-
-    // @eddietree × @lifelikeone "Living Illustration" Fine Ink-Contour & Gouache Paper Stipple Pass!
-    if (uIllustStyle > 0.01) {
-      vec2 px = 1.15 / max(uResolution, vec2(64.0));
-      vec3 cL = acesFilm(texture2D(tScene, uv - vec2(px.x, 0.0)).rgb * uExposure);
-      vec3 cR = acesFilm(texture2D(tScene, uv + vec2(px.x, 0.0)).rgb * uExposure);
-      vec3 cD = acesFilm(texture2D(tScene, uv - vec2(0.0, px.y)).rgb * uExposure);
-      vec3 cU = acesFilm(texture2D(tScene, uv + vec2(0.0, px.y)).rgb * uExposure);
-      float edge = length(cR - cL) + length(cU - cD);
-      float inkLine = smoothstep(0.11, 0.46, edge) * 0.48 * uIllustStyle;
-      col = mix(col, vec3(0.09, 0.12, 0.10), inkLine);
-
-      // Subtle warm watercolor / gouache paper tooth stipple
-      float pSeed = dot(floor(uv * uResolution * 0.85), vec2(12.9898, 78.233));
-      float tooth = fract(sin(pSeed) * 43758.5453) - 0.5;
-      col += tooth * 0.022 * uIllustStyle;
-    }
 
     // Lively-Crossing & Akella Color Science: lift dark shadows with cool sky-blue/teal fill (never crushed black!)
     // while keeping sunlit foliage & warm oak golden and breathable.
@@ -344,7 +326,6 @@ class WoodlandPostComposer {
         uBloomStrength: { value: 0.16 },
         uExposure: { value: 1.06 },
         uCrtMode: { value: 0 },
-        uIllustStyle: { value: 0.34 },
         uPortalVeil: { value: 0 },
         uTime: { value: 0 },
         uResolution: { value: new THREE.Vector2(1280, 720) },
@@ -389,7 +370,6 @@ class WoodlandPostComposer {
     bloomBoost: number,
     crtMode: number,
     nightMode: boolean,
-    illustStyle = 0.34,
   ): void {
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
@@ -421,7 +401,6 @@ class WoodlandPostComposer {
       (nightMode ? 0.28 : 0.16) + bloomBoost * 0.22;
     this.compositeMat.uniforms.uExposure.value = nightMode ? 0.98 : 1.06;
     this.compositeMat.uniforms.uCrtMode.value = crtMode;
-    this.compositeMat.uniforms.uIllustStyle.value = illustStyle;
     this.compositeMat.uniforms.uPortalVeil.value = portalVeil;
     this.compositeMat.uniforms.uTime.value = time;
     renderer.setRenderTarget(null);
@@ -908,140 +887,6 @@ const COFFEE_STEAM_FRAG = /* glsl */ `
 `;
 
 // ============================================================================
-// Clearwater-Inspired Caustic Shallow Tide-Pool Shaders (`@lifelikeone` Old World)
-// ============================================================================
-
-const POND_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vLocalPos;
-  varying vec3 vWorldPos;
-  void main() {
-    vUv = uv;
-    vLocalPos = position;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const POND_CAUSTICS_GLSL = /* glsl */ `
-  float hash21p(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-  }
-  vec2 hash22p(vec2 p) {
-    float n = hash21p(p);
-    return vec2(n, hash21p(p + n + 17.3));
-  }
-  // Clearwater-style dual-octave Voronoi water caustic light web
-  float voronoiCaustic(vec2 p, float t) {
-    vec2 ip = floor(p);
-    vec2 fp = fract(p);
-    float d1 = 8.0;
-    float d2 = 8.0;
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 rnd = hash22p(ip + g);
-        vec2 o = 0.5 + 0.42 * sin(t * 1.65 + 6.2831 * rnd);
-        float d = length(g + o - fp);
-        if (d < d1) {
-          d2 = d1;
-          d1 = d;
-        } else if (d < d2) {
-          d2 = d;
-        }
-      }
-    }
-    return smoothstep(0.18, 0.01, d2 - d1);
-  }
-  float pondShoreMask(vec2 uv, float t) {
-    vec2 c = (uv - vec2(0.5, 0.46)) * vec2(2.04, 2.15);
-    // Hug straight along the front keyboard bezel (vUv.y near 1.0 in PlaneGeometry rotated -90 deg X -> top edge is back -Z!)
-    float wob = sin(uv.x * 11.0 + 0.7) * 0.045 + cos(uv.y * 9.0 - 0.4) * 0.035;
-    float boxDist = length(max(abs(c) - vec2(0.62, 0.52), 0.0)) + wob;
-    return smoothstep(0.42, 0.08, boxDist);
-  }
-`;
-
-const POND_BED_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uNight;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  ${POND_CAUSTICS_GLSL}
-  void main() {
-    float mask = pondShoreMask(vUv, uTime);
-    if (mask < 0.01) discard;
-
-    // Deep mossy river-slate & emerald shallow pond floor (high contrast so bright orange-white koi & ripples pop!)
-    float pebble = hash21p(floor(vWorldPos.xz * 280.0));
-    vec3 deepBed = vec3(0.016, 0.082, 0.086);
-    vec3 mossRim = vec3(0.065, 0.175, 0.088);
-    vec3 col = mix(mossRim, deepBed, smoothstep(0.08, 0.68, mask));
-    col *= 0.90 + 0.16 * pebble;
-
-    // Gentle dual-layer Clearwater Voronoi caustics dancing softly across the pond floor
-    float c1 = voronoiCaustic(vWorldPos.xz * 44.0 + vec2(uTime * 0.16, -uTime * 0.11), uTime);
-    float c2 = voronoiCaustic(vWorldPos.xz * 68.0 - vec2(uTime * 0.13, uTime * 0.15), uTime * 1.2);
-    float caus = (c1 * 0.55 + c2 * 0.35) * smoothstep(0.10, 0.48, mask);
-    col += vec3(0.09, 0.22, 0.19) * caus * (1.0 - uNight * 0.65);
-
-    col = mix(col, col * vec3(0.22, 0.35, 0.48), uNight);
-    gl_FragColor = vec4(col, mask * 0.96);
-  }
-`;
-
-const POND_WATER_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uNight;
-  uniform float uBitePulse;
-  uniform vec2 uAnkleL;
-  uniform vec2 uAnkleR;
-  uniform vec2 uBobber;
-  varying vec2 vUv;
-  varying vec3 vLocalPos;
-  varying vec3 vWorldPos;
-  ${POND_CAUSTICS_GLSL}
-
-  float rippleRings(vec2 p, vec2 center, float t, float amp, float maxR) {
-    float d = length(p - center);
-    float fade = 1.0 - smoothstep(0.004, maxR, d);
-    float wave = sin(d * 520.0 - t * 5.8);
-    float ring = smoothstep(0.72, 0.97, wave) * fade * smoothstep(0.002, 0.009, d);
-    return ring * amp;
-  }
-
-  void main() {
-    float mask = pondShoreMask(vUv, uTime);
-    if (mask < 0.01) discard;
-
-    // Local pond XZ plane (pondGeo pre-rotated -PI/2 around X -> vLocalPos.xz is exact pondGroup XZ!)
-    vec2 pXZ = vLocalPos.xz;
-
-    vec3 viewDir = normalize(cameraPosition - vWorldPos);
-    float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.6);
-
-    vec3 tealTint = mix(vec3(0.045, 0.20, 0.19), vec3(0.18, 0.44, 0.50), fresnel * 0.70);
-    float cSurf = voronoiCaustic(vWorldPos.xz * 48.0 + vec2(uTime * 0.20, uTime * 0.13), uTime * 1.05);
-    vec3 col = tealTint + vec3(0.12, 0.26, 0.23) * cSurf * 0.42;
-
-    // Concentric @lifelikeone white ink/foam water ripples around DeepSeek娘's dangling ankles & fishing bobber!
-    float rAnkL = rippleRings(pXZ, uAnkleL, uTime, 0.92 + uBitePulse * 0.35, 0.044);
-    float rAnkR = rippleRings(pXZ, uAnkleR, uTime + 1.4, 0.86 + uBitePulse * 0.35, 0.042);
-    float rBob  = rippleRings(pXZ, uBobber, uTime * (1.0 + uBitePulse * 0.8), 0.78 + uBitePulse * 0.95, 0.038 + uBitePulse * 0.026);
-    float rings = clamp(rAnkL + rAnkR + rBob, 0.0, 1.0);
-
-    col = mix(col, vec3(0.95, 0.99, 0.97), rings * 0.92);
-    col = mix(col, col * vec3(0.25, 0.40, 0.55), uNight);
-
-    float alpha = clamp((0.26 + fresnel * 0.22 + cSurf * 0.10 + rings * 0.58) * mask, 0.0, 0.88);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// ============================================================================
 // SwitchLab × Clicks 82-Key 75% Custom CNC 3D Mechanical Keyboard Subsystem
 // ============================================================================
 
@@ -1165,21 +1010,6 @@ interface ColorwayTheme {
 
 const BOARD_COLORWAYS: ColorwayTheme[] = [
   {
-    nameZh: "旧世界苔原",
-    nameEn: "OLD WORLD MOSS",
-    caseTop: 0xd8d1ba,
-    caseBot: 0x8ea08b,
-    alphaBg: "#e0d8be",
-    alphaSide: "#c3baa0",
-    alphaText: "#1c241b",
-    modBg: "#9ab29b",
-    modSide: "#7d967e",
-    modText: "#172319",
-    accentBg: "#6a8e64",
-    accentSide: "#51704c",
-    accentText: "#f6f8f1",
-  },
-  {
     nameZh: "KB-04 复古灰白",
     nameEn: "KB-04 RETRO BEIGE",
     caseTop: 0xe7e1d3,
@@ -1244,22 +1074,10 @@ interface KeyRuntime {
   cellIdx: number;
 }
 
-interface KoiActor {
-  root: THREE.Group;
-  tail: THREE.Mesh;
-  cx: number;
-  cz: number;
-  rx: number;
-  rz: number;
-  speed: number;
-  phase: number;
-}
-
 class SwitchLabKeyboard3D {
   root = new THREE.Group();
   deckTiltGroup = new THREE.Group();
   keyMeshes: THREE.Mesh[] = [];
-  anglerHitMesh!: THREE.Mesh;
 
   switchProfile: MechSwitchProfile = "oilking";
   colorwayIdx = 0;
@@ -1273,36 +1091,11 @@ class SwitchLabKeyboard3D {
   private caseTopMat!: THREE.MeshStandardMaterial;
   private caseBotMat!: THREE.MeshStandardMaterial;
   private keycapMat!: THREE.MeshStandardMaterial;
-  private sunkenKeyMat!: THREE.MeshStandardMaterial;
   private activeGlowMesh!: THREE.Mesh;
   private activeGlowMat!: THREE.MeshBasicMaterial;
   private activeGlowAlpha = 0;
   private atlasCanvas: HTMLCanvasElement | null = null;
   private atlasTex: THREE.CanvasTexture | null = null;
-
-  // @lifelikeone × Clearwater Old World Seated AI娘 Angler, Moss, Exposed Stems & Koi Pond
-  private pondGroup = new THREE.Group();
-  private pondBedMat!: THREE.ShaderMaterial;
-  private pondWaterMat!: THREE.ShaderMaterial;
-  private exposedStems: THREE.Object3D[] = [];
-  private stemTravel = 0;
-  private kois: KoiActor[] = [];
-  private bobberGroup = new THREE.Group();
-  private fishingLinePos!: Float32Array;
-  private fishingLineGeo!: THREE.BufferGeometry;
-  private anglerHolder = new THREE.Group();
-  private rodTipAnchor = new THREE.Object3D();
-  private anglerBones: {
-    spine?: THREE.Object3D;
-    head?: THREE.Object3D;
-    kneeL?: THREE.Object3D;
-    kneeR?: THREE.Object3D;
-    arms?: THREE.Object3D;
-    whaleTail?: THREE.Object3D;
-  } = {};
-  private bitePulse = 0;
-  private _tmpTipWorld = new THREE.Vector3();
-  private _tmpTipLocal = new THREE.Vector3();
 
   private verseIdx = 0;
   private cursorIdx = 0;
@@ -1333,7 +1126,6 @@ class SwitchLabKeyboard3D {
 
     this._buildCaseAndPlate();
     this._buildSculptedKeysAndSwitches();
-    this._buildOldWorldMossKoiAndAngler();
   }
 
   private _regGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -1576,8 +1368,8 @@ class SwitchLabKeyboard3D {
       new THREE.MeshStandardMaterial({
         map: this.atlasTex,
         color: 0xffffff,
-        roughness: 0.78,
-        metalness: 0.0,
+        roughness: 0.44,
+        metalness: 0.04,
       }),
     );
 
@@ -1693,26 +1485,23 @@ class SwitchLabKeyboard3D {
       ctx.fillStyle = bg;
       ctx.fillRect(x0, y0, cw, ch);
 
-      // Subtle inner dish highlight bevel + fine living-illustration ink border
-      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      // Subtle inner dish highlight bevel
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
       ctx.lineWidth = 2;
       ctx.strokeRect(x0 + 5, y0 + 5, cw - 10, ch - 10);
-      ctx.strokeStyle = "rgba(28,34,28,0.26)";
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(x0 + 2, y0 + 2, cw - 4, ch - 4);
 
       // Paint bottom-right corner swatch with slightly darker skirt shade for 4 side skirts!
       ctx.fillStyle = side;
       ctx.fillRect(x0 + cw * 0.78, y0 + ch * 0.78, cw * 0.22, ch * 0.22);
 
-      // Crisp Cherry/GMK upper-left legend typography (bold matte PBT ink for high legibility!)
+      // Crisp Cherry/GMK upper-left legend typography
       if (k.def.label) {
         ctx.fillStyle = fg;
         const isWord = k.def.label.length >= 3;
-        ctx.font = `${isWord ? "700 19px" : "700 29px"} "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.font = `${isWord ? "600 18px" : "600 26px"} "Segoe UI Variable Display", "Inter", sans-serif`;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(k.def.label, x0 + 13, y0 + 11);
+        ctx.fillText(k.def.label, x0 + 13, y0 + 12);
       }
 
       // Tactile F & J homing bar!
@@ -1725,463 +1514,6 @@ class SwitchLabKeyboard3D {
     }
 
     this.atlasTex.needsUpdate = true;
-  }
-
-  private _createKoiGeometry(primaryHex: number, accentHex: number): {
-    bodyGeo: THREE.BufferGeometry;
-    tailGeo: THREE.BufferGeometry;
-  } {
-    // Sculpted 8-ring spindle koi body with dorsal Kohaku calico vertex-color patches!
-    const prof: [number, number, number][] = [
-      [0.011, 0.0012, 0.0010],
-      [0.008, 0.0032, 0.0028],
-      [0.003, 0.0044, 0.0038],
-      [-0.002, 0.0040, 0.0035],
-      [-0.007, 0.0028, 0.0026],
-      [-0.011, 0.0016, 0.0016],
-      [-0.014, 0.0008, 0.0010],
-    ];
-    const N = 10;
-    const pos: number[] = [];
-    const cols: number[] = [];
-    const baseC = new THREE.Color(primaryHex);
-    const patchC = new THREE.Color(accentHex);
-
-    const ringPts: [number, number, number][][] = [];
-    for (const [z, rx, ry] of prof) {
-      const ring: [number, number, number][] = [];
-      for (let k = 0; k < N; k++) {
-        const a = (k / N) * Math.PI * 2;
-        ring.push([Math.cos(a) * rx, Math.sin(a) * ry, z]);
-      }
-      ringPts.push(ring);
-    }
-
-    const pushVert = (v: [number, number, number]) => {
-      pos.push(v[0], v[1], v[2]);
-      const isPatch =
-        v[1] > 0.0 && Math.sin(v[2] * 360.0 + v[0] * 180.0) > -0.15;
-      const c = isPatch ? patchC : baseC;
-      cols.push(c.r, c.g, c.b);
-    };
-
-    for (let r = 0; r < ringPts.length - 1; r++) {
-      const r0 = ringPts[r];
-      const r1 = ringPts[r + 1];
-      for (let k = 0; k < N; k++) {
-        const kn = (k + 1) % N;
-        pushVert(r0[k]);
-        pushVert(r0[kn]);
-        pushVert(r1[kn]);
-        pushVert(r0[k]);
-        pushVert(r1[kn]);
-        pushVert(r1[k]);
-      }
-    }
-
-    const bodyGeo = new THREE.BufferGeometry();
-    bodyGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    bodyGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
-    bodyGeo.computeVertexNormals();
-
-    // Flowing horizontal forked caudal + pectoral fins so koi read clearly from elevated 3/4 view!
-    const tPos = [
-      // Horizontal/fanned forked caudal tail fin (visible from top-down!)
-      0, 0.0004, 0,
-      0.0046, 0.0008, -0.0085,
-      0, 0.0002, -0.0045,
-      0, 0.0002, -0.0045,
-      -0.0046, 0.0008, -0.0085,
-      0, 0.0004, 0,
-      // Vertical dorsal/tail crest
-      0, 0.0008, 0,
-      0, 0.0032, -0.0075,
-      0, -0.0018, -0.0070,
-    ];
-    const tailGeo = new THREE.BufferGeometry();
-    tailGeo.setAttribute("position", new THREE.Float32BufferAttribute(tPos, 3));
-    tailGeo.computeVertexNormals();
-
-    return {
-      bodyGeo: this._regGeo(bodyGeo),
-      tailGeo: this._regGeo(tailGeo),
-    };
-  }
-
-  private _buildOldWorldMossKoiAndAngler(): void {
-    // 1. 220 Fine Multi-Tuft Velvety Botanical Moss Micro-Florets hugging the bezel & switch crevices (@lifelikeone Old World!)
-    const mossGeo = this._regGeo(new THREE.IcosahedronGeometry(0.0023, 0));
-    const mossMat = this._regMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.96,
-        metalness: 0.0,
-      }),
-    );
-    const mossClusters: [number, number, number, number, number][] = [];
-    // Dense velvety moss seat mat along front-left bezel right under DeepSeek娘 (-0.168..-0.016, z=+0.075..+0.090)
-    for (let i = 0; i < 148; i++) {
-      const t = i / 147;
-      const mx = -0.170 + t * 0.156 + Math.sin(i * 7.3) * 0.0055;
-      const mz = 0.0815 + Math.cos(i * 5.9) * 0.0068;
-      const my = 0.0110 + (Math.sin(i * 3.7) * 0.5 + 0.5) * 0.0024;
-      const sc = 0.65 + (i % 7) * 0.15;
-      mossClusters.push([mx, my, mz, sc, i]);
-    }
-    // Fine creeping moss micro-tufts along front-right corner, left bezel edge & bottom switch crevices
-    const anchorPatches: [number, number, number, number][] = [
-      [-0.194, 0.011, 0.068, 9],
-      [-0.195, 0.011, 0.044, 7],
-      [-0.092, 0.007, 0.065, 10],
-      [-0.064, 0.007, 0.065, 10],
-      [0.138, 0.011, 0.082, 12],
-      [0.164, 0.011, 0.082, 12],
-      [0.186, 0.011, 0.079, 8],
-      [0.190, 0.013, -0.076, 8],
-    ];
-    let seedCounter = 200;
-    for (const [ax, ay, az, cnt] of anchorPatches) {
-      for (let j = 0; j < cnt; j++) {
-        seedCounter++;
-        const jx = ax + Math.sin(seedCounter * 4.1) * 0.0085;
-        const jz = az + Math.cos(seedCounter * 5.3) * 0.0055;
-        const jy = ay + (j % 3) * 0.0008;
-        mossClusters.push([jx, jy, jz, 0.60 + (j % 5) * 0.16, seedCounter]);
-      }
-    }
-
-    const mossInst = new THREE.InstancedMesh(mossGeo, mossMat, mossClusters.length);
-    const dummy = new THREE.Object3D();
-    const mCol = new THREE.Color();
-    mossClusters.forEach(([mx, my, mz, sc, seed], i) => {
-      dummy.position.set(mx, my, mz);
-      dummy.rotation.set(seed * 0.9, seed * 1.7, seed * 0.6);
-      dummy.scale.set(sc * 1.25, sc * 0.72, sc * 1.15);
-      dummy.updateMatrix();
-      mossInst.setMatrixAt(i, dummy.matrix);
-      // Rich 3-tone botanical moss palette: deep forest moss -> olive moss -> sunlit spore tips!
-      const shadeT = Math.sin(seed * 2.9) * 0.5 + 0.5;
-      mCol.setRGB(
-        THREE.MathUtils.lerp(0.11, 0.36, shadeT),
-        THREE.MathUtils.lerp(0.28, 0.54, shadeT),
-        THREE.MathUtils.lerp(0.07, 0.15, shadeT),
-      );
-      mossInst.setColorAt(i, mCol);
-    });
-    mossInst.instanceMatrix.needsUpdate = true;
-    if (mossInst.instanceColor) mossInst.instanceColor.needsUpdate = true;
-    this.deckTiltGroup.add(mossInst);
-
-    // 2. Two Exposed Vintage Cream MX `+` Cross-Stem Tactile Switches (visible bare switch mechanics!)
-    const stemHousingMat = this._regMat(
-      new THREE.MeshStandardMaterial({ color: 0xe6dec6, roughness: 0.46 }),
-    );
-    const stemCrossMat = this._regMat(
-      new THREE.MeshStandardMaterial({ color: 0xc97a4b, roughness: 0.38 }),
-    );
-    const housingGeo = this._regGeo(new THREE.BoxGeometry(0.013, 0.0055, 0.013));
-    const barAGeo = this._regGeo(new THREE.BoxGeometry(0.0044, 0.0038, 0.0013));
-    const barBGeo = this._regGeo(new THREE.BoxGeometry(0.0013, 0.0038, 0.0044));
-
-    for (const [sx, sy, sz] of [
-      [-0.142, 0.013, 0.081],
-      [0.162, 0.013, 0.082],
-    ]) {
-      const swGrp = new THREE.Group();
-      swGrp.position.set(sx, sy, sz);
-      const base = new THREE.Mesh(housingGeo, stemHousingMat);
-      const stem = new THREE.Group();
-      stem.position.y = 0.0038;
-      stem.add(new THREE.Mesh(barAGeo, stemCrossMat), new THREE.Mesh(barBGeo, stemCrossMat));
-      swGrp.add(base, stem);
-      this.deckTiltGroup.add(swGrp);
-      this.exposedStems.push(stem);
-    }
-
-    // 3. Clearwater-Inspired Caustic Shallow Pond + 18 Sunken Tilted Keycaps + 3 Koi + Duckweed!
-    this.pondGroup.position.set(-0.01, 0.0, 0.162);
-    this.root.add(this.pondGroup);
-
-    const pondBedGeo = this._regGeo(new THREE.PlaneGeometry(0.44, 0.172, 1, 1));
-    pondBedGeo.rotateX(-Math.PI * 0.5);
-    this.pondBedMat = this._regMat(
-      new THREE.ShaderMaterial({
-        vertexShader: POND_VERT,
-        fragmentShader: POND_BED_FRAG,
-        uniforms: {
-          uTime: { value: 0 },
-          uNight: { value: 0 },
-        },
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    const pondBedMesh = new THREE.Mesh(pondBedGeo, this.pondBedMat);
-    pondBedMesh.position.y = 0.0005;
-    this.pondGroup.add(pondBedMesh);
-
-    // 18 Sunken Tilted Vintage Keycaps truly submerged on the pond bed (sk.y = -0.0052 so tops sit below water & below koi!)
-    this.sunkenKeyMat = this._regMat(
-      new THREE.MeshStandardMaterial({
-        map: this.atlasTex,
-        color: 0x7eb8a8,
-        roughness: 0.55,
-        metalness: 0.02,
-      }),
-    );
-    const sunkenCodes = [
-      "KeyJ", "KeyR", "KeyV", "KeyG", "KeyC", "KeyE",
-      "KeyD", "KeyU", "KeyT", "KeyA", "KeyS", "KeyK",
-      "KeyO", "KeyW", "KeyL", "KeyN", "KeyM", "KeyF",
-    ];
-    sunkenCodes.forEach((code, idx) => {
-      const srcKey = this.keyByCode.get(code);
-      if (!srcKey) return;
-      const col = idx % 6;
-      const row = Math.floor(idx / 6);
-      const kx = -0.145 + col * 0.056 + Math.sin(idx * 2.7) * 0.014;
-      const kz = -0.044 + row * 0.042 + Math.cos(idx * 3.4) * 0.010;
-      const sk = new THREE.Mesh(srcKey.mesh.geometry, this.sunkenKeyMat);
-      sk.position.set(kx, -0.0052 - (idx % 3) * 0.0005, kz);
-      sk.rotation.set(
-        Math.sin(idx * 1.9) * 0.22,
-        idx * 0.85,
-        Math.cos(idx * 2.3) * 0.20,
-      );
-      sk.scale.setScalar(0.82);
-      this.pondGroup.add(sk);
-    });
-
-    // 3 Bold, Vivid Living 3D Koi Fish swimming cleanly ABOVE the sunken keycaps (@lifelikeone scale!)
-    const koiSpecs: {
-      c1: number;
-      c2: number;
-      cx: number;
-      cz: number;
-      rx: number;
-      rz: number;
-      spd: number;
-      sc: number;
-    }[] = [
-      { c1: 0xfffdf6, c2: 0xf0481c, cx: -0.056, cz: -0.022, rx: 0.052, rz: 0.026, spd: 0.78, sc: 1.75 },
-      { c1: 0xfffaf0, c2: 0xe63818, cx: 0.070, cz: 0.014, rx: 0.064, rz: 0.034, spd: 0.62, sc: 2.20 },
-      { c1: 0xfff7dc, c2: 0xeb8d1e, cx: -0.118, cz: 0.022, rx: 0.044, rz: 0.024, spd: 0.70, sc: 1.62 },
-    ];
-    const koiBodyMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-      }),
-    );
-    const koiPecGeo = this._regGeo(new THREE.CircleGeometry(0.0023, 12));
-    koiPecGeo.rotateX(-Math.PI * 0.5);
-    const koiTailMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xfff6eb,
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      }),
-    );
-    koiSpecs.forEach((ks, idx) => {
-      const { bodyGeo, tailGeo } = this._createKoiGeometry(ks.c1, ks.c2);
-      const kGrp = new THREE.Group();
-      kGrp.scale.setScalar(ks.sc);
-      const bMesh = new THREE.Mesh(bodyGeo, koiBodyMat);
-      const pecL = new THREE.Mesh(koiPecGeo, koiTailMat);
-      pecL.position.set(0.0034, -0.0004, 0.0025);
-      pecL.rotation.y = -0.42;
-      pecL.scale.set(1.15, 1, 0.55);
-      const pecR = new THREE.Mesh(koiPecGeo, koiTailMat);
-      pecR.position.set(-0.0034, -0.0004, 0.0025);
-      pecR.rotation.y = 0.42;
-      pecR.scale.set(1.15, 1, 0.55);
-      const tMesh = new THREE.Mesh(tailGeo, koiTailMat);
-      tMesh.position.set(0, 0, -0.0135);
-      kGrp.add(bMesh, pecL, pecR, tMesh);
-      kGrp.position.set(ks.cx, 0.0031, ks.cz);
-      this.pondGroup.add(kGrp);
-      this.kois.push({
-        root: kGrp,
-        tail: tMesh,
-        cx: ks.cx,
-        cz: ks.cz,
-        rx: ks.rx,
-        rz: ks.rz,
-        speed: ks.spd,
-        phase: idx * 2.1,
-      });
-    });
-
-    // 52 Instanced Floating Emerald Duckweed Pads on the water surface!
-    const weedGeo = this._regGeo(new THREE.CircleGeometry(0.0024, 7));
-    weedGeo.rotateX(-Math.PI * 0.5);
-    const weedMat = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
-    );
-    const weedInst = new THREE.InstancedMesh(weedGeo, weedMat, 52);
-    const wCol = new THREE.Color();
-    const clusterCenters = [
-      [-0.085, -0.032],
-      [-0.025, 0.018],
-      [0.092, 0.035],
-      [0.128, -0.028],
-      [-0.148, 0.012],
-    ];
-    for (let i = 0; i < 52; i++) {
-      const cc = clusterCenters[i % clusterCenters.length];
-      const wx = cc[0] + Math.sin(i * 5.1) * 0.024;
-      const wz = cc[1] + Math.cos(i * 3.7) * 0.018;
-      dummy.position.set(wx, 0.0036, wz);
-      dummy.rotation.set(0, i * 1.1, 0);
-      const ws = 0.65 + (i % 4) * 0.25;
-      dummy.scale.set(ws * 1.2, 1, ws * 0.9);
-      dummy.updateMatrix();
-      weedInst.setMatrixAt(i, dummy.matrix);
-      wCol.setRGB(
-        0.32 + (i % 3) * 0.08,
-        0.58 + (i % 4) * 0.07,
-        0.16 + (i % 2) * 0.05,
-      );
-      weedInst.setColorAt(i, wCol);
-    }
-    weedInst.instanceMatrix.needsUpdate = true;
-    if (weedInst.instanceColor) weedInst.instanceColor.needsUpdate = true;
-    this.pondGroup.add(weedInst);
-
-    // Red-and-White Spherical Fishing Bobber floating right below DeepSeek娘's bamboo rod tip!
-    this.bobberGroup.position.set(-0.055, 0.0037, 0.155);
-    const bobRed = new THREE.Mesh(
-      this._regGeo(
-        new THREE.SphereGeometry(0.0032, 14, 10, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52),
-      ),
-      this._regMat(new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.28 })),
-    );
-    const bobWhite = new THREE.Mesh(
-      this._regGeo(
-        new THREE.SphereGeometry(0.0032, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.50),
-      ),
-      this._regMat(new THREE.MeshStandardMaterial({ color: 0xfaf7ef, roughness: 0.30 })),
-    );
-    const bobPin = new THREE.Mesh(
-      this._regGeo(new THREE.CylinderGeometry(0.0005, 0.0005, 0.0032, 6)),
-      this._regMat(new THREE.MeshBasicMaterial({ color: 0xd9482b })),
-    );
-    bobPin.position.y = 0.0038;
-    this.bobberGroup.add(bobRed, bobWhite, bobPin);
-    this.root.add(this.bobberGroup);
-
-    // Taut Silver Fishing Line stretching dynamically from bamboo rod tip -> red-white bobber!
-    this.fishingLinePos = new Float32Array([
-      -0.061, 0.051, 0.155,
-      -0.060, 0.025, 0.158,
-      -0.059, 0.006, 0.160,
-    ]);
-    this.fishingLineGeo = this._regGeo(new THREE.BufferGeometry());
-    this.fishingLineGeo.setAttribute(
-      "position",
-      new THREE.BufferAttribute(this.fishingLinePos, 3),
-    );
-    const fishingLine = new THREE.Line(
-      this.fishingLineGeo,
-      this._regMat(
-        new THREE.LineBasicMaterial({
-          color: 0xf4f7f8,
-          transparent: true,
-          opacity: 0.78,
-        }),
-      ),
-    );
-    fishingLine.frustumCulled = false;
-    this.root.add(fishingLine);
-
-    // Clearwater Translucent Caustic & Concentric-Ripple Water Surface
-    const pondWaterGeo = this._regGeo(new THREE.PlaneGeometry(0.44, 0.172, 1, 1));
-    pondWaterGeo.rotateX(-Math.PI * 0.5);
-    this.pondWaterMat = this._regMat(
-      new THREE.ShaderMaterial({
-        vertexShader: POND_VERT,
-        fragmentShader: POND_WATER_FRAG,
-        uniforms: {
-          uTime: { value: 0 },
-          uNight: { value: 0 },
-          uBitePulse: { value: 0 },
-          uAnkleL: { value: new THREE.Vector2(-0.0647, -0.0698) },
-          uAnkleR: { value: new THREE.Vector2(-0.0695, -0.0674) },
-          uBobber: { value: new THREE.Vector2(-0.045, -0.007) },
-        },
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    const pondWaterMesh = new THREE.Mesh(pondWaterGeo, this.pondWaterMat);
-    pondWaterMesh.position.y = 0.0038;
-    this.pondGroup.add(pondWaterMesh);
-
-    // 4. Seated Miniature DeepSeek娘 Angler Perched on the Front Mossy Keyboard Bezel!
-    this.anglerHolder.position.set(-0.082, 0.0190, 0.084);
-    this.anglerHolder.rotation.set(0, 0.48, 0);
-    this.anglerHolder.scale.setScalar(0.066);
-    this.root.add(this.anglerHolder);
-
-    // Exact Blender-exported rod tip anchor (-0.138, 0.4836, 1.0881) in model space
-    this.rodTipAnchor.position.set(-0.138, 0.4836, 1.0881);
-    this.anglerHolder.add(this.rodTipAnchor);
-
-    // Invisible click-collider around Seated DeepSeek娘 for direct mouse interaction!
-    this.anglerHitMesh = new THREE.Mesh(
-      this._regGeo(new THREE.SphereGeometry(0.032, 10, 8)),
-      this._regMat(new THREE.MeshBasicMaterial({ visible: false })),
-    );
-    this.anglerHitMesh.position.set(-0.080, 0.034, 0.086);
-    this.anglerHitMesh.name = "Keyboard_DeepSeek_Angler_Hit";
-    this.root.add(this.anglerHitMesh);
-
-    if (typeof window !== "undefined") {
-      const loader = new GLTFLoader();
-      loader.load(
-        "/assets/wilderness/keyboard_deepseek_angler.glb?v=2026angler2",
-        (gltf) => {
-          const model = gltf.scene;
-          model.traverse((obj) => {
-            obj.frustumCulled = false;
-            const n = obj.name;
-            if (n.startsWith("Angler_Spine")) this.anglerBones.spine = obj;
-            else if (n.startsWith("Angler_Head")) this.anglerBones.head = obj;
-            else if (n.startsWith("Angler_Knee_L")) this.anglerBones.kneeL = obj;
-            else if (n.startsWith("Angler_Knee_R")) this.anglerBones.kneeR = obj;
-            else if (n.startsWith("Angler_Arms")) {
-              this.anglerBones.arms = obj;
-            } else if (n.startsWith("Angler_WhaleTail")) {
-              this.anglerBones.whaleTail = obj;
-            }
-
-            if ((obj as THREE.Mesh).isMesh) {
-              const m = (obj as THREE.Mesh).material;
-              const arr = Array.isArray(m) ? m : [m];
-              arr.forEach((mat) => {
-                if (mat) mat.side = THREE.DoubleSide;
-              });
-            }
-          });
-          this.anglerHolder.add(model);
-        },
-        undefined,
-        (err) => {
-          console.warn("Failed to load keyboard_deepseek_angler.glb", err);
-        },
-      );
-    }
-  }
-
-  triggerAnglerBite(fromClick = false): void {
-    this.bitePulse = 1.0;
-    this.stemTravel = 0.0034;
-    if (fromClick) {
-      this.onNotice?.({
-        zh: "DeepSeek 大肥鱼女仆正坐在苔藓键盘边垂钓锦鲤 · 敲击按键会惊动红白鱼漂与水中沉键",
-        en: "DEEPSEEK MAID ANGLING KOI ON THE MOSSY KEYBOARD · TYPING RIPPLES THE BOBBER & SUNKEN KEYS",
-      });
-    }
   }
 
   private _keyKindOf(def: KeyDef): MechKeyKind {
@@ -2265,7 +1597,6 @@ class SwitchLabKeyboard3D {
       k.held = true;
       k.vel = -0.095;
       this._flashKeyGlow(k);
-    this.triggerAnglerBite(false);
       this.onSfx?.({
         type: "mechKey",
         profile: this.switchProfile,
@@ -2307,7 +1638,6 @@ class SwitchLabKeyboard3D {
     k.travel = 0.0037;
     k.vel = -0.045;
     this._flashKeyGlow(k);
-    this.triggerAnglerBite(false);
     this.onSfx?.({
       type: "mechKey",
       profile: this.switchProfile,
@@ -2401,7 +1731,7 @@ class SwitchLabKeyboard3D {
     this.setAutoType("toggle", true);
   }
 
-  update(dt: number, time: number, nightBlend = 0): void {
+  update(dt: number, time: number): void {
     // SwitchLab Auto-Type rhythmic poetry ghost-typer -> drives BOTH 3D keycaps AND XP monitor screen!
     if (this.autoTyping) {
       this.autoTimer -= dt;
@@ -2434,7 +1764,6 @@ class SwitchLabKeyboard3D {
             k.travel = 0.0038;
             k.vel = -0.02;
             this._flashKeyGlow(k);
-    this.triggerAnglerBite(false);
             this.onSfx?.({
               type: "mechKey",
               profile: this.switchProfile,
@@ -2463,121 +1792,6 @@ class SwitchLabKeyboard3D {
     if (this.activeGlowAlpha > 0) {
       this.activeGlowAlpha = Math.max(0, this.activeGlowAlpha - dt * 3.6);
       this.activeGlowMat.opacity = this.activeGlowAlpha;
-    }
-
-    // Animate exposed `+` cross-stem mechanical switches
-    this.stemTravel = Math.max(0, this.stemTravel - dt * 0.022);
-    for (const st of this.exposedStems) {
-      st.position.y = 0.0038 - this.stemTravel;
-    }
-
-    // Decay keystroke / click bobber-bite impulse
-    if (this.bitePulse > 0) {
-      this.bitePulse = Math.max(0, this.bitePulse - dt * 1.65);
-    }
-
-    // Update Clearwater pond shaders & bobber dip + ripples
-    if (this.pondBedMat && this.pondWaterMat) {
-      this.pondBedMat.uniforms.uTime.value = time;
-      this.pondBedMat.uniforms.uNight.value = nightBlend;
-      this.pondWaterMat.uniforms.uTime.value = time;
-      this.pondWaterMat.uniforms.uNight.value = nightBlend;
-      this.pondWaterMat.uniforms.uBitePulse.value = this.bitePulse;
-    }
-
-    // 144Hz Live Skeletal Micro-Animation on Seated DeepSeek娘 (swinging legs in water, wagging whale tail, rod tug!)
-    const legSpeed = 2.6 + this.bitePulse * 4.5;
-    const legAmp = 0.12 + this.bitePulse * 0.10;
-    const swingL = Math.sin(time * legSpeed) * legAmp;
-    const swingR = -Math.sin(time * legSpeed + 0.35) * legAmp;
-    if (this.anglerBones.kneeL) {
-      this.anglerBones.kneeL.rotation.x = swingL;
-    }
-    if (this.anglerBones.kneeR) {
-      this.anglerBones.kneeR.rotation.x = swingR;
-    }
-    if (this.anglerBones.whaleTail) {
-      const tailSpd = 3.4 + this.bitePulse * 7.5;
-      this.anglerBones.whaleTail.rotation.y = Math.sin(time * tailSpd) * (0.18 + this.bitePulse * 0.16);
-      this.anglerBones.whaleTail.rotation.z = Math.cos(time * tailSpd * 0.6) * 0.08;
-    }
-    if (this.anglerBones.spine) {
-      this.anglerBones.spine.rotation.x = Math.sin(time * 1.5) * 0.03 - this.bitePulse * 0.07;
-    }
-    if (this.anglerBones.head) {
-      this.anglerBones.head.rotation.y = Math.sin(time * 0.95) * 0.11;
-      this.anglerBones.head.rotation.x = Math.sin(time * 1.3 + 0.8) * 0.04 - this.bitePulse * 0.08;
-    }
-    if (this.anglerBones.arms) {
-      this.anglerBones.arms.rotation.x =
-        Math.sin(time * 1.8) * 0.025 - Math.sin(this.bitePulse * Math.PI) * 0.18;
-    }
-
-    // Track exact dangling ankle positions in pond water for live concentric ripple rings!
-    if (this.pondWaterMat) {
-      (this.pondWaterMat.uniforms.uAnkleL.value as THREE.Vector2).set(
-        -0.0647,
-        -0.0698 - swingL * 0.011,
-      );
-      (this.pondWaterMat.uniforms.uAnkleR.value as THREE.Vector2).set(
-        -0.0695,
-        -0.0674 - swingR * 0.011,
-      );
-    }
-
-    // Bobbing Red-and-White Float + Live Taut Silver Fishing Line from Bamboo Rod Tip!
-    const bobDip =
-      Math.sin(time * 3.2) * 0.00045 -
-      Math.sin(this.bitePulse * Math.PI) * 0.0024 * Math.cos(time * 16.0 * this.bitePulse);
-    this.bobberGroup.position.y = 0.0037 + bobDip;
-    this.bobberGroup.rotation.z = Math.sin(time * 2.7) * 0.09 + this.bitePulse * 0.22;
-
-    if (this.fishingLineGeo) {
-      this.anglerHolder.updateMatrixWorld(true);
-      this.rodTipAnchor.getWorldPosition(this._tmpTipWorld);
-      this._tmpTipLocal.copy(this._tmpTipWorld);
-      this.root.worldToLocal(this._tmpTipLocal);
-      const rodLift = Math.sin(this.bitePulse * Math.PI) * 0.007;
-      const tx = this._tmpTipLocal.x;
-      const ty = this._tmpTipLocal.y + rodLift;
-      const tz = this._tmpTipLocal.z;
-      const bx = this.bobberGroup.position.x;
-      const by = this.bobberGroup.position.y + 0.0038;
-      const bz = this.bobberGroup.position.z;
-
-      this.fishingLinePos[0] = tx;
-      this.fishingLinePos[1] = ty;
-      this.fishingLinePos[2] = tz;
-      // Subtle natural line sag midpoint
-      this.fishingLinePos[3] = (tx + bx) * 0.5;
-      this.fishingLinePos[4] = (ty + by) * 0.5 - 0.0025 * (1.0 - this.bitePulse);
-      this.fishingLinePos[5] = (tz + bz) * 0.5;
-      this.fishingLinePos[6] = bx;
-      this.fishingLinePos[7] = by;
-      this.fishingLinePos[8] = bz;
-      (
-        this.fishingLineGeo.getAttribute("position") as THREE.BufferAttribute
-      ).needsUpdate = true;
-    }
-
-    // 3 Living Swimming Koi Fish weaving around sunken keycaps & darting toward the bobber on keystrokes!
-    for (let i = 0; i < this.kois.length; i++) {
-      const koi = this.kois[i];
-      const kt = time * koi.speed * (1.0 + this.bitePulse * 0.85) + koi.phase;
-      let nx = koi.cx + Math.sin(kt) * koi.rx;
-      let nz = koi.cz + Math.sin(kt * 2.0) * koi.rz;
-      if (i === 0 && this.bitePulse > 0.05) {
-        // Lead Kohaku koi darts curiously toward the red-white bobber (-0.045, -0.007)!
-        nx = THREE.MathUtils.lerp(nx, -0.045, this.bitePulse * 0.52);
-        nz = THREE.MathUtils.lerp(nz, -0.009, this.bitePulse * 0.52);
-      }
-      const dx = nx - koi.root.position.x;
-      const dz = nz - koi.root.position.z;
-      koi.root.position.set(nx, 0.0031, nz);
-      if (Math.abs(dx) + Math.abs(dz) > 0.00002) {
-        koi.root.rotation.y = Math.atan2(dx, dz);
-      }
-      koi.tail.rotation.y = Math.sin(time * (9.5 + this.bitePulse * 8.0) + koi.phase) * 0.38;
     }
   }
 
@@ -2654,11 +1868,6 @@ export class WildernessStage {
   private monitorPowerOn = true;
   private crtFilterOn = false;
   private crtBlend = 0;
-  private illustFilterOn = false;
-  private illustBlend = 0;
-  private anglerDioramaOn = false;
-  private anglerDioramaBlend = 0;
-  private hoveredAngler = false;
   private bloomPulse = 0;
 
   private raycaster = new THREE.Raycaster();
@@ -2767,8 +1976,6 @@ export class WildernessStage {
     return (
       Math.abs(this.walkProgress - this.targetWalk) > 0.001 ||
       Math.abs(this.nightBlend - (this.nightMode ? 1 : 0)) > 0.002 ||
-      Math.abs(this.anglerDioramaBlend - (this.anglerDioramaOn ? 1 : 0)) > 0.002 ||
-      Math.abs(this.illustBlend - (this.illustFilterOn ? 1 : 0)) > 0.002 ||
       this.bloomPulse > 0.005
     );
   }
@@ -3549,15 +2756,11 @@ export class WildernessStage {
 
   toggleApproachHalo(): boolean {
     // Smoothly toggle between Full Windows XP Screen Focus (0.96) and Default Screen+Keyboard Linkage Workstation (0.52)
-    this.anglerDioramaOn = false;
     this.targetWalk = this.targetWalk > 0.76 ? 0.52 : 0.96;
     return this.targetWalk > 0.76;
   }
 
   stepWalk(delta: number): boolean {
-    if (this.anglerDioramaOn) {
-      this.anglerDioramaOn = false;
-    }
     if (delta < 0 && this.targetWalk <= 0.015 && this.walkProgress <= 0.04) {
       return false;
     }
@@ -3566,12 +2769,10 @@ export class WildernessStage {
   }
 
   setWalkTarget(v: number): void {
-    this.anglerDioramaOn = false;
     this.targetWalk = THREE.MathUtils.clamp(v, 0, 1);
   }
 
   resetWalk(): void {
-    this.anglerDioramaOn = false;
     this.walkProgress = 0.12;
     this.targetWalk = 0.52;
   }
@@ -3584,7 +2785,6 @@ export class WildernessStage {
   setSwordHand(_reversed: boolean): void {}
 
   setPortraitView(closeUp: boolean): void {
-    this.anglerDioramaOn = false;
     this.targetWalk = closeUp ? 0.96 : 0.52;
   }
 
@@ -3592,8 +2792,6 @@ export class WildernessStage {
     profile?: MechSwitchProfile;
     colorwayIdx?: number;
     autoType?: boolean | "toggle";
-    diorama?: boolean | "toggle";
-    illust?: boolean | "toggle";
   }): void {
     if (cmd.profile) {
       this.mechKeyboard.setSwitchProfile(cmd.profile, true);
@@ -3603,39 +2801,6 @@ export class WildernessStage {
     }
     if (cmd.autoType !== undefined) {
       this.mechKeyboard.setAutoType(cmd.autoType, true);
-    }
-    if (cmd.diorama !== undefined) {
-      this.anglerDioramaOn =
-        cmd.diorama === "toggle" ? !this.anglerDioramaOn : cmd.diorama;
-      this.onSfx?.({ type: "tap" });
-      if (this.anglerDioramaOn) {
-        this.mechKeyboard.triggerAnglerBite(false);
-        this.onInteract?.({
-          zh: "已切入「旧世界 · 键盘垂钓」微缩特写 · 敲击实体键盘或点按 3D 键帽可实时惊动红白鱼漂与锦鲤",
-          en: "OLD WORLD KEYBOARD ANGLER DIORAMA · TYPE OR CLICK 3D KEYCAPS TO RIPPLE THE BOBBER & KOI",
-        });
-      } else {
-        this.onInteract?.({
-          zh: "已回到「屏幕与键盘」联动视角",
-          en: "RETURNED TO SCREEN & KEYBOARD LINKAGE VIEW",
-        });
-      }
-    }
-    if (cmd.illust !== undefined) {
-      this.illustFilterOn =
-        cmd.illust === "toggle" ? !this.illustFilterOn : cmd.illust;
-      this.onSfx?.({ type: "tap" });
-      this.onInteract?.(
-        this.illustFilterOn
-          ? {
-              zh: "已增强「旧世界手绘水彩墨线」着色器 · 钢笔轮廓与纸纹颗粒全开",
-              en: "LIVING ILLUSTRATION SHADER ENHANCED · INK CONTOURS & GOUACHE STIPPLE ACTIVE",
-            }
-          : {
-              zh: "已切回清透晴昼渲染",
-              en: "RESTORED CRISP DAYLIGHT SHADING",
-            },
-      );
     }
   }
 
@@ -3649,7 +2814,6 @@ export class WildernessStage {
   onPointerLeave(): void {
     this.hoveredHotspot = null;
     this.hoveredKeyMesh = null;
-    this.hoveredAngler = false;
     this.hoveredInteractive = false;
   }
 
@@ -3657,20 +2821,10 @@ export class WildernessStage {
     this.queuePointer(ndc);
     this._raycastProps();
 
-    // 0. Direct click on Seated DeepSeek娘 Angler on the front mossy keyboard bezel!
-    if (this.hoveredAngler) {
-      this.onSfx?.({ type: "tap" });
-      this.mechKeyboard.triggerAnglerBite(true);
-      if (!this.anglerDioramaOn && this.walkProgress < 0.36) {
-        this.anglerDioramaOn = true;
-      }
-      return true;
-    }
-
     // 1. Direct click on any of the 82 3D mechanical keycaps -> depresses keycap, plays switch sound & types live on the XP screen!
     if (this.hoveredKeyMesh) {
       if (this.mechKeyboard.clickKeyMesh(this.hoveredKeyMesh)) {
-        if (!this.anglerDioramaOn && this.targetWalk < 0.36) {
+        if (this.targetWalk < 0.36) {
           this.targetWalk = 0.52; // Bring both monitor screen & 3D keyboard into clear linkage view!
         }
         return true;
@@ -3753,22 +2907,6 @@ export class WildernessStage {
     if (typeof window === "undefined") return;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // Priority 0: Check Seated DeepSeek娘 Angler on the keyboard bezel
-    if (this.mechKeyboard.anglerHitMesh) {
-      const aHits = this.raycaster.intersectObject(
-        this.mechKeyboard.anglerHitMesh,
-        false,
-      );
-      if (aHits.length > 0) {
-        this.hoveredAngler = true;
-        this.hoveredKeyMesh = null;
-        this.hoveredHotspot = null;
-        this.hoveredInteractive = true;
-        return;
-      }
-    }
-    this.hoveredAngler = false;
-
     // Priority 1: Check 82 individual 3D sculpted keycaps
     const keyHits = this.raycaster.intersectObjects(
       this.mechKeyboard.keyMeshes,
@@ -3823,35 +2961,23 @@ export class WildernessStage {
     if (w <= 0.52) {
       const t1 = smooth(0.02, 0.52, w);
       baseX = THREE.MathUtils.lerp(1.95, 0.10, t1);
-      baseY = THREE.MathUtils.lerp(1.46, 0.64, t1);
-      baseZ = THREE.MathUtils.lerp(3.95, 1.41, t1);
+      baseY = THREE.MathUtils.lerp(1.46, 0.635, t1);
+      baseZ = THREE.MathUtils.lerp(3.95, 1.36, t1);
 
       lookX = THREE.MathUtils.lerp(-0.16, -0.01, t1);
-      lookY = THREE.MathUtils.lerp(0.28, 0.276, t1);
-      lookZ = THREE.MathUtils.lerp(-0.14, 0.045, t1);
-      fov = THREE.MathUtils.lerp(43, 44, t1);
+      lookY = THREE.MathUtils.lerp(0.28, 0.302, t1);
+      lookZ = THREE.MathUtils.lerp(-0.14, 0.02, t1);
+      fov = THREE.MathUtils.lerp(43, 43, t1);
     } else {
       const t2 = smooth(0.52, 0.96, w);
       baseX = THREE.MathUtils.lerp(0.10, 0.0, t2);
-      baseY = THREE.MathUtils.lerp(0.64, 0.466, t2);
-      baseZ = THREE.MathUtils.lerp(1.41, 0.748, t2);
+      baseY = THREE.MathUtils.lerp(0.635, 0.466, t2);
+      baseZ = THREE.MathUtils.lerp(1.36, 0.748, t2);
 
       lookX = THREE.MathUtils.lerp(-0.01, 0.0, t2);
-      lookY = THREE.MathUtils.lerp(0.276, MONITOR_SCREEN_Y - 0.004, t2);
-      lookZ = THREE.MathUtils.lerp(0.045, MONITOR_SCREEN_Z, t2);
-      fov = THREE.MathUtils.lerp(44, 36, t2);
-    }
-
-    // Optional @lifelikeone "Old World // 旧世界" 3/4 Elevated Diagonal Keyboard + Seated AI娘 + Koi Pond Diorama Close-Up!
-    if (this.anglerDioramaBlend > 0.001) {
-      const db = this.anglerDioramaBlend;
-      baseX = THREE.MathUtils.lerp(baseX, 0.235, db);
-      baseY = THREE.MathUtils.lerp(baseY, 0.245, db);
-      baseZ = THREE.MathUtils.lerp(baseZ, 0.565, db);
-      lookX = THREE.MathUtils.lerp(lookX, -0.062, db);
-      lookY = THREE.MathUtils.lerp(lookY, 0.014, db);
-      lookZ = THREE.MathUtils.lerp(lookZ, 0.282, db);
-      fov = THREE.MathUtils.lerp(fov, 34, db);
+      lookY = THREE.MathUtils.lerp(0.302, MONITOR_SCREEN_Y - 0.004, t2);
+      lookZ = THREE.MathUtils.lerp(0.02, MONITOR_SCREEN_Z, t2);
+      fov = THREE.MathUtils.lerp(43, 36, t2);
     }
 
     const focusCurve = smooth(0.52, 0.96, w);
@@ -3925,13 +3051,11 @@ export class WildernessStage {
     this.screenProjection.nightMode = this.nightMode;
     this.screenProjection.bloomBoost = this.bloomPulse;
     this.screenProjection.viewMode =
-      this.anglerDioramaBlend > 0.45
-        ? "desk"
-        : this.walkProgress > 0.72
-          ? "focus"
-          : this.walkProgress > 0.35
-            ? "balanced"
-            : "desk";
+      this.walkProgress > 0.72
+        ? "focus"
+        : this.walkProgress > 0.35
+          ? "balanced"
+          : "desk";
     this.screenProjection.camX = this.camera.position.x;
     this.screenProjection.camY = this.camera.position.y;
     this.screenProjection.camZ = this.camera.position.z;
@@ -3982,16 +3106,6 @@ export class WildernessStage {
       this.crtFilterOn ? 1 : 0,
       1 - Math.exp(-dt * 7.5),
     );
-    this.anglerDioramaBlend = THREE.MathUtils.lerp(
-      this.anglerDioramaBlend,
-      this.anglerDioramaOn ? 1 : 0,
-      1 - Math.exp(-dt * 3.6),
-    );
-    this.illustBlend = THREE.MathUtils.lerp(
-      this.illustBlend,
-      this.illustFilterOn ? 1 : 0,
-      1 - Math.exp(-dt * 5.0),
-    );
     this.bloomPulse = Math.max(0, this.bloomPulse - dt * 1.15);
 
     this.skyMat.uniforms.uTime.value = time;
@@ -4009,7 +3123,7 @@ export class WildernessStage {
       this.coffeeSteamMat.uniforms.uTime.value = time;
     }
 
-    this.mechKeyboard.update(dt, time, this.nightBlend);
+    this.mechKeyboard.update(dt, time);
 
     this.sunLight.intensity = THREE.MathUtils.lerp(2.95, 0.35, this.nightBlend);
     this.sunLight.color
@@ -4105,10 +3219,6 @@ export class WildernessStage {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    const illustStrength = Math.min(
-      1.0,
-      0.32 + this.anglerDioramaBlend * 0.48 + this.illustBlend * 0.65,
-    );
     this.composer.render(
       renderer,
       this.scene,
@@ -4118,7 +3228,6 @@ export class WildernessStage {
       this.bloomPulse,
       this.crtBlend,
       this.nightMode,
-      illustStrength,
     );
   }
 

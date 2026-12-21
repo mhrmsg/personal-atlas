@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eef1ec" />
+    <meta
+      name="description"
+      content="Old World // 旧世界 — 基于 Three.js 多通道水粉点画着色、法线墨线轮廓与屏幕空间水体折射的微缩活插画研习。"
+    />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <title>旧世界 // Old World — Living Illustration Study · MHR</title>
+    <link rel="stylesheet" href="/src/old-world.css" />
+  </head>
+  <body data-frame="bleed" data-clean="false">
+    <div id="ow-mat-shell" class="ow-mat-shell">
+      <header class="ow-topbar" aria-label="旧世界插画导航">
+        <div class="ow-top-left">
+          <a class="ow-nav-link" href="../">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M8.8 2.6L4.2 7L8.8 11.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>返回主站</span>
+          </a>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <a class="ow-nav-link" href="../#wilderness">
+            <span>林间千禧桌面</span>
+          </a>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <span class="ow-provenance">
+            <span class="ow-witness" aria-hidden="true"></span>
+            <span>OLD WORLD // 旧世界 · LIVING ILLUSTRATION</span>
+          </span>
+        </div>
+
+        <div class="ow-top-right">
+          <button type="button" class="ow-action-link" id="ow-btn-frame" aria-pressed="false">
+            画幅：全屏壁纸
+          </button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-action-link" id="ow-btn-audio" aria-pressed="false">
+            溪音与轴体：静
+          </button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-cta-clean" id="ow-btn-clean" title="按 H 键切换纯净壁纸视图">
+            纯净壁纸
+          </button>
+        </div>
+      </header>
+
+      <main class="ow-stage-wrap" id="ow-stage-wrap">
+        <div class="ow-canvas-frame" id="ow-canvas-frame">
+          <canvas id="ow-canvas" aria-label="旧世界苔藓机械键盘与锦鲤水景三维活插画"></canvas>
+        </div>
+      </main>
+
+      <footer class="ow-bottombar" aria-label="渲染通道与交互调校">
+        <div class="ow-telemetry">
+          <span class="ow-pip" aria-hidden="true"></span>
+          <span id="ow-status-text">敲击实体键盘或点按 3D 键帽与裸轴 · 实时触发轴体下压、浮漂涟漪与锦鲤游弋</span>
+        </div>
+
+        <div class="ow-pass-strip" role="group" aria-label="四通道渲染剖析">
+          <button type="button" class="ow-pass-btn is-active" data-pass="final">04 终版水粉</button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-pass-btn" data-pass="clay">03 素模遮蔽</button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-pass-btn" data-pass="normal">02 精雕法线</button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-pass-btn" data-pass="stipple">01 点画底纹</button>
+          <span class="ow-sep" aria-hidden="true"></span>
+          <button type="button" class="ow-pass-btn" data-pass="wipe">斜向过程扫掠</button>
+        </div>
+      </footer>
+    </div>
+
+    <button
+      type="button"
+      class="ow-restore-clean"
+      id="ow-restore-clean"
+      aria-label="退出纯净壁纸模式"
+    >
+      显示栏 · H
+    </button>
+
+    <script type="module" src="/src/old-world-main.ts"></script>
+  </body>
+</html>

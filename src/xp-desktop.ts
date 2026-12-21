@@ -45,8 +45,6 @@ export interface XpDesktopCallbacks {
     profile?: "oilking" | "mxblue" | "holypanda";
     colorwayIdx?: number;
     autoType?: boolean | "toggle";
-    diorama?: boolean | "toggle";
-    illust?: boolean | "toggle";
   }) => void;
 }
 
@@ -2688,18 +2686,15 @@ export class MillenniumXpSystem {
           <span class="xp-np-sep"></span>
           <div class="xp-np-group">
             <span class="xp-np-group-label">${this.t("键帽", "Caps")}:</span>
-            <button type="button" class="xp-np-btn" data-np-cw="0">${this.t("旧世界苔原", "Old World")}</button>
-            <button type="button" class="xp-np-btn" data-np-cw="1">${this.t("复古灰白", "Retro")}</button>
-            <button type="button" class="xp-np-btn" data-np-cw="2">${this.t("林间青瓷", "Celadon")}</button>
-            <button type="button" class="xp-np-btn" data-np-cw="3">${this.t("暗夜客制", "Dolch")}</button>
+            <button type="button" class="xp-np-btn" data-np-cw="0">${this.t("复古灰白", "Retro")}</button>
+            <button type="button" class="xp-np-btn" data-np-cw="1">${this.t("林间青瓷", "Celadon")}</button>
+            <button type="button" class="xp-np-btn" data-np-cw="2">${this.t("暗夜客制", "Dolch")}</button>
           </div>
           <span class="xp-np-sep"></span>
           <div class="xp-np-group">
             <button type="button" class="xp-np-btn" data-np-mode="free">${this.t("自由打字", "Free Pad")}</button>
             <button type="button" class="xp-np-btn" data-np-mode="verse">${this.t("跟打测速", "Speed Test")}</button>
             <button type="button" class="xp-np-btn is-auto" data-np-act="auto">${this.t("自动试轴", "Auto-Type")}</button>
-            <button type="button" class="xp-np-btn" data-np-act="diorama">${this.t("特写垂钓", "Angler Cam")}</button>
-            <button type="button" class="xp-np-btn" data-np-act="illust">${this.t("手绘墨线", "Ink Shader")}</button>
             <button type="button" class="xp-np-btn" data-np-act="clear">${this.t("清空", "Clear")}</button>
           </div>
         </div>
@@ -2767,11 +2762,6 @@ export class MillenniumXpSystem {
           this.npAutoType = !this.npAutoType;
           this.cb.onConfigureKeyboard?.({ autoType: this.npAutoType });
           this._syncNotepadDom();
-        } else if (act === "diorama") {
-          this.cb.onConfigureKeyboard?.({ diorama: "toggle" });
-        } else if (act === "illust") {
-          btn.classList.toggle("is-active");
-          this.cb.onConfigureKeyboard?.({ illust: "toggle" });
         } else if (act === "clear") {
           this.npText = "";
           this.npVerseCursor = 0;
