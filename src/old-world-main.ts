@@ -2231,28 +2231,28 @@ class OldWorldIllustrationApp {
       }
     });
 
-    // 2. Load Seated Gouache DeepSeek娘 Angler (`old_world_deepseek_angler.glb?v=ow2`)
-    //    Seated cleanly inside her SDF-carved moss cradle (-0.235, 0.0380, 0.218) — 13mm clear of Spacebar/ALT & 2mm above moss seat floor!
-    this.anglerHolder.position.set(-0.235, 0.0380, 0.218);
-    this.anglerHolder.rotation.set(0, 0.32, 0);
+    // 2. Load Seated Gouache DeepSeek娘 Angler (`old_world_deepseek_angler.glb?v=ow5`)
+    //    Seated cleanly at (-0.235, 0.0382, 0.231) with rotY = 0.14 so BOTH knees & calves clear the z=0.238m front chassis wall by >=12.7mm!
+    this.anglerHolder.position.set(-0.235, 0.0382, 0.231);
+    this.anglerHolder.rotation.set(0, 0.14, 0);
     this.anglerHolder.scale.setScalar(0.154);
     this.scene.add(this.anglerHolder);
 
-    // Exact Blender-exported rod tip & toe anchors in model space (`old_world_deepseek_angler.glb?v=ow4`):
-    this.rodTipAnchor.position.set(0.242, 0.5798, 1.4637);
-    this.toeAnchorL.position.set(0.0987, -0.2414, 0.1986);
-    this.toeAnchorR.position.set(-0.1064, -0.2562, 0.1904);
+    // Exact Blender-exported rod tip & toe anchors in model space (`old_world_deepseek_angler.glb?v=ow5`):
+    this.rodTipAnchor.position.set(0.242, 0.5734, 1.4637);
+    this.toeAnchorL.position.set(0.0947, -0.2238, 0.2791);
+    this.toeAnchorR.position.set(-0.1026, -0.2364, 0.2698);
     this.anglerHolder.add(this.rodTipAnchor, this.toeAnchorL, this.toeAnchorR);
 
     this.anglerHitMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.065, 10, 8),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    this.anglerHitMesh.position.set(-0.235, 0.092, 0.218);
+    this.anglerHitMesh.position.set(-0.235, 0.092, 0.231);
     this.scene.add(this.anglerHitMesh);
     this.hitMeshes.push(this.anglerHitMesh);
 
-    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow4", (gltf) => {
+    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow5", (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         obj.frustumCulled = false;
@@ -2532,8 +2532,8 @@ class OldWorldIllustrationApp {
 
     // 2. Calm, Restrained Living-Illustration Micro-Motion on Seated DeepSeek娘 (forward-only calf swing so calves NEVER swing back toward bezel!)
     const breath = Math.sin(now * 1.35);
-    const toeSwingL = -(0.5 + 0.5 * Math.sin(now * 1.65)) * 0.036;
-    const toeSwingR = -(0.5 + 0.5 * Math.sin(now * 1.65 + 2.4)) * 0.036;
+    const toeSwingL = -(0.5 + 0.5 * Math.sin(now * 1.65)) * 0.024;
+    const toeSwingR = -(0.5 + 0.5 * Math.sin(now * 1.65 + 2.4)) * 0.024;
 
     if (this.anglerBones.spine) {
       this.anglerBones.spine.rotation.x = breath * 0.014 - Math.sin(this.bitePulse * Math.PI) * 0.038;

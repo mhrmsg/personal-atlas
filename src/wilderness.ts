@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { smooth } from "./motion";
+import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 /**
  * Volume II — Luminous Summer Woodland Meadow × SwitchLab/Clicks 3D Custom Mechanical Keyboard
@@ -180,11 +181,11 @@ const BLOOM_PREFILTER_FRAG = /* glsl */ `
   uniform float uThreshold;
   varying vec2 vUv;
   void main() {
-    vec3 a = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0, -1.0)).rgb;
-    vec3 b = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0, -1.0)).rgb;
-    vec3 c = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0,  1.0)).rgb;
-    vec3 d = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0,  1.0)).rgb;
-    vec3 col = (a + b + c + d) * 0.25;
+    vec4 a = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0, -1.0));
+    vec4 b = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0, -1.0));
+    vec4 c = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0,  1.0));
+    vec4 d = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0,  1.0));
+    vec3 col = (a.rgb * a.a + b.rgb * b.a + c.rgb * c.a + d.rgb * d.a) * 0.25;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float knee = smoothstep(uThreshold - 0.18, uThreshold + 0.38, lum);
     gl_FragColor = vec4(min(col * knee, vec3(4.2)), 1.0);
@@ -224,13 +225,23 @@ const COMPOSITE_FRAG = /* glsl */ `
 
   void main() {
     vec2 uv = vUv;
+    vec4 centerSample = texture2D(tScene, uv);
+    float alpha = clamp(centerSample.a, 0.0, 1.0);
+    float veil = clamp(uPortalVeil, 0.0, 1.0);
+    if (alpha <= 0.001 && veil <= 0.001) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
+      return;
+    }
+
     vec2 dir = uv - vec2(0.5);
     float abStrength = 0.00022 + 0.0018 * uCrtMode;
     float off = abStrength * (0.18 + length(dir) * 1.10);
-    float r = texture2D(tScene, uv + dir * off).r;
-    float g = texture2D(tScene, uv).g;
-    float b = texture2D(tScene, uv - dir * off).b;
-    vec3 hdr = vec3(r, g, b);
+    vec4 sPlus = texture2D(tScene, uv + dir * off);
+    vec4 sMinus = texture2D(tScene, uv - dir * off);
+    // Disable radial chromatic offset across the 3D silver-bezel-to-LCD hole-punch alpha boundary!
+    float interiorMask = step(0.99, min(alpha, min(sPlus.a, sMinus.a)));
+    vec3 unpremultCenter = alpha > 0.001 ? (centerSample.rgb / alpha) : vec3(0.0);
+    vec3 hdr = mix(unpremultCenter, vec3(sPlus.r, centerSample.g, sMinus.b), interiorMask);
 
     vec3 bloom = texture2D(tBloom, uv).rgb;
     vec3 col = (hdr + bloom * uBloomStrength) * uExposure;
@@ -255,8 +266,9 @@ const COMPOSITE_FRAG = /* glsl */ `
     col += filmGrain * 0.003;
 
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
-    col = mix(col, vec3(0.95, 0.97, 0.99), clamp(uPortalVeil, 0.0, 1.0));
-    gl_FragColor = vec4(col, 1.0);
+    col = mix(col, vec3(0.95, 0.97, 0.99), veil);
+    float outAlpha = mix(alpha, 1.0, veil);
+    gl_FragColor = vec4(col * outAlpha, outAlpha);
   }
 `;
 
@@ -1889,7 +1901,10 @@ export class WildernessStage {
   private waterMat!: THREE.ShaderMaterial;
   private grassMat!: THREE.ShaderMaterial;
   private coffeeSteamMat: THREE.ShaderMaterial | null = null;
-  private crtDimmerMat: THREE.MeshBasicMaterial | null = null;
+  private lcdHolePunchMat: THREE.ShaderMaterial | null = null;
+  private lcdHolePunchMesh: THREE.Mesh | null = null;
+  private monitorBlockers: THREE.Object3D[] = [];
+  private deskMascots: XpMascotStage3D | null = null;
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
   private foliageSwayNodes: FoliageSwayItem[] = [];
@@ -2036,6 +2051,7 @@ export class WildernessStage {
       this._regGeo(new THREE.SphereGeometry(95, 48, 32)),
       this.skyMat,
     );
+    skyDome.renderOrder = -100;
     this.scene.add(skyDome);
 
     // Akella Sparkling Sun-Glitter Woodland Lake / Stream nestled in the sunlit valley behind the glade!
@@ -2051,6 +2067,12 @@ export class WildernessStage {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.SrcAlphaFactor,
+        blendDst: THREE.OneMinusSrcAlphaFactor,
+        blendSrcAlpha: THREE.ZeroFactor,
+        blendDstAlpha: THREE.OneFactor,
       }),
     );
     const lakeGeo = this._regGeo(new THREE.PlaneGeometry(38, 13, 1, 1));
@@ -2256,6 +2278,7 @@ export class WildernessStage {
       (notice) => this.onInteract?.(notice),
     );
     this.scene.add(this.mechKeyboard.root);
+    this.monitorBlockers.push(this.mechKeyboard.root);
 
     // Register floating HUD & chassis for interactive raycasting
     this.hotspots.push({
@@ -2402,106 +2425,51 @@ export class WildernessStage {
   private _buildRecessedLcdGlassAndSteam(): void {
     const sw = MONITOR_SCREEN_W;
     const sh = MONITOR_SCREEN_H;
-    const innerW = sw - 0.008;
-    const innerH = sh - 0.008;
     const bezelGroup = new THREE.Group();
     bezelGroup.position.set(0, MONITOR_SCREEN_Y, MONITOR_SCREEN_Z);
     bezelGroup.rotation.set(MONITOR_TILT_X, 0, 0);
     this.scene.add(bezelGroup);
 
-    // Single recessed matte LCD backing plane safely 6mm behind the bezel aperture (ZERO coplanar side walls!)
-    // Prevents any sky/foliage subpixel leak around the CSS3D screen without Z-fighting `Mon_Interactive`'s inner bevel walls!
-    const backingMat = this._regMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x13161b,
+    // True 3D Depth-Buffer LCD Aperture Hole-Punch (`NoBlending`, `renderOrder = 10`):
+    //   Draws AFTER all opaque 3D geometry (`Mon_Interactive` silver bezel, rear housing, trees, sky, desk & 3D AI dolls!).
+    //   - Wherever the 14mm-protruding 3D silver bezel, inner 3D bevel walls, or 3D desk dolls are CLOSER in Z-depth,
+    //     hardware depthTest FAILS and preserves their crisp 4x-MSAA opaque pixels (100% curing 3/4-angle bezel overlap!).
+    //   - Wherever the LCD glass itself is visible (closer than the monitor's rear housing/trees/sky),
+    //     hardware depthTest PASSES and writes rgba(0, 0, 0, 0), revealing the live CSS3D Windows XP screen behind the canvas!
+    this.lcdHolePunchMat = this._regMat(
+      new THREE.ShaderMaterial({
+        vertexShader: /* glsl */ `
+          void main() {
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uPowerOn;
+          void main() {
+            gl_FragColor = mix(vec4(0.012, 0.016, 0.022, 1.0), vec4(0.0, 0.0, 0.0, 0.0), uPowerOn);
+          }
+        `,
+        uniforms: {
+          uPowerOn: { value: 1.0 },
+        },
+        blending: THREE.NoBlending,
+        transparent: false,
+        depthTest: true,
+        depthWrite: true,
+        side: THREE.FrontSide,
         fog: false,
       }),
     );
-    const backingPlane = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(sw + 0.012, sh + 0.012)),
-      backingMat,
+    this.lcdHolePunchMesh = new THREE.Mesh(
+      this._regGeo(new THREE.PlaneGeometry(sw + 0.003, sh + 0.003)),
+      this.lcdHolePunchMat,
     );
-    backingPlane.position.set(0, 0, -0.006);
-    bezelGroup.add(backingPlane);
+    this.lcdHolePunchMesh.position.set(0, 0, -0.0014);
+    this.lcdHolePunchMesh.renderOrder = 10;
+    bezelGroup.add(this.lcdHolePunchMesh);
 
     if (typeof window !== "undefined") {
       const texLoader = new THREE.TextureLoader();
-
-      const shadowTex = this._regTex(
-        texLoader.load("/assets/wilderness/monitor/shadow-compressed.png"),
-      );
-      shadowTex.colorSpace = THREE.SRGBColorSpace;
-      const shadowLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
-        this._regMat(
-          new THREE.MeshBasicMaterial({
-            map: shadowTex,
-            transparent: true,
-            opacity: 0.36,
-            depthWrite: false,
-            fog: false,
-          }),
-        ),
-      );
-      shadowLayer.position.set(0, 0, -0.0035);
-      bezelGroup.add(shadowLayer);
-
-      const smudgeTex = this._regTex(
-        texLoader.load("/assets/wilderness/monitor/smudges.jpg"),
-      );
-      smudgeTex.colorSpace = THREE.SRGBColorSpace;
-      const smudgeLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
-        this._regMat(
-          new THREE.MeshBasicMaterial({
-            map: smudgeTex,
-            blending: THREE.AdditiveBlending,
-            transparent: true,
-            opacity: 0.06,
-            depthWrite: false,
-            fog: false,
-          }),
-        ),
-      );
-      smudgeLayer.position.set(0, 0, -0.0025);
-      bezelGroup.add(smudgeLayer);
-
-      const reflTex = this._regTex(
-        texLoader.load("/assets/wilderness/monitor/reflection-compressed.png"),
-      );
-      reflTex.colorSpace = THREE.SRGBColorSpace;
-      const reflLayer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
-        this._regMat(
-          new THREE.MeshBasicMaterial({
-            map: reflTex,
-            blending: THREE.AdditiveBlending,
-            transparent: true,
-            opacity: 0.05,
-            depthWrite: false,
-            fog: false,
-          }),
-        ),
-      );
-      reflLayer.position.set(0, 0, -0.0015);
-      bezelGroup.add(reflLayer);
-
-      this.crtDimmerMat = this._regMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x05080c,
-          transparent: true,
-          opacity: 0.0,
-          depthWrite: false,
-          fog: false,
-        }),
-      );
-      const dimmer = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(innerW, innerH)),
-        this.crtDimmerMat,
-      );
-      dimmer.position.set(0, 0, -0.003);
-      bezelGroup.add(dimmer);
-
       const perlinTex = this._regTex(
         texLoader.load("/assets/wilderness/monitor/perlin.png"),
       );
@@ -2519,6 +2487,12 @@ export class WildernessStage {
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
+          blending: THREE.CustomBlending,
+          blendEquation: THREE.AddEquation,
+          blendSrc: THREE.SrcAlphaFactor,
+          blendDst: THREE.OneMinusSrcAlphaFactor,
+          blendSrcAlpha: THREE.ZeroFactor,
+          blendDstAlpha: THREE.OneFactor,
         }),
       );
       const steamGeo = this._regGeo(new THREE.PlaneGeometry(0.11, 0.34, 16, 48));
@@ -2661,6 +2635,7 @@ export class WildernessStage {
             if ((obj as THREE.Mesh).isMesh) {
               this._stripMonitorCoplanarGasketFaces(obj as THREE.Mesh);
             }
+            this.monitorBlockers.push(obj);
             this.hotspots.push({
               mesh: obj,
               id: "monitor",
@@ -2740,7 +2715,12 @@ export class WildernessStage {
           },
           transparent: true,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.CustomBlending,
+          blendEquation: THREE.AddEquation,
+          blendSrc: THREE.SrcAlphaFactor,
+          blendDst: THREE.OneFactor,
+          blendSrcAlpha: THREE.ZeroFactor,
+          blendDstAlpha: THREE.OneFactor,
           side: THREE.DoubleSide,
         }),
       );
@@ -2773,7 +2753,12 @@ export class WildernessStage {
         transparent: true,
         opacity: 0.52,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.SrcAlphaFactor,
+        blendDst: THREE.OneFactor,
+        blendSrcAlpha: THREE.ZeroFactor,
+        blendDstAlpha: THREE.OneFactor,
       }),
     );
     this.dustPoints = new THREE.Points(dustGeo, this.dustMat);
@@ -2829,6 +2814,44 @@ export class WildernessStage {
   // ==========================================================================
   // Public Control Surface
   // ==========================================================================
+
+  mountDeskMascots(mascots: XpMascotStage3D): void {
+    if (this.deskMascots === mascots) return;
+    this.deskMascots = mascots;
+    this.scene.add(mascots.stageRoot);
+    if (!this.monitorBlockers.includes(mascots.stageRoot)) {
+      this.monitorBlockers.push(mascots.stageRoot);
+    }
+    mascots.setNightBlend(this.nightBlend);
+  }
+
+  isScreenPassThroughAt(
+    ndc: { x: number; y: number },
+    clientX: number,
+    clientY: number,
+  ): boolean {
+    if (
+      !this.monitorPowerOn ||
+      this.paused ||
+      this.walkProgress <= 0.35 ||
+      !this.lcdHolePunchMesh
+    ) {
+      return false;
+    }
+    if (this.deskMascots?.isDraggingOrHitAt(clientX, clientY)) {
+      return false;
+    }
+    this.raycaster.setFromCamera(
+      this.pointerNdc.set(ndc.x, ndc.y),
+      this.camera,
+    );
+    const targets: THREE.Object3D[] = [
+      this.lcdHolePunchMesh,
+      ...this.monitorBlockers,
+    ];
+    const hits = this.raycaster.intersectObjects(targets, true);
+    return hits.length > 0 && hits[0].object === this.lcdHolePunchMesh;
+  }
 
   resize(width: number, height: number, dpr: number): void {
     this.width = Math.max(1, width);
@@ -3300,9 +3323,12 @@ export class WildernessStage {
     this._updateCamera(time, softPointer, orbit, tilt);
     this._computeScreenProjection();
 
-    if (this.crtDimmerMat) {
-      this.crtDimmerMat.opacity = this.monitorPowerOn ? 0.0 : 0.92;
+    if (this.lcdHolePunchMat) {
+      this.lcdHolePunchMat.uniforms.uPowerOn.value = this.monitorPowerOn
+        ? 1.0
+        : 0.0;
     }
+    this.deskMascots?.setNightBlend(this.nightBlend);
 
     if (this.pointerDirty) {
       this.pointerDirty = false;

@@ -31,6 +31,9 @@
     color 0.6s ease,
     background-color 0.6s ease;
 }
+html[data-realm="celestial"]:not([data-sao-raid="true"]) {
+  background: #13171e;
+}
 html[data-realm="celestial"]:not([data-sao-raid="true"]) #project-entry {
   top: 18px !important;
   left: 36px !important;
@@ -187,6 +190,8 @@ svg {
 .static-background {
   position: absolute;
   inset: -20%;
+  z-index: -2;
+  pointer-events: none;
   opacity: 0;
   background: var(--paper);
   filter: sepia(0.3);
@@ -242,7 +247,8 @@ svg {
   justify-content: space-between;
   pointer-events: none;
 }
-.hud-header button {
+.hud-header button,
+.hud-header a {
   pointer-events: auto;
 }
 .menu-button {

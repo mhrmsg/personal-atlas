@@ -5,6 +5,7 @@ import { PigmentParticles } from "./particles";
 import { createLandmarks } from "./landmarks";
 import { createCity } from "./city";
 import type { WildernessStage, SaoGameSnapshot, SaoSfxCue } from "./wilderness";
+import type { XpMascotStage3D } from "./xp-mascots-3d";
 import type { WildernessStage as SaoRaidStage } from "./sao-raid-stage";
 import { cameraEase, frameSeconds, journeyWash, smooth } from "./motion";
 import { Lamplight } from "./lighting";
@@ -39,6 +40,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
+    alpha: true,
+    premultipliedAlpha: true,
     powerPreference: "high-performance",
   });
   const scene = new THREE.Scene(),
@@ -153,6 +156,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   let pendingWalk = 0;
   let lastReportedWalk = -1;
   let prewarmTimer = 0;
+  let pendingDeskMascots: XpMascotStage3D | null = null;
+  let canvasPassThrough = false;
+  let lastPointerClientX = -999;
+  let lastPointerClientY = -999;
+
+  function setCanvasPassThrough(pass: boolean) {
+    if (canvasPassThrough !== pass) {
+      canvasPassThrough = pass;
+      canvas.style.pointerEvents = pass ? "none" : "auto";
+    }
+  }
 
   function activeCelestialStage(): WildernessStage | SaoRaidStage | undefined {
     return saoRaidActive ? saoRaid : wilderness;
@@ -230,6 +244,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         stage.setSwordHand(reversed);
         stage.skillOrder = order;
         if (pendingWalk > 0.01) stage.setWalkTarget(pendingWalk);
+        if (pendingDeskMascots) stage.mountDeskMascots(pendingDeskMascots);
         stage.resize(width, height, wildernessDpr);
         wilderness = stage;
         if (stage.assetLoaded) {
@@ -488,7 +503,64 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     } else {
       portalProgress = 0;
     }
+    if (nextRealm !== "celestial") {
+      setCanvasPassThrough(false);
+    }
     request();
+  }
+
+  function syncPointerPassThrough(clientX: number, clientY: number) {
+    lastPointerClientX = clientX;
+    lastPointerClientY = clientY;
+    if (
+      renderedRealm !== "celestial" ||
+      saoRaidActive ||
+      arenaPaused ||
+      drag ||
+      twoFinger ||
+      portalProgress < 0.85 ||
+      !wilderness ||
+      clientX < 0 ||
+      clientY < 0
+    ) {
+      setCanvasPassThrough(false);
+      return;
+    }
+    const nx = (clientX / Math.max(1, width)) * 2 - 1;
+    const ny = -(clientY / Math.max(1, height)) * 2 + 1;
+    const pass = wilderness.isScreenPassThroughAt(
+      { x: nx, y: ny },
+      clientX,
+      clientY,
+    );
+    setCanvasPassThrough(pass);
+  }
+
+  function onGlobalPointerMove(e: PointerEvent) {
+    syncPointerPassThrough(e.clientX, e.clientY);
+  }
+
+  function onGlobalPointerDownCapture(e: PointerEvent) {
+    if (!drag && !twoFinger) {
+      syncPointerPassThrough(e.clientX, e.clientY);
+    }
+  }
+
+  function onHostWheel(e: WheelEvent) {
+    if (!canvasPassThrough || e.defaultPrevented) return;
+    // Allow scrollable Windows XP panels (IE6, Explorer, Notepad, OICQ log) to scroll natively
+    let cur = e.target as HTMLElement | null;
+    while (cur && cur !== document.body) {
+      if (cur.classList?.contains("xp-screen-mount")) break;
+      if (cur.scrollHeight > cur.clientHeight + 2) {
+        const oy = getComputedStyle(cur).overflowY;
+        if (oy === "auto" || oy === "scroll") {
+          return;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    onWheel(e);
   }
 
   function updateCursorWorld() {
@@ -850,6 +922,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
           setCursorIfChanged(
             activeStage.hoveredInteractive ? "pointer" : "grab",
           );
+          if (!saoRaidActive && lastPointerClientX >= 0) {
+            syncPointerPassThrough(lastPointerClientX, lastPointerClientY);
+          }
         }
         activeStage.render(renderer);
         if (!arenaPaused || inspecting || !readySent)
@@ -1137,6 +1212,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       request();
   }
 
+  const hostEl = canvas.parentElement;
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("contextmenu", onContextMenu);
   canvas.addEventListener("pointermove", onMove);
@@ -1145,6 +1221,12 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("webglcontextlost", onLost);
+  window.addEventListener("pointermove", onGlobalPointerMove, { passive: true });
+  window.addEventListener("pointerdown", onGlobalPointerDownCapture, {
+    capture: true,
+    passive: true,
+  });
+  hostEl?.addEventListener("wheel", onHostWheel, { passive: false });
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", visibility);
   if (options.realm === "celestial" || options.initialChapter >= 3) {
@@ -1165,9 +1247,15 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     isWildernessAssetReady() {
       return wilderness?.assetLoaded ?? false;
     },
+    attachDeskMascots(mascots: XpMascotStage3D) {
+      pendingDeskMascots = mascots;
+      wilderness?.mountDeskMascots(mascots);
+      request();
+    },
     async setSaoRaidMode(active: boolean) {
       if (saoRaidActive === active) return;
       saoRaidActive = active;
+      if (active) setCanvasPassThrough(false);
       orbit = targetOrbit = 0;
       tilt = targetTilt = 0;
       drag = false;
@@ -1347,6 +1435,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       clearTimeout(prewarmTimer);
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("pointermove", onGlobalPointerMove);
+      window.removeEventListener("pointerdown", onGlobalPointerDownCapture, {
+        capture: true,
+      });
+      hostEl?.removeEventListener("wheel", onHostWheel);
       document.removeEventListener("visibilitychange", visibility);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("contextmenu", onContextMenu);

@@ -1551,6 +1551,9 @@ function render() {
           }
         },
       });
+      if (xpSystem) {
+        world.attachDeskMascots(xpSystem.mascots3D);
+      }
       world.setSwordMenu(diveActive);
       syncLoadout();
       if (saoRaidActive) {

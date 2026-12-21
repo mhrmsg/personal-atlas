@@ -603,7 +603,7 @@ export class MillenniumXpSystem {
               <span>${this.t("2004 林间旧梦 · 千禧桌面已唤醒", "2004 Woodland Reverie · Windows XP Ready")}</span>
               <button type="button" class="xp-balloon-close" aria-label="Close">×</button>
             </div>
-            <div>${this.t("林间微风与梦核电台正在流淌，桌面伙伴已从屏幕中探出身来（点击显示器银色边框可退入树林全景，D 盘还藏着第 74 层隐藏彩蛋）。", "Woodland breeze & Dreamcore FM playing! Click the silver monitor bezel anytime to pull back into the forest clearing (check D:\\ for the hidden Floor 74 game).")}</div>
+            <div>${this.t("林间微风与梦核电台正在流淌，4 位 AI 桌面玩偶已在老木桌面上绕着机械键盘漫步（点击显示器银色边框可退入树林全景，D 盘还藏着第 74 层隐藏彩蛋）。", "Woodland breeze & Dreamcore FM playing! Your 4 3D AI companions are strolling across the oak desk around the keyboard (click the silver bezel anytime to pull back into the forest clearing).")}</div>
           </div>
 
           <!-- Right-Click Desktop Context Menu -->
@@ -677,8 +677,8 @@ export class MillenniumXpSystem {
     this.css3dHostEl.appendChild(this.css3dRenderer.domElement);
 
     this.css3dObject = new CSS3DObject(this.screenMount);
-    const scaleX = 0.60 / 1024;
-    const scaleY = 0.479 / 820;
+    const scaleX = (0.60 + 0.004) / 1024;
+    const scaleY = (0.479 + 0.004) / 820;
     this.css3dObject.scale.set(scaleX, scaleY, scaleX);
     this.css3dObject.position.set(0, 0.4194, -0.1582);
     this.css3dObject.rotation.set(-3.05 * (Math.PI / 180), 0, 0);
@@ -3060,8 +3060,10 @@ export class MillenniumXpSystem {
     // Sync Three.js CSS3DRenderer camera to exact 3D pose of WildernessStage!
     // In 3/4 Bedroom Diorama view, Windows XP tilts in true 3D inside the silver HP monitor;
     // in Focus view, it aligns fronto-parallel at crisp native 1024x768!
-    const scaleX = proj.screenWorldW / 1024;
-    const scaleY = proj.screenWorldH / 820;
+    // Slightly oversize (+4mm total, matched by 3px dark bezel-gasket padding on .xp-screen-mount)
+    // behind the WebGL depth-tested hole-punch so there is ZERO subpixel gap at any 3/4 orbit angle!
+    const scaleX = (proj.screenWorldW + 0.004) / 1024;
+    const scaleY = (proj.screenWorldH + 0.004) / 820;
     this.css3dObject.scale.set(scaleX, scaleY, scaleX);
     this.css3dObject.position.set(0, proj.screenWorldY, proj.screenWorldZ);
     this.css3dObject.rotation.set(proj.screenTiltX, 0, 0);
