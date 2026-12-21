@@ -272,11 +272,12 @@ const GOUACHE_VERT = /* glsl */ `
 
   attribute float aCreviceAo;
   attribute vec4 aMossData;
+  attribute vec4 aKoiRig;
   uniform float uKind;
   uniform float uTime;
-  uniform float uKoiSpeed;
-  uniform float uKoiPhase;
   uniform float uPassMode;
+  uniform vec4 uKoiSpine[8];
+  uniform vec4 uKoiMotion; // x = tailPhase, y = pecPhase, z = glideFactor (0=kick..1=glide), w = bankRoll
 
   varying vec2 vUv;
   varying vec3 vLocalPos;
@@ -285,12 +286,48 @@ const GOUACHE_VERT = /* glsl */ `
   varying vec3 vNormalV;
   varying float vCreviceAo;
   varying vec3 vVertCol;
+  varying vec3 vKoiRig;
+
+  vec3 getKoiSpineJoint(int idx) {
+    if (idx <= 0) return uKoiSpine[0].xyz;
+    if (idx == 1) return uKoiSpine[1].xyz;
+    if (idx == 2) return uKoiSpine[2].xyz;
+    if (idx == 3) return uKoiSpine[3].xyz;
+    if (idx == 4) return uKoiSpine[4].xyz;
+    if (idx == 5) return uKoiSpine[5].xyz;
+    if (idx == 6) return uKoiSpine[6].xyz;
+    return uKoiSpine[7].xyz;
+  }
+
+  vec3 sampleKoiSpinePos(float sFrac) {
+    float f = clamp(sFrac, 0.0, 1.0) * 7.0;
+    float fFloor = clamp(floor(f), 0.0, 6.0);
+    int i1 = int(fFloor);
+    int i0 = i1 > 0 ? (i1 - 1) : 0;
+    int i2 = i1 + 1;
+    int i3 = i1 < 6 ? (i1 + 2) : 7;
+    float t = f - fFloor;
+    vec3 p0 = getKoiSpineJoint(i0);
+    vec3 p1 = getKoiSpineJoint(i1);
+    vec3 p2 = getKoiSpineJoint(i2);
+    vec3 p3 = getKoiSpineJoint(i3);
+    // Smooth Catmull-Rom spline interpolation along the 8-joint follow-the-leader backbone!
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return 0.5 * (
+      (2.0 * p1) +
+      (-p0 + p2) * t +
+      (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+      (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+    );
+  }
 
   void main() {
     vUv = uv;
     vLocalPos = position;
     vCreviceAo = aCreviceAo > 0.001 ? aCreviceAo : 1.0;
     vVertCol = aMossData.w > 0.001 ? aMossData.rgb : vec3(1.0);
+    vKoiRig = aKoiRig.xyz;
     #ifdef USE_INSTANCING_COLOR
       vVertCol = instanceColor;
     #endif
@@ -303,17 +340,65 @@ const GOUACHE_VERT = /* glsl */ `
     #include <skinning_vertex>
     #include <skinnormal_vertex>
 
-    // Smooth S-curve travelling spine wave for sculpted 3D Koi (snout at +Z, fan tail at -Z!)
+    // True Biomechanical Path-Following Spine & Articulated Veil-Fins for Sculpted 3D Nishikigoi (uKind == 4)!
     if (uKind > 3.5 && uKind < 4.5) {
-      // local Z goes from +0.070 (snout) down to -0.095 (caudal fin tip)
-      float tailFrac = clamp((0.068 - transformed.z) / 0.165, 0.0, 1.0);
-      float wavePhase = transformed.z * 38.0 + uTime * uKoiSpeed + uKoiPhase;
-      float latBend = sin(wavePhase) * (0.0022 + 0.0165 * pow(tailFrac, 1.65));
-      transformed.x += latBend;
-      // Subtle pectoral/caudal fin feathering roll
-      transformed.y += cos(wavePhase * 1.2) * 0.0024 * tailFrac * abs(transformed.x) * 18.0;
-      float dBendDz = cos(wavePhase) * 38.0 * (0.0022 + 0.0165 * pow(tailFrac, 1.65));
-      objectNormal = normalize(vec3(objectNormal.x - dBendDz * 0.35, objectNormal.y, objectNormal.z));
+      float spineFrac = clamp(aKoiRig.x, 0.0, 1.0);
+      float finKind   = aKoiRig.y;
+      float finDist   = clamp(aKoiRig.z, 0.0, 1.0);
+      float kScale    = max(0.2, uKoiSpine[0].w);
+
+      float tailPhase = uKoiMotion.x;
+      float pecPhase  = uKoiMotion.y;
+      float glideAmt  = clamp(uKoiMotion.z, 0.0, 1.0);
+      float bankRoll  = uKoiMotion.w;
+
+      vec3 spineCenter = sampleKoiSpinePos(spineFrac);
+      float eS = 0.022;
+      vec3 pAhead  = sampleKoiSpinePos(max(0.0, spineFrac - eS));
+      vec3 pBehind = sampleKoiSpinePos(min(1.0, spineFrac + eS));
+      vec3 tangRaw = pAhead - pBehind;
+      vec3 F = normalize(vec3(tangRaw.x, tangRaw.y * 0.35, tangRaw.z) + vec3(0.0, 0.0, 1e-5));
+      vec3 R0 = normalize(vec3(F.z, 0.0, -F.x));
+      vec3 U0 = normalize(cross(F, R0));
+
+      float cb = cos(bankRoll);
+      float sb = sin(bankRoll);
+      vec3 R = R0 * cb + U0 * sb;
+      vec3 U = U0 * cb - R0 * sb;
+
+      float lx = transformed.x;
+      float ly = transformed.y;
+      float dAxial = 0.0;
+
+      if (finKind > 0.55 && finKind < 0.85) {
+        // Wide Rounded Pectoral & Pelvic Oar-Fins: spread wide like watercolor fans during glides/hover, sculling gently!
+        float side = lx >= 0.0 ? 1.0 : -1.0;
+        float scullWave = sin(pecPhase + side * 1.05 - finDist * 1.45);
+        float sweepAngle = mix(-0.22, 0.20, glideAmt) + scullWave * (0.08 + 0.20 * glideAmt);
+        float outDist = max(0.0, abs(lx) - 0.0105);
+        float spreadBoost = mix(0.92, 1.14, glideAmt);
+        float ca = cos(sweepAngle * finDist);
+        float sa = sin(sweepAngle * finDist);
+        lx = side * (0.0105 + outDist * spreadBoost * ca);
+        dAxial = outDist * spreadBoost * sa;
+        ly += sin(pecPhase + side * 1.05 - finDist * 1.9) * 0.0034 * finDist * (0.28 + 0.72 * glideAmt);
+      } else if (finKind > 0.20 && finKind < 0.50) {
+        // Flowing Ribbon Dorsal Ridge Fin: secondary delayed silk sway!
+        float dorsalLag = sin(spineFrac * 4.4 - tailPhase - finDist * 1.30);
+        lx += dorsalLag * 0.0044 * finDist;
+      } else if (finKind >= 0.85) {
+        // Deeply-Forked Gossamer Caudal Veil-Tail: fluid 3D silk billow & feathering roll!
+        float veilBillow = sin(spineFrac * 4.8 - tailPhase - finDist * 1.65 + abs(lx) * 22.0);
+        ly += veilBillow * 0.0036 * finDist;
+        lx += veilBillow * 0.0032 * (finDist * finDist);
+      }
+
+      vec3 worldKoi = spineCenter + R * (lx * kScale) + U * (ly * kScale * 0.92) + F * (dAxial * kScale);
+      vWorldPos = worldKoi;
+      vNormalW = normalize(R * objectNormal.x + U * objectNormal.y + F * objectNormal.z);
+      vNormalV = normalize((viewMatrix * vec4(vNormalW, 0.0)).xyz);
+      gl_Position = projectionMatrix * viewMatrix * vec4(worldKoi, 1.0);
+      return;
     }
 
     vec4 worldPos4 = modelMatrix * vec4(transformed, 1.0);
@@ -349,12 +434,17 @@ const GOUACHE_FRAG = /* glsl */ `
   varying vec3 vNormalV;
   varying float vCreviceAo;
   varying vec3 vVertCol;
+  varying vec3 vKoiRig;
 
   ${SHARED_GOUACHE_GLSL}
 
   void main() {
-    // PassMode == 2.0 -> Fast 2048x2048 Sun Shadow Depth Pass (with GPU skinning & Koi wave!)
+    vec4 texSample = uHasMap > 0.5 ? texture2D(tMap, vUv) : vec4(uBaseColor, 1.0);
+    bool isKoi = (uKind > 3.5 && uKind < 4.5);
+
+    // PassMode == 2.0 -> Fast 2048x2048 Sun Shadow Depth Pass (with curved 3D Koi spine & feathered veil-fin cutout!)
     if (uPassMode > 1.5) {
+      if (isKoi && vKoiRig.y > 0.15 && texSample.a < 0.32) discard;
       gl_FragColor = vec4(1.0);
       return;
     }
@@ -370,8 +460,8 @@ const GOUACHE_FRAG = /* glsl */ `
     float ndl = dot(nW, normalize(uSunDir));
     float skyUp = clamp(nW.y * 0.5 + 0.5, 0.0, 1.0);
 
-    // Sample 2048x2048 Soft Directional Sun Shadow on all above-bed geometry
-    float sunVis = (vWorldPos.y < -0.036) ? 1.0 : evalSunShadow(tSunShadow, uShadowVP, vWorldPos, nW);
+    // Sample 2048x2048 Soft Directional Sun Shadow across ALL geometry (including sunken keycaps & pond bed so curved 3D koi cast real undulating shadows!)
+    float sunVis = evalSunShadow(tSunShadow, uShadowVP, vWorldPos, nW);
 
     // Compute cohesive Ambient Occlusion for G-buffer & Clay pass
     float ao = vCreviceAo;
@@ -413,8 +503,8 @@ const GOUACHE_FRAG = /* glsl */ `
     // Cast shadows push sunlit areas smoothly into cool celadon-slate gouache shadow!
     float directSunPatch = canopyStippled * mix(0.14, 1.0, smoothstep(0.15, 0.85, sunVis));
 
-    vec4 texSample = uHasMap > 0.5 ? texture2D(tMap, vUv) : vec4(uBaseColor, 1.0);
     vec3 col = texSample.rgb;
+    float outAlpha = 1.0;
 
     if (uKind < 0.5) {
       // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar!
@@ -454,8 +544,11 @@ const GOUACHE_FRAG = /* glsl */ `
       capBody = mix(capBody, vec3(0.36, 0.48, 0.22), clamp(mossPatina * 0.58, 0.0, 0.54));
 
       if (vWorldPos.y < -0.002) {
-        vec3 subOlive = mix(vec3(0.38, 0.57, 0.49), vec3(0.75, 0.79, 0.48), canopyStippled * (0.58 + 0.42 * dabMask));
-        capBody = mix(capBody, subOlive, 0.52);
+        // Sunken pond-bed keycaps (@lifelikeone signature): warm golden-chartreuse sunlit tops vs rich emerald-jade shaded crevices!
+        vec3 subSun = mix(vec3(0.70, 0.78, 0.44), vec3(0.86, 0.89, 0.57), dabMask);
+        vec3 subShd = mix(vec3(0.20, 0.41, 0.37), vec3(0.32, 0.53, 0.45), bristle);
+        vec3 subOlive = mix(subShd, subSun, directSunPatch * (0.35 + 0.65 * planeLight));
+        capBody = mix(capBody, subOlive, 0.68);
       }
 
       vec3 legendInk = mix(vec3(0.15, 0.22, 0.21), vec3(0.21, 0.22, 0.16), directSunPatch);
@@ -533,11 +626,43 @@ const GOUACHE_FRAG = /* glsl */ `
       col *= mix(0.58, 1.0, wellAo);
       col += (paperMicro - 0.5) * 0.035;
     } else if (uKind < 4.5) {
-      // KIND 4: Sculpted 3D Kohaku & Sanke Koi Fish
-      vec3 koiTex = texSample.rgb;
-      float koiWash = fbm2(vWorldPos.xz * 48.0);
-      float dorsalShade = clamp(0.62 + 0.44 * max(0.0, ndl) + 0.16 * skyUp + (koiWash - 0.5) * 0.10, 0.45, 1.16);
-      col = koiTex * dorsalShade + (paperMicro - 0.5) * 0.024;
+      // KIND 4: Luminous Gouache 3D Nishikigoi with Dappled Underwater Caustics, Wet Dorsal Sheen & Translucent Rayed Veil-Fins!
+      vec3 koiAlb = texSample.rgb;
+      float finKind = vKoiRig.y;
+      float finDist = clamp(vKoiRig.z, 0.0, 1.0);
+      float isFin = smoothstep(0.14, 0.28, finKind);
+
+      // Vivid warm sunlit vermilion & porcelain Shiroji vs cool emerald bezel shadow!
+      float koiSun = smoothstep(-0.22, 0.52, ndl + dither * 0.30) * mix(0.28, 1.0, sunVis);
+      vec3 koiWarmLight = vec3(1.14, 1.06, 0.92);
+      vec3 koiCoolShade = vec3(0.60, 0.76, 0.74);
+      vec3 koiIllum = mix(koiCoolShade, koiWarmLight, (0.32 + 0.68 * koiSun) * mix(0.38, 1.0, directSunPatch));
+
+      // Animated underwater sun-caustic ribbons dancing across the koi's dorsal back & flanks!
+      float cA = fbm2(vWorldPos.xz * 22.0 + vec2(uTime * 0.20, -uTime * 0.16));
+      float cB = vnoise2(vWorldPos.xz * 44.0 - vec2(uTime * 0.26, uTime * 0.21));
+      float koiCaustic = smoothstep(0.48, 0.78, cA * 0.62 + cB * 0.38) * smoothstep(0.05, 0.72, nW.y) * mix(0.16, 1.0, sunVis) * canopy;
+
+      // Wet dorsal sheen + cool jade riverbed bounce on lower belly
+      vec3 viewDirK = normalize(cameraPosition - vWorldPos);
+      float dorsalRim = pow(1.0 - clamp(abs(dot(nW, viewDirK)), 0.0, 1.0), 2.3) * smoothstep(-0.1, 0.7, nW.y);
+      float dorsalSpec = pow(max(0.0, dot(reflect(-normalize(uSunDir), nW), viewDirK)), 20.0) * sunVis * canopy * (1.0 - isFin * 0.7);
+      float bellyBounce = clamp(-nW.y, 0.0, 1.0);
+
+      float koiWash = fbm3(vWorldPos * 64.0);
+      col = koiAlb * koiIllum * (0.95 + 0.14 * koiWash);
+      col += koiAlb * vec3(0.34, 0.35, 0.22) * koiCaustic;
+      col += vec3(0.14, 0.20, 0.17) * dorsalRim * mix(0.40, 1.0, sunVis) + vec3(0.24, 0.22, 0.16) * dorsalSpec;
+      col = mix(col, col * vec3(0.76, 0.88, 0.84), bellyBounce * 0.38);
+
+      // Luminous semi-translucent fan pectoral, dorsal & forked caudal veil-fins with clearly visible cream-orange fin rays!
+      if (isFin > 0.01) {
+        vec3 finGlow = mix(vec3(0.84, 0.92, 0.86), vec3(1.10, 1.04, 0.92), directSunPatch);
+        col = mix(col, finGlow * (0.64 + 0.44 * koiAlb), isFin * (0.18 + 0.36 * finDist));
+        float rawFinA = texSample.a * mix(0.99, 0.78, pow(finDist, 0.92));
+        outAlpha = mix(1.0, clamp(rawFinA, 0.42, 0.98), isFin);
+      }
+      col += (paperMicro - 0.5) * 0.020;
     } else if (uKind < 5.5) {
       // KIND 5: Luminous Gouache Seated DeepSeek娘 Angler, Indigo Ribbon & Seasoned Bamboo Rod!
       if (uHasMap < 0.5) {
@@ -579,21 +704,23 @@ const GOUACHE_FRAG = /* glsl */ `
         col = col / (1.0 + max(vec3(0.0), col - vec3(0.78)) * 0.55);
       }
     } else if (uKind < 6.5) {
-      // KIND 6: Flooded Old World Mossy Stone Pond Bed
+      // KIND 6: Flooded Old World Mossy Stone Pond Bed (receives soft curved 3D koi & sunken-keycap sun shadows!)
       float bedMottle = fbmWarped2(vWorldPos.xz * 7.5);
-      float pebbles   = fbm2(vWorldPos.xz * 34.0);
-      vec3 deepMud  = vec3(0.078, 0.168, 0.165);
-      vec3 mossyBed = vec3(0.152, 0.272, 0.202);
-      col = mix(deepMud, mossyBed, bedMottle * 0.68 + pebbles * 0.32);
+      float pebbles   = fbm2(vWorldPos.xz * 36.0);
+      vec3 deepMud  = vec3(0.085, 0.195, 0.175);
+      vec3 mossyBed = vec3(0.215, 0.365, 0.245);
+      col = mix(deepMud, mossyBed, bedMottle * 0.65 + pebbles * 0.35);
+      col *= mix(0.46, 1.12, smoothstep(0.05, 0.95, sunVis) * (0.40 + 0.60 * canopy));
       col += (paperMicro - 0.5) * 0.020;
     } else if (uKind < 7.5) {
-      // KIND 7: Floating 3D Botanical Duckweed Pads on Water Surface
+      // KIND 7: Crisp Botanical Floating Duckweed Pads (dark olive rim + bright sunlit chartreuse-lime center!)
       float padVar = vVertCol.g;
-      vec3 padDark = vec3(0.245, 0.415, 0.135);
-      vec3 padLit  = mix(vec3(0.545, 0.695, 0.205), vec3(0.705, 0.785, 0.255), padVar);
-      float padShade = smoothstep(-0.1, 0.75, nW.y * 0.58 + max(0.0, ndl) * 0.52) * mix(0.35, 1.0, sunVis);
-      col = mix(padDark, padLit, padShade);
-      col += (paperMicro - 0.5) * 0.03;
+      float radialRim = smoothstep(0.0020, 0.0035, length(vLocalPos.xz));
+      vec3 padDark = vec3(0.165, 0.305, 0.095);
+      vec3 padLit  = mix(vec3(0.605, 0.755, 0.215), vec3(0.795, 0.865, 0.295), padVar);
+      float padShade = smoothstep(-0.1, 0.72, nW.y * 0.60 + max(0.0, ndl) * 0.50) * mix(0.42, 1.0, sunVis);
+      col = mix(padDark, padLit, padShade * (1.0 - radialRim * 0.62));
+      col += (paperMicro - 0.5) * 0.028;
     } else if (uKind < 8.5) {
       // KIND 8: Red-and-White Spherical Fishing Bobber
       vec3 bobLit = uBaseColor * vec3(1.06, 1.00, 0.90);
@@ -638,7 +765,7 @@ const GOUACHE_FRAG = /* glsl */ `
       col = strawCol + (paperMicro - 0.5) * 0.025;
     }
 
-    gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
+    gl_FragColor = vec4(max(col, vec3(0.0)), outAlpha);
   }
 `;
 
@@ -699,7 +826,8 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   uniform vec2 uToeL;
   uniform vec2 uToeR;
   uniform vec2 uBobber;
-  uniform vec2 uKoiMain;
+  uniform vec4 uKoiWakes[4]; // xy = head/mid world xz, zw = velocity * wakeStrength
+  uniform vec4 uKoiTails[4]; // xy = caudal tail tip world xz, z = tailFlickIntensity, w = scale
 
   varying vec3 vWorldPos;
   varying vec4 vClipPos;
@@ -763,8 +891,41 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     vec3 wv = evalWaterWave(xz, uTime);
     vec2 waveGrad = wv.yz;
 
-    float dKoi = length(xz - uKoiMain);
-    waveGrad += normalize(xz - uKoiMain + vec2(1e-4)) * sin(dKoi * 85.0 - uTime * 4.5) * exp(-dKoi * 18.0) * 2.2;
+    // Multi-Koi Subsurface Bow Swell & Caudal Tail-Flick Refractive Wake Distortion!
+    float koiCalligraphicWake = 0.0;
+    for (int ki = 0; ki < 4; ki++) {
+      vec2 kHead = uKoiWakes[ki].xy;
+      vec2 kVel  = uKoiWakes[ki].zw;
+      float kSpd = length(kVel);
+      vec2 kDir  = kSpd > 1e-4 ? (kVel / kSpd) : vec2(1.0, 0.0);
+      vec2 kPerp = vec2(-kDir.y, kDir.x);
+
+      vec2 relH = xz - kHead;
+      float along = dot(relH, kDir);
+      float side  = dot(relH, kPerp);
+      float dH    = length(relH);
+
+      // Smooth elliptical bow pressure swell over the koi's back & trailing V-wake
+      waveGrad += normalize(relH + vec2(1e-4)) * sin(dH * 78.0 - uTime * 4.8) * exp(-dH * 19.0) * (1.2 + kSpd * 14.0);
+
+      // Subtle V-shaped trailing calligraphic wake lines behind swimming koi during active kicks!
+      if (along < 0.008 && along > -0.135) {
+        float backDist = max(0.0, 0.008 - along);
+        float vSpread = 0.011 + backDist * 0.44;
+        float wakeLine = 1.0 - smoothstep(0.0007, 0.0022, abs(abs(side) - vSpread));
+        float wakeBreak = smoothstep(0.32, 0.66, vnoise2(xz * 68.0 - kDir * uTime * 1.4 + float(ki) * 7.3));
+        float wakeEnv = exp(-backDist * 22.0) * smoothstep(0.015, 0.075, kSpd);
+        koiCalligraphicWake = max(koiCalligraphicWake, wakeLine * wakeBreak * wakeEnv * 0.58);
+      }
+
+      // Delicate swirl ring at caudal veil-tail tip during lively tail flicks!
+      vec2 kTail = uKoiTails[ki].xy;
+      float flick = uKoiTails[ki].z;
+      if (flick > 0.05) {
+        float rTail = evalCalligraphicRipples(xz, kTail, vec2(0.95, 1.05), uTime * 1.15, 0.006, 0.042 * uKoiTails[ki].w, float(ki) * 0.27, flick * 0.46);
+        koiCalligraphicWake = max(koiCalligraphicWake, rTail);
+      }
+    }
 
     vec2 refrOffset = clamp(waveGrad * 0.00024, vec2(-0.0032), vec2(0.0032));
     vec2 refrUv = clamp(screenUv + refrOffset, vec2(0.002), vec2(0.998));
@@ -788,32 +949,33 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     // Soft dappled underwater gouache sun caustics (attenuated cleanly inside cast shadows!)
     float causA = fbm2(xz * 15.5 + waveGrad * 0.035 + vec2(uTime * 0.14, -uTime * 0.11));
     float causB = vnoise2(xz * 32.0 - vec2(uTime * 0.19, uTime * 0.15));
-    float causticPatch = smoothstep(0.46, 0.78, causA * 0.65 + causB * 0.35) * mix(0.20, 1.0, waterSunVis);
-    float shallowMask = exp(-waterDepth * 22.0);
-    underCol *= 1.0 + causticPatch * 0.25 * (0.35 + 0.65 * shallowMask);
+    float causticPatch = smoothstep(0.42, 0.76, causA * 0.65 + causB * 0.35) * mix(0.16, 1.0, waterSunVis);
+    float shallowMask = exp(-waterDepth * 18.0);
+    underCol *= 1.0 + causticPatch * 0.30 * (0.42 + 0.58 * shallowMask);
 
-    // Physical Beer-Lambert absorption + multi-hue gouache pond scattering (warm olive-jade shallows -> deep Prussian teal)
+    // Crystal-Clear Sunlit Ghibli Jade Stream Absorption (preserves vivid warm koi vermilion & golden-chartreuse sunken keys!)
     float washWater = fbmWarped2(xz * 8.5 + vec2(uTime * 0.04, -uTime * 0.03));
-    vec3 absorb = exp(-waterDepth * vec3(16.2, 8.0, 10.2));
-    vec3 scatterShallow = mix(vec3(0.23, 0.43, 0.36), vec3(0.32, 0.50, 0.38), pondCanopy * washWater);
-    vec3 scatterDeep    = mix(vec3(0.095, 0.245, 0.275), vec3(0.145, 0.315, 0.318), washWater);
-    vec3 waterBodyTint  = mix(scatterDeep, scatterShallow, exp(-waterDepth * 25.0)) * mix(0.76, 1.0, waterSunVis);
+    float effectiveDepth = max(0.0, waterDepth - 0.011); // Near-surface koi swim right below the surface film with crystal clarity!
+    vec3 absorb = exp(-effectiveDepth * vec3(8.4, 4.6, 6.2));
+    vec3 scatterShallow = mix(vec3(0.24, 0.47, 0.37), vec3(0.38, 0.56, 0.36), pondCanopy * washWater);
+    vec3 scatterDeep    = mix(vec3(0.095, 0.265, 0.275), vec3(0.165, 0.355, 0.325), washWater);
+    vec3 waterBodyTint  = mix(scatterDeep, scatterShallow, exp(-effectiveDepth * 20.0)) * mix(0.74, 1.02, waterSunVis);
     vec3 col = underCol * absorb + waterBodyTint * (1.0 - absorb);
 
-    // Smooth Hand-Brushed Gouache Cerulean & Viridian Surface Strokes (100% free of blocky floor(xz) squares!)
+    // Hand-Brushed Gouache Cerulean & Turquoise Surface Strokes (@lifelikeone left & right sky-ripple brushwork!)
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     vec3 waterNormal = normalize(vec3(-waveGrad.x * 0.045, 1.0, -waveGrad.y * 0.045));
-    float fresnel = pow(1.0 - clamp(dot(waterNormal, viewDir), 0.0, 1.0), 2.8);
+    float fresnel = pow(1.0 - clamp(dot(waterNormal, viewDir), 0.0, 1.0), 3.1);
 
-    float brushField = fbmWarped2(vec2(xz.x * 7.2 - xz.y * 10.5 + uTime * 0.14, xz.x * 3.0 + xz.y * 4.6 - uTime * 0.09));
-    float fineBrush  = fbm2(vec2(xz.x * 38.0 - xz.y * 52.0 + uTime * 0.35, xz.x * 16.0 + xz.y * 22.0));
-    float streakWave = sin(xz.x * 23.0 - xz.y * 33.0 + brushField * 5.4 - uTime * 1.35) * 0.5 + 0.5;
-    float skyBrush   = smoothstep(0.69, 0.94, streakWave * 0.68 + brushField * 0.34 + (fineBrush - 0.5) * 0.16) * mix(0.32, 1.0, waterSunVis);
+    float brushField = fbmWarped2(vec2(xz.x * 7.6 - xz.y * 11.0 + uTime * 0.12, xz.x * 3.2 + xz.y * 4.8 - uTime * 0.08));
+    float fineBrush  = fbm2(vec2(xz.x * 40.0 - xz.y * 54.0 + uTime * 0.30, xz.x * 16.0 + xz.y * 22.0));
+    float streakWave = sin(xz.x * 24.0 - xz.y * 34.0 + brushField * 5.6 - uTime * 1.20) * 0.5 + 0.5;
+    float skyBrush   = smoothstep(0.67, 0.93, streakWave * 0.68 + brushField * 0.34 + (fineBrush - 0.5) * 0.16) * mix(0.36, 1.0, waterSunVis);
 
-    vec3 skyReflTone = mix(vec3(0.26, 0.46, 0.52), vec3(0.37, 0.58, 0.63), brushField);
-    vec3 glintCrest  = vec3(0.66, 0.82, 0.80);
-    col = mix(col, skyReflTone, clamp(fresnel * 0.54 + brushField * 0.11, 0.0, 0.48) * mix(0.72, 1.0, waterSunVis));
-    col = mix(col, glintCrest, skyBrush * 0.26);
+    vec3 skyReflTone = mix(vec3(0.24, 0.48, 0.55), vec3(0.38, 0.62, 0.68), brushField);
+    vec3 glintCrest  = vec3(0.70, 0.86, 0.84);
+    col = mix(col, skyReflTone, clamp(fresnel * 0.42 + brushField * 0.07, 0.0, 0.28) * mix(0.74, 1.0, waterSunVis));
+    col = mix(col, glintCrest, skyBrush * 0.24);
     col += (paperMicro - 0.5) * 0.014;
 
     // Wet Chassis Waterline Meniscus & Mossy Reflection hugging the Keyboard Bezel
@@ -844,7 +1006,7 @@ const WATER_SURFACE_FRAG = /* glsl */ `
       0.43,
       0.52 + uBitePulse * 0.44
     );
-    float ripples = clamp(max(max(shoeMeniscus, rFeet), rBob), 0.0, 1.0);
+    float ripples = clamp(max(max(max(shoeMeniscus, rFeet), rBob), koiCalligraphicWake), 0.0, 1.0);
     col = mix(col, vec3(0.89, 0.94, 0.88), ripples * 0.78);
 
     gl_FragColor = vec4(col, 0.25);
@@ -1355,9 +1517,49 @@ interface KeyRuntime {
 interface DuckweedPad {
   baseX: number;
   baseZ: number;
+  offX: number;
+  offZ: number;
+  vx: number;
+  vz: number;
   scale: number;
   rotY: number;
+  spinVel: number;
   phase: number;
+}
+
+interface LivingKoiActor {
+  id: string;
+  variant: "Koi_Kohaku" | "Koi_Sanke" | "Koi_Yamabuki";
+  scale: number;
+  baseDepthY: number;
+  baseSpeed: number;
+  inspectsBobber: boolean;
+
+  curve: THREE.CatmullRomCurve3;
+  loopLength: number;
+  arcDist: number;
+  speed: number;
+
+  thrust: number;
+  kickTimer: number;
+  kickDuration: number;
+  bobberCooldown: number;
+  curiosityBrake: number;
+
+  tailPhase: number;
+  pecPhase: number;
+  tailAmpSmooth: number;
+  glideSmooth: number;
+  bankRoll: number;
+  prevHeading: number;
+
+  // 8-joint inextensible follow-the-leader backbone in world XZ + Y
+  backbone: THREE.Vector3[];
+  spineUniforms: THREE.Vector4[];
+  motionUniform: THREE.Vector4;
+
+  mesh: THREE.Mesh | null;
+  mat: THREE.ShaderMaterial | null;
 }
 
 class OldWorldIllustrationApp {
@@ -1371,7 +1573,7 @@ class OldWorldIllustrationApp {
   // Render Targets for 2048x2048 Soft Directional Sun Shadow + 4-Pass Living Illustration + Optical Water Refraction
   private sunShadowTarget: THREE.WebGLRenderTarget;
   private dummyShadowTex: THREE.DataTexture;
-  private sunCam = new THREE.OrthographicCamera(-0.68, 0.62, 0.56, -0.56, 0.15, 3.2);
+  private sunCam = new THREE.OrthographicCamera(-0.76, 0.70, 0.66, -0.66, 0.15, 3.2);
   private shadowVP = new THREE.Matrix4();
   private underwaterTarget: THREE.WebGLRenderTarget;
   private normalAoTarget: THREE.WebGLRenderTarget;
@@ -1417,10 +1619,21 @@ class OldWorldIllustrationApp {
   private fishingLineGeo = new THREE.BufferGeometry();
   private bitePulse = 0;
 
-  private koiHero: THREE.Mesh | null = null;
-  private koiHeroShadow!: THREE.Mesh;
-  private koiSub: THREE.Mesh | null = null;
-  private koiSubShadow!: THREE.Mesh;
+  private koiActors: LivingKoiActor[] = [];
+  private koiWakeUniforms: THREE.Vector4[] = [
+    new THREE.Vector4(-0.3, 0.42, 0, 0),
+    new THREE.Vector4(-0.2, 0.34, 0, 0),
+    new THREE.Vector4(0.22, 0.34, 0, 0),
+    new THREE.Vector4(-0.44, 0.40, 0, 0),
+  ];
+  private koiTailUniforms: THREE.Vector4[] = [
+    new THREE.Vector4(-0.4, 0.42, 0, 1.25),
+    new THREE.Vector4(-0.28, 0.34, 0, 0.75),
+    new THREE.Vector4(0.16, 0.34, 0, 0.66),
+    new THREE.Vector4(-0.50, 0.40, 0, 0.58),
+  ];
+  private _koiPtTmp = new THREE.Vector3();
+  private _koiTanTmp = new THREE.Vector3();
 
   private duckweeds: DuckweedPad[] = [];
   private duckweedInst!: THREE.InstancedMesh;
@@ -1473,7 +1686,7 @@ class OldWorldIllustrationApp {
       depthBuffer: true,
       depthTexture: sunDepthTex,
     });
-    const sunTarget = new THREE.Vector3(-0.12, 0.02, 0.16);
+    const sunTarget = new THREE.Vector3(-0.10, 0.00, 0.24);
     this.sunCam.position.copy(sunTarget).addScaledVector(this.sunDir, 1.45);
     this.sunCam.lookAt(sunTarget);
     this.sunCam.updateProjectionMatrix();
@@ -1542,6 +1755,7 @@ class OldWorldIllustrationApp {
     this._buildFloodedPondAndWater();
     this._buildVintageKeyboardAndSunkenKeys();
     this._buildDuckweedAndBobber();
+    this._initLivingKoiSchool();
     this._loadBlenderSculptedAssets();
     this._bindInteractionsAndUi();
     this._handleResize();
@@ -1555,13 +1769,16 @@ class OldWorldIllustrationApp {
     kind: number;
     map?: THREE.Texture | null;
     color?: number;
-    koiSpeed?: number;
-    koiPhase?: number;
+    koiSpine?: THREE.Vector4[];
+    koiMotion?: THREE.Vector4;
+    transparent?: boolean;
     doubleSide?: boolean;
   }): THREE.ShaderMaterial {
+    const defaultSpine = Array.from({ length: 8 }, (_, j) => new THREE.Vector4(0, -0.018, 0.07 - j * 0.025, 1.0));
     const mat = new THREE.ShaderMaterial({
       vertexShader: GOUACHE_VERT,
       fragmentShader: GOUACHE_FRAG,
+      transparent: opts.transparent ?? false,
       side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
       uniforms: {
         uKind: { value: opts.kind },
@@ -1573,8 +1790,8 @@ class OldWorldIllustrationApp {
         uShadowVP: { value: this.shadowVP },
         uBaseColor: { value: new THREE.Color(opts.color ?? 0xffffff) },
         uSunDir: { value: this.sunDir },
-        uKoiSpeed: { value: opts.koiSpeed ?? 4.6 },
-        uKoiPhase: { value: opts.koiPhase ?? 0.0 },
+        uKoiSpine: { value: opts.koiSpine ?? defaultSpine },
+        uKoiMotion: { value: opts.koiMotion ?? new THREE.Vector4(0, 0, 0.5, 0) },
       },
     });
     this.gouacheMaterials.push(mat);
@@ -1609,7 +1826,8 @@ class OldWorldIllustrationApp {
         uToeL: { value: new THREE.Vector2(-0.214, 0.242) },
         uToeR: { value: new THREE.Vector2(-0.228, 0.246) },
         uBobber: { value: new THREE.Vector2(-0.112, 0.362) },
-        uKoiMain: { value: new THREE.Vector2(-0.18, 0.34) },
+        uKoiWakes: { value: this.koiWakeUniforms },
+        uKoiTails: { value: this.koiTailUniforms },
       },
     });
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
@@ -1834,36 +2052,47 @@ class OldWorldIllustrationApp {
       depthWrite: false,
     });
 
-    // Art-directed hero sunken keycaps — passed through a strict pairwise 3D non-overlapping solver
-    // (min separation >= 0.086m > full 79mm rotated keycap diagonal, and >= 0.056m outside chassis wall!)
+    // Art-directed flooded cobblestone field of sunken lettered keycaps (@lifelikeone rich pond-bed density!)
     const candidateSunken: [string, number, number, number, number, number, number][] = [
       // [code, x, baseDepthY, z, rx, ry, rz]
-      ["KeyP", -0.348, -0.072, 0.308,  0.11,  0.25, -0.13],
-      ["KeyB", -0.448, -0.074, 0.322,  0.09,  0.18,  0.11],
-      ["KeyO", -0.548, -0.076, 0.356, -0.10,  0.30, -0.12],
-      ["KeyA", -0.456, -0.075, 0.418,  0.12, -0.52,  0.14],
-      ["KeyL", -0.376, -0.074, 0.488, -0.13,  0.62, -0.10],
-      ["KeyJ", -0.262, -0.071, 0.386,  0.10, -0.22,  0.12],
-      ["KeyR", -0.285, -0.073, 0.482,  0.13, -0.32, -0.11],
-      ["KeyG", -0.142, -0.070, 0.312, -0.09, -0.26,  0.11],
-      ["KeyV", -0.174, -0.071, 0.402,  0.11,  0.38, -0.10],
-      ["KeyC", -0.082, -0.069, 0.446,  0.10, -0.18,  0.12], // Sunlit C below bobber
-      ["KeyE", -0.022, -0.068, 0.372, -0.10,  0.24, -0.09], // Sunlit E
-      ["KeyS", -0.044, -0.072, 0.288,  0.10, -0.48, -0.10],
-      ["KeyD",  0.056, -0.069, 0.342,  0.11, -0.28,  0.11], // Sunlit D
-      ["KeyU",  0.122, -0.072, 0.288, -0.11,  0.22,  0.12],
-      ["KeyQ",  0.036, -0.073, 0.282,  0.11, -0.20, -0.12],
-      ["Digit2", 0.018, -0.070, 0.464, -0.11, 0.72,  0.12],
-      ["KeyT", -0.038, -0.073, 0.548,  0.13, -0.35,  0.10],
-      ["KeyF",  0.108, -0.070, 0.432, -0.12,  0.44, -0.11],
-      ["KeyA",  0.158, -0.072, 0.518,  0.12, -0.45, -0.11],
-      ["KeyI",  0.214, -0.073, 0.302, -0.10,  0.42,  0.11],
-      ["KeyK",  0.194, -0.071, 0.392,  0.12, -0.36, -0.10],
+      ["KeyP",  -0.352, -0.073, 0.304,  0.14,  0.28, -0.15],
+      ["KeyB",  -0.442, -0.075, 0.320,  0.11,  0.18,  0.13],
+      ["KeyO",  -0.535, -0.076, 0.352, -0.12,  0.34, -0.14],
+      ["KeyA",  -0.462, -0.075, 0.402,  0.15, -0.54,  0.16],
+      ["KeyR",  -0.382, -0.073, 0.392, -0.14,  0.42, -0.12],
+      ["KeyL",  -0.388, -0.074, 0.478, -0.15,  0.64, -0.11],
+      ["KeyR",  -0.306, -0.073, 0.472,  0.14, -0.34, -0.13],
+      ["KeyJ",  -0.272, -0.072, 0.384,  0.12, -0.24,  0.14],
+      ["KeyG",  -0.152, -0.071, 0.304, -0.11, -0.28,  0.12],
+      ["KeyG",  -0.082, -0.071, 0.332,  0.12,  0.22, -0.11],
+      ["KeyV",  -0.194, -0.072, 0.398,  0.13,  0.40, -0.12],
+      ["Digit7",-0.182, -0.074, 0.476, -0.14, -0.58,  0.15],
+      ["KeyC",  -0.092, -0.070, 0.448,  0.11, -0.18,  0.13], // Sunlit C below bobber
+      ["KeyE",  -0.018, -0.069, 0.376, -0.11,  0.26, -0.10], // Sunlit E
+      ["KeyB",  -0.016, -0.072, 0.296,  0.12, -0.46, -0.11],
+      ["KeyD",   0.058, -0.069, 0.348,  0.13, -0.30,  0.12], // Sunlit D
+      ["KeyO",   0.062, -0.073, 0.286, -0.12,  0.35, -0.12],
+      ["KeyZ",   0.132, -0.072, 0.326,  0.14,  0.62,  0.11],
+      ["KeyU",   0.198, -0.072, 0.294, -0.11,  0.22,  0.13],
+      ["Digit2", 0.008, -0.071, 0.456, -0.13,  0.74,  0.14],
+      ["KeyN",  -0.062, -0.073, 0.526,  0.14, -0.38,  0.12],
+      ["KeyT",  -0.142, -0.074, 0.548, -0.12,  0.30, -0.13],
+      ["KeyF",   0.088, -0.071, 0.432, -0.13,  0.46, -0.12],
+      ["KeyV",   0.042, -0.072, 0.532,  0.15, -0.26,  0.11],
+      ["KeyA",   0.132, -0.072, 0.514,  0.13, -0.48, -0.12],
+      ["KeyD",   0.168, -0.071, 0.438, -0.11,  0.32,  0.13],
+      ["KeyC",   0.236, -0.072, 0.376,  0.12, -0.36, -0.11],
+      ["KeyI",   0.282, -0.073, 0.308, -0.12,  0.44,  0.12],
+      ["KeyK",   0.256, -0.072, 0.462,  0.14, -0.28, -0.13],
+      ["KeyM",   0.336, -0.073, 0.382, -0.13,  0.52,  0.12],
+      ["KeyH",  -0.232, -0.074, 0.556,  0.14,  0.48, -0.12],
+      ["KeyY",  -0.478, -0.075, 0.486, -0.13, -0.42,  0.14],
     ];
 
     const extraCodes = [
       "KeyW", "KeyK", "KeyM", "KeyN", "KeyH", "KeyY", "KeyZ", "KeyX",
       "Digit4", "Digit7", "KeyP", "KeyL", "KeyR", "KeyT", "KeyU", "KeyO",
+      "KeyG", "KeyC", "KeyE", "KeyD", "KeyV", "KeyB",
     ];
 
     let sSeed = 6151;
@@ -1871,51 +2100,64 @@ class OldWorldIllustrationApp {
       sSeed = (sSeed * 16807) % 2147483647;
       return (sSeed - 1) / 2147483646;
     };
-    for (let i = 0; i < 44; i++) {
-      const gx = -0.86 + (i % 9) * 0.185 + (sRand() - 0.5) * 0.05;
-      const gz = -0.16 + Math.floor(i / 9) * 0.195 + (sRand() - 0.5) * 0.05;
+    for (let i = 0; i < 96; i++) {
+      const gx = -0.78 + (i % 12) * 0.118 + (sRand() - 0.5) * 0.042;
+      const gz = 0.275 + Math.floor(i / 12) * 0.078 + (sRand() - 0.5) * 0.034;
       const code = extraCodes[i % extraCodes.length];
       candidateSunken.push([
         code,
         gx,
-        -0.072 - sRand() * 0.006,
+        -0.071 - sRand() * 0.007,
         gz,
-        (sRand() - 0.5) * 0.24,
+        (sRand() - 0.5) * 0.30,
+        (sRand() - 0.5) * 2.6,
+        (sRand() - 0.5) * 0.30,
+      ]);
+    }
+    for (let i = 0; i < 36; i++) {
+      const gx = -0.88 + (i % 9) * 0.195 + (sRand() - 0.5) * 0.05;
+      const gz = -0.18 + Math.floor(i / 9) * 0.145 + (sRand() - 0.5) * 0.04;
+      const code = extraCodes[(i + 5) % extraCodes.length];
+      candidateSunken.push([
+        code,
+        gx,
+        -0.073 - sRand() * 0.006,
+        gz,
+        (sRand() - 0.5) * 0.26,
         (sRand() - 0.5) * 2.4,
-        (sRand() - 0.5) * 0.24,
+        (sRand() - 0.5) * 0.26,
       ]);
     }
 
     // Strict Non-Overlapping Placement Filter & Repulsion Pass:
-    //   1) Outside chassis keep-out [-0.546..+0.546] x [-0.286..+0.296] (zero chassis wall intersection!)
-    //   2) Every pair of sunken keycaps separated by >= 0.086m (zero keycap-to-keycap intersection!)
-    const MIN_KEY_SEP = 0.086;
+    //   1) Outside chassis keep-out [-0.534..+0.534] x [-0.274..+0.284] (zero chassis wall intersection!)
+    //   2) Every pair of sunken keycaps separated by >= 0.064m (> 52mm keycap width -> dense cobblestone riverbed without overlap!)
+    const MIN_KEY_SEP = 0.064;
     const heroSunken: [string, number, number, number, number, number, number][] = [];
-    for (const cand of candidateSunken) {
+    for (let cIdx = 0; cIdx < candidateSunken.length; cIdx++) {
+      const cand = candidateSunken[cIdx];
       let kx = cand[1];
       let kz = cand[3];
-      // Push outside chassis keep-out box if inside
-      if (kx > -0.546 && kx < 0.546 && kz > -0.286 && kz < 0.296) {
-        if (cand === candidateSunken[14]) {
-          kz = 0.298;
+      const isHeroCand = cIdx < 32;
+      if (kx > -0.534 && kx < 0.534 && kz > -0.274 && kz < 0.284) {
+        if (isHeroCand && kz > 0.24) {
+          kz = 0.286;
         } else {
           continue;
         }
       }
-      // Relax hero candidates gently if slightly closer than MIN_KEY_SEP, skip background collisions
-      const isHeroCand = heroSunken.length < 21;
-      for (let iter = 0; iter < (isHeroCand ? 10 : 1); iter++) {
+      for (let iter = 0; iter < (isHeroCand ? 10 : 2); iter++) {
         for (const placed of heroSunken) {
           const dx = kx - placed[1];
           const dz = kz - placed[3];
           const dist = Math.hypot(dx, dz);
           if (dist < MIN_KEY_SEP && isHeroCand) {
-            const push = (MIN_KEY_SEP - dist) + 0.002;
+            const push = (MIN_KEY_SEP - dist) + 0.0015;
             const inv = dist > 1e-4 ? 1.0 / dist : 1.0;
             kx += (dist > 1e-4 ? dx * inv : 1.0) * push;
             kz += (dist > 1e-4 ? dz * inv : 0.0) * push;
-            if (kx > -0.546 && kx < 0.546 && kz > -0.286 && kz < 0.296) {
-              kz = 0.298;
+            if (kx > -0.534 && kx < 0.534 && kz > -0.274 && kz < 0.284) {
+              kz = 0.286;
             }
           }
         }
@@ -1960,16 +2202,16 @@ class OldWorldIllustrationApp {
   }
 
   private _buildDuckweedAndBobber(): void {
-    // 1. Delicate 3.6mm Botanical Floating Duckweed Sprinkles in 4 Natural Colonies + Soft Underwater Drop-Shadows!
-    const padGeo = new THREE.CylinderGeometry(0.0036, 0.0030, 0.0014, 8);
+    // 1. Multi-Scale Botanical Floating Duckweed Colonies (mother pads + clustered micro-sprouts matching @lifelikeone!)
+    const padGeo = new THREE.CylinderGeometry(0.0036, 0.0030, 0.0013, 10);
 
-    const padMat = this._makeGouacheMaterial({ kind: 7, color: 0x8fb334 });
+    const padMat = this._makeGouacheMaterial({ kind: 7, color: 0x95bc34 });
     const colonies: [number, number, number, number][] = [
       // [cx, cz, spread, count]
-      [-0.142, 0.372, 0.072, 48], // Main colony around & left of bobber
-      [ 0.032, 0.525, 0.066, 46], // Foreground bottom-right colony
-      [-0.432, 0.262, 0.044, 24], // Hugging wet front-left CTRL chassis corner (clear of z=0.238 wall!)
-      [ 0.242, 0.262, 0.056, 28], // Upper-right chassis waterline colony
+      [-0.138, 0.388, 0.082, 74], // Lush drifting raft around & below red bobber
+      [ 0.048, 0.525, 0.076, 72], // Rich foreground bottom-right duckweed raft
+      [-0.428, 0.260, 0.046, 28], // Hugging wet front-left CTRL chassis corner
+      [ 0.248, 0.260, 0.058, 34], // Upper-right chassis waterline colony
     ];
 
     let dSeed = 31337;
@@ -1981,21 +2223,20 @@ class OldWorldIllustrationApp {
     for (const [cx, cz, spread, cnt] of colonies) {
       for (let i = 0; i < cnt; i++) {
         const ang = dRand() * Math.PI * 2;
-        const rad = Math.pow(dRand(), 0.68) * spread;
-        let px = cx + Math.cos(ang) * rad;
-        let pz = cz + Math.sin(ang) * rad * 0.80;
-        const sc = 0.62 + dRand() * 0.64;
+        const rad = Math.pow(dRand(), 0.72) * spread;
+        const px = cx + Math.cos(ang) * rad;
+        const pz = cz + Math.sin(ang) * rad * 0.82;
+        // Mix 4.2mm mother pads with delicate 1.9mm..2.8mm micro-sprouts!
+        const sc = i % 3 === 0 ? 0.85 + dRand() * 0.42 : 0.44 + dRand() * 0.44;
 
-        // Enforce strict keep-out from widened chassis [-0.498..+0.498] x [-0.238..+0.248], ankles (-0.22, 0.26), & bobber (-0.105, 0.375)
         if (px > -0.498 && px < 0.498 && pz > -0.238 && pz < 0.248) continue;
         if (Math.hypot(px - (-0.220), pz - 0.262) < 0.034) continue;
-        if (Math.hypot(px - (-0.105), pz - 0.375) < 0.017) continue;
+        if (Math.hypot(px - (-0.105), pz - 0.375) < 0.016) continue;
 
-        // Enforce pairwise non-overlapping spacing between every floating duckweed pad (zero disc intersection!)
-        const myRad = 0.0042 * sc;
+        const myRad = 0.0039 * sc;
         let overlaps = false;
         for (const other of this.duckweeds) {
-          const minSep = myRad + 0.0042 * other.scale + 0.0018;
+          const minSep = myRad + 0.0039 * other.scale + 0.0010;
           if (Math.hypot(px - other.baseX, pz - other.baseZ) < minSep) {
             overlaps = true;
             break;
@@ -2006,8 +2247,13 @@ class OldWorldIllustrationApp {
         this.duckweeds.push({
           baseX: px,
           baseZ: pz,
+          offX: 0,
+          offZ: 0,
+          vx: 0,
+          vz: 0,
           scale: sc,
           rotY: dRand() * Math.PI * 2,
+          spinVel: 0,
           phase: dRand() * Math.PI * 2,
         });
       }
@@ -2074,32 +2320,6 @@ class OldWorldIllustrationApp {
     this.fishingLine = fishingLine;
     this.scene.add(fishingLine);
 
-    // 3. Soft Underwater Drop-Shadow Planes for Hero Kohaku Koi & Secondary Sanke Koi!
-    const koiShadowGeo = new THREE.PlaneGeometry(0.075, 0.21);
-    koiShadowGeo.rotateX(-Math.PI * 0.5);
-    this.koiHeroShadow = new THREE.Mesh(
-      koiShadowGeo,
-      new THREE.ShaderMaterial({
-        vertexShader: DROP_SHADOW_VERT,
-        fragmentShader: DROP_SHADOW_FRAG,
-        uniforms: { uOpacity: { value: 0.48 } },
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    this.koiSubShadow = new THREE.Mesh(
-      koiShadowGeo,
-      new THREE.ShaderMaterial({
-        vertexShader: DROP_SHADOW_VERT,
-        fragmentShader: DROP_SHADOW_FRAG,
-        uniforms: { uOpacity: { value: 0.38 } },
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    this.koiSubShadow.scale.setScalar(0.68);
-    this.scene.add(this.koiHeroShadow, this.koiSubShadow);
-
     // 4. Sculpted Hand-Woven Golden Straw Sun-Hat (`kind: 9`) with Matte Indigo Grosgrain Ribbon (`kind: 5`)
     //    resting cleanly ON TOP of the SDF-leveled Moss Plateau (y=0.0374) with gentle organic brim wave!
     const hatGroup = new THREE.Group();
@@ -2162,11 +2382,157 @@ class OldWorldIllustrationApp {
     this.scene.add(hatGroup);
   }
 
+  private _initLivingKoiSchool(): void {
+    // 4-Koi Wide-Radius Pond Ecosystem inspired frame-by-frame by @lifelikeone:
+    //   Every circuit uses sweeping >=0.23m turn radii so fish spines form poised, regal calligraphic S/C-curves (ZERO tight hairpin folds!):
+    //   0: Hero Kohaku (scale 1.00) — glides in from front-left, hovers & sculls wide fan pectoral fins beside the red bobber,
+    //      parts the duckweed raft, sweeps out right, and loops serenely around the pond!
+    //   1: Right Companion Kohaku (scale 0.86) — cruises upward along the right duckweed & sunken keycap field (@lifelikeone step_6_shot_1)!
+    //   2: Petite Foot-Ripple Sanke (scale 0.56) — weaves a smooth oval right past DeepSeek娘's dangling foot ripples!
+    //   3: Tranquil Golden Yamabuki (scale 0.50) — patrols the upper-right sunlit sunken keycaps (@lifelikeone step_60_shot_1)!
+    const specs: {
+      id: string;
+      variant: "Koi_Kohaku" | "Koi_Sanke" | "Koi_Yamabuki";
+      scale: number;
+      depthY: number;
+      baseSpeed: number;
+      startFrac: number;
+      inspectsBobber: boolean;
+      pts: [number, number][];
+    }[] = [
+      {
+        id: "hero_kohaku",
+        variant: "Koi_Kohaku",
+        scale: 1.00,
+        depthY: -0.0230,
+        baseSpeed: 0.055,
+        startFrac: 0.08,
+        inspectsBobber: true,
+        pts: [
+          [-0.58, 0.525],
+          [-0.36, 0.418],
+          [-0.156, 0.392], // Gentle sinuous S-approach & pectoral scull beside red bobber (-0.105, 0.375)
+          [0.015, 0.468],
+          [0.205, 0.558],
+          [0.375, 0.495],
+          [0.325, 0.365],
+          [0.095, 0.315],
+          [-0.165, 0.322],
+          [-0.445, 0.375],
+        ],
+      },
+      {
+        id: "right_kohaku",
+        variant: "Koi_Kohaku",
+        scale: 0.85,
+        depthY: -0.0265,
+        baseSpeed: 0.049,
+        startFrac: 0.20,
+        inspectsBobber: false,
+        pts: [
+          [0.065, 0.625],
+          [0.235, 0.565],
+          [0.345, 0.435],
+          [0.265, 0.318],
+          [0.065, 0.348],
+          [-0.035, 0.495],
+        ],
+      },
+      {
+        id: "feet_sanke",
+        variant: "Koi_Sanke",
+        scale: 0.56,
+        depthY: -0.0205,
+        baseSpeed: 0.060,
+        startFrac: 0.24,
+        inspectsBobber: false,
+        pts: [
+          [-0.475, 0.445],
+          [-0.315, 0.328],
+          [-0.155, 0.308], // Graceful wide arc right outside DeepSeek娘's foot ripples!
+          [-0.045, 0.368],
+          [-0.145, 0.488],
+          [-0.345, 0.515],
+        ],
+      },
+      {
+        id: "upper_yamabuki",
+        variant: "Koi_Yamabuki",
+        scale: 0.50,
+        depthY: -0.0225,
+        baseSpeed: 0.048,
+        startFrac: 0.58,
+        inspectsBobber: false,
+        pts: [
+          [0.225, 0.285],
+          [0.425, 0.288],
+          [0.565, 0.365],
+          [0.515, 0.485],
+          [0.335, 0.465],
+          [0.195, 0.368],
+        ],
+      },
+    ];
+
+    for (let idx = 0; idx < specs.length; idx++) {
+      const sp = specs[idx];
+      const curvePts = sp.pts.map(([x, z]) => new THREE.Vector3(x, sp.depthY, z));
+      const curve = new THREE.CatmullRomCurve3(curvePts, true, "centripetal", 0.5);
+      const loopLength = curve.getLength();
+      const arcDist = sp.startFrac * loopLength;
+      const segLen = (0.202 * sp.scale) / 7.0;
+
+      const backbone: THREE.Vector3[] = [];
+      const spineUniforms: THREE.Vector4[] = [];
+      for (let j = 0; j < 8; j++) {
+        const dBack = (((arcDist - j * segLen) % loopLength) + loopLength) % loopLength;
+        const pt = curve.getPointAt(dBack / loopLength);
+        backbone.push(pt.clone());
+        spineUniforms.push(new THREE.Vector4(pt.x, pt.y, pt.z, sp.scale));
+      }
+
+      const tan0 = curve.getTangentAt(sp.startFrac);
+      const heading0 = Math.atan2(tan0.x, tan0.z);
+
+      this.koiActors.push({
+        id: sp.id,
+        variant: sp.variant,
+        scale: sp.scale,
+        baseDepthY: sp.depthY,
+        baseSpeed: sp.baseSpeed,
+        inspectsBobber: sp.inspectsBobber,
+        curve,
+        loopLength,
+        arcDist,
+        speed: sp.baseSpeed * 0.75,
+        thrust: 0.45,
+        kickTimer: 0.6 + idx * 0.85,
+        kickDuration: 0.38,
+        bobberCooldown: 0,
+        curiosityBrake: 0,
+        tailPhase: idx * 2.1,
+        pecPhase: idx * 1.7,
+        tailAmpSmooth: 0.45,
+        glideSmooth: 0.55,
+        bankRoll: 0,
+        prevHeading: heading0,
+        backbone,
+        spineUniforms,
+        motionUniform: new THREE.Vector4(idx * 2.1, idx * 1.7, 0.55, 0),
+        mesh: null,
+        mat: null,
+      });
+    }
+  }
+
   private _loadBlenderSculptedAssets(): void {
     const loader = new GLTFLoader();
 
-    // 1. Load `old_world_living_assets.glb?v=ow4` (SDF-clean Zero-Clipping Botanical Moss, Sculpted 3D Koi & Vintage Switches!)
-    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow4", (gltf) => {
+    // 1. Load `old_world_living_assets.glb?v=ow9` (3-Variant Streamlined Nishikigoi + Outward-Wound Fan Pectoral & Butterfly Veil-Fins!)
+    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow9", (gltf) => {
+      const koiProtoGeos = new Map<string, THREE.BufferGeometry>();
+      let sharedKoiTex: THREE.Texture | null = null;
+
       gltf.scene.traverse((obj) => {
         if (!(obj as THREE.Mesh).isMesh) return;
         const m = obj as THREE.Mesh;
@@ -2175,7 +2541,6 @@ class OldWorldIllustrationApp {
           const mossGeo = m.geometry.clone();
           const colAttr = mossGeo.getAttribute("color");
           if (colAttr) {
-            // Copy RGB (AO, SunTip, HueJitter) + W=1.0 into `aMossData` so custom GLSL reads it cleanly without color macro clash!
             const n = colAttr.count;
             const mossArr = new Float32Array(n * 4);
             for (let vi = 0; vi < n; vi++) {
@@ -2189,31 +2554,61 @@ class OldWorldIllustrationApp {
           const mossMat = this._makeGouacheMaterial({ kind: 2 });
           const mossMesh = new THREE.Mesh(mossGeo, mossMat);
           this.scene.add(mossMesh);
-        } else if (m.name === "Koi_Kohaku" || m.name === "Koi_Sanke") {
+        } else if (
+          m.name === "Koi_Kohaku" ||
+          m.name === "Koi_Sanke" ||
+          m.name === "Koi_Yamabuki"
+        ) {
           const stdMat = m.material as THREE.MeshStandardMaterial;
-          const koiTex = stdMat?.map ?? null;
-          const isHero = m.name === "Koi_Kohaku";
-          const koiMat = this._makeGouacheMaterial({
-            kind: 4,
-            map: koiTex,
-            koiSpeed: isHero ? 4.8 : 5.6,
-            koiPhase: isHero ? 0.0 : 2.2,
-            doubleSide: true,
-          });
-          const koiMesh = new THREE.Mesh(m.geometry.clone(), koiMat);
-          const kScale = isHero ? 1.24 : 0.84;
-          // 5-Stratum Pond Sandwich: Koi spans y in [-0.005, -0.029] -> 100% below bobber/water (0.000) & >=11mm above all sunken keycaps (-0.040)!
-          koiMesh.scale.set(kScale, kScale * 0.70, kScale);
-          koiMesh.position.y = -0.0175;
-          this.scene.add(koiMesh);
-          if (isHero) this.koiHero = koiMesh;
-          else this.koiSub = koiMesh;
+          if (stdMat?.map && !sharedKoiTex) {
+            sharedKoiTex = stdMat.map;
+            sharedKoiTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+          }
+          const kGeo = m.geometry.clone();
+          const posAttr = kGeo.getAttribute("position");
+          // Read pure 32-bit IEEE float `(finKind, finDist)` from `TEXCOORD_1` (`uv1`), 100% immune to sRGB gamma or COLOR_0 synthesis!
+          const rigUvAttr = kGeo.getAttribute("uv1") ?? kGeo.getAttribute("uv2");
+          const n = posAttr.count;
+          const rigArr = new Float32Array(n * 4);
+          for (let vi = 0; vi < n; vi++) {
+            // Exact 32-bit axial spine fraction: +0.0820 (snout tip) -> -0.1200 (caudal veil-tail tip, span = 0.2020m!)
+            const lz = posAttr.getZ(vi);
+            const spineFrac = THREE.MathUtils.clamp((0.0820 - lz) / 0.2020, 0.0, 1.0);
+            const finKind = rigUvAttr ? rigUvAttr.getX(vi) : 0.0;
+            const finDist = rigUvAttr ? THREE.MathUtils.clamp(rigUvAttr.getY(vi), 0.0, 1.0) : 0.0;
+            rigArr[vi * 4 + 0] = spineFrac;
+            rigArr[vi * 4 + 1] = finKind;
+            rigArr[vi * 4 + 2] = finDist;
+            rigArr[vi * 4 + 3] = 1.0;
+          }
+          kGeo.setAttribute("aKoiRig", new THREE.BufferAttribute(rigArr, 4));
+          koiProtoGeos.set(m.name, kGeo);
         } else if (m.name === "Switch_Housing_Proto") {
           this.switchHousingProto = m.geometry.clone();
         } else if (m.name === "Switch_Stem_Proto") {
           this.switchStemProto = m.geometry.clone();
         }
       });
+
+      // Instantiate all 4 living pond koi on their closed spline circuits!
+      for (const actor of this.koiActors) {
+        const proto = koiProtoGeos.get(actor.variant) ?? koiProtoGeos.get("Koi_Kohaku");
+        if (!proto) continue;
+        const koiMat = this._makeGouacheMaterial({
+          kind: 4,
+          map: sharedKoiTex,
+          koiSpine: actor.spineUniforms,
+          koiMotion: actor.motionUniform,
+          transparent: true,
+          doubleSide: true,
+        });
+        const koiMesh = new THREE.Mesh(proto, koiMat);
+        koiMesh.frustumCulled = false;
+        koiMesh.renderOrder = 6;
+        this.scene.add(koiMesh);
+        actor.mesh = koiMesh;
+        actor.mat = koiMat;
+      }
 
       // Mount detailed 3D vintage cream-ivory tactile switches into all 5 missing-keycap wells!
       if (this.switchHousingProto && this.switchStemProto) {
@@ -2394,11 +2789,22 @@ class OldWorldIllustrationApp {
         }
       }
 
-      // Clicking open water ripples the bobber gently
+      // Clicking open water ripples the bobber AND playfully startles any nearby koi into a crisp tail-flick dart!
       const waterHits = this.raycaster.intersectObject(this.waterMesh, false);
       if (waterHits.length > 0) {
+        const hitPt = waterHits[0].point;
         this.sound.playKeyThockAndRipple(0.5, true);
         this.bitePulse = 0.85;
+        for (const koi of this.koiActors) {
+          const head = koi.backbone[0];
+          if (Math.hypot(head.x - hitPt.x, head.z - hitPt.z) < 0.19) {
+            koi.thrust = 1.35;
+            koi.curiosityBrake = 0;
+            koi.bobberCooldown = 3.5;
+            koi.kickDuration = 0.52;
+            koi.kickTimer = 2.4;
+          }
+        }
       }
     });
 
@@ -2569,54 +2975,234 @@ class OldWorldIllustrationApp {
       this._tmpToeR.z - toeSwingR * 0.025,
     );
 
-    // 3. Swimming Sculpted 3D Koi Choreography + Underwater Drop-Shadows (5-Stratum Zero-Clipping!)
-    //    Hero Kohaku Koi glides at y = -0.0175 along a foreground arc (hz >= 0.402 near bobber z=0.375 -> zero bobber/line intersection!)
-    const heroLoop = ((now * 0.072) % 1.0);
-    const hx = THREE.MathUtils.lerp(-0.46, 0.34, heroLoop);
-    const hz = 0.448 - Math.sin(heroLoop * Math.PI) * 0.044 + Math.sin(heroLoop * Math.PI * 2.0) * 0.010;
-    const hNext = Math.min(1.0, heroLoop + 0.005);
-    const hx2 = THREE.MathUtils.lerp(-0.46, 0.34, hNext);
-    const hz2 = 0.448 - Math.sin(hNext * Math.PI) * 0.044 + Math.sin(hNext * Math.PI * 2.0) * 0.010;
-    const heroYaw = Math.atan2(hx2 - hx, hz2 - hz);
+    // 3. Biomechanical 4-Koi Swimming Ecosystem:
+    //    - Closed C2 Catmull-Rom pond circuits (ZERO teleportation!)
+    //    - Authentic Kick-and-Glide cadence (pulsed tail kicks -> silky spread-pectoral momentum glides!)
+    //    - Curiosity hover & pectoral sculling beside the red bobber (-0.105, 0.375)
+    //    - 8-Joint inextensible follow-the-leader backbone + carangiform travelling muscle wave!
+    let koiNearBob = 0;
+    for (let ki = 0; ki < this.koiActors.length; ki++) {
+      const koi = this.koiActors[ki];
 
-    if (this.koiHero) {
-      this.koiHero.position.set(hx, -0.0175, hz);
-      this.koiHero.rotation.set(0, heroYaw, 0);
+      if (koi.bobberCooldown > 0) {
+        koi.bobberCooldown = Math.max(0, koi.bobberCooldown - dt);
+      }
+
+      const headNow = koi.backbone[0];
+      const distBob = Math.hypot(headNow.x - (-0.105), headNow.z - 0.375);
+
+      if (koi.inspectsBobber) {
+        koiNearBob = Math.max(koiNearBob, Math.exp(-Math.pow(distBob / 0.068, 2.0)));
+        if (distBob < 0.088 && koi.bobberCooldown <= 0 && koi.curiosityBrake < 0.05) {
+          // Enter serene 1.7s curiosity pause & pectoral sculling inspection right beside the bobber!
+          koi.curiosityBrake = 0.78;
+          koi.bobberCooldown = 7.5;
+          koi.kickDuration = 0;
+          koi.kickTimer = 1.65;
+        }
+      }
+
+      if (koi.curiosityBrake > 0) {
+        koi.curiosityBrake = Math.max(0, koi.curiosityBrake - dt * 0.46);
+        if (koi.curiosityBrake <= 0.04) {
+          // Finish inspecting bobber -> graceful tail-flick burst away through the duckweed!
+          koi.curiosityBrake = 0;
+          koi.thrust = 1.08;
+          koi.kickDuration = 0.48;
+          koi.kickTimer = 2.6;
+        }
+      }
+
+      // Natural Nishikigoi Kick -> Glide state rhythm
+      koi.kickTimer -= dt;
+      if (koi.kickTimer <= 0 && koi.curiosityBrake < 0.15) {
+        koi.kickDuration = 0.36 + ((ki * 0.13) % 0.22);
+        koi.kickTimer = 2.1 + ((ki * 0.73 + Math.sin(now * 0.7 + ki)) * 0.5 + 0.5) * 1.6;
+      }
+      if (koi.kickDuration > 0) {
+        koi.kickDuration -= dt;
+        koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.96, 1 - Math.exp(-dt * 11.0));
+      } else {
+        // Exponentially relax thrust into a tranquil low-drag glide!
+        koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.14, 1 - Math.exp(-dt * 1.85));
+      }
+
+      let targetSpeed =
+        koi.baseSpeed * (0.38 + 0.96 * koi.thrust) * (1.0 - koi.curiosityBrake * 0.74);
+
+      // Polite school spacing: gently yield if another koi's body is directly ahead along our path (zero koi-to-koi 3D mesh overlap!)
+      const uAhead = ((koi.arcDist + 0.085 * koi.scale) % koi.loopLength) / koi.loopLength;
+      koi.curve.getPointAt(uAhead, this._koiPtTmp);
+      for (let kj = 0; kj < this.koiActors.length; kj++) {
+        if (kj === ki) continue;
+        const other = this.koiActors[kj];
+        const minClear = 0.095 * (koi.scale + other.scale);
+        for (const bj of [0, 3, 6]) {
+          const op = other.backbone[bj];
+          const dPair = Math.hypot(this._koiPtTmp.x - op.x, this._koiPtTmp.z - op.z);
+          if (dPair < minClear) {
+            targetSpeed *= THREE.MathUtils.clamp((dPair / minClear) * 0.45, 0.12, 1.0);
+          }
+        }
+      }
+
+      koi.speed = THREE.MathUtils.lerp(koi.speed, targetSpeed, 1 - Math.exp(-dt * 4.6));
+
+      koi.arcDist = (koi.arcDist + koi.speed * dt) % koi.loopLength;
+      const uNorm = koi.arcDist / koi.loopLength;
+      koi.curve.getPointAt(uNorm, this._koiPtTmp);
+      koi.curve.getTangentAt(uNorm, this._koiTanTmp);
+
+      const depthBob = Math.sin(now * 1.15 + ki * 1.9) * 0.0011 + koi.curiosityBrake * 0.0020;
+      const newHeadY = koi.baseDepthY + depthBob;
+
+      // Smooth turn banking roll from angular yaw rate
+      const heading = Math.atan2(this._koiTanTmp.x, this._koiTanTmp.z);
+      let dYaw = heading - koi.prevHeading;
+      if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      koi.prevHeading = heading;
+      const targetBank = THREE.MathUtils.clamp((dYaw / Math.max(0.004, dt)) * 0.11, -0.24, 0.24);
+      koi.bankRoll = THREE.MathUtils.lerp(koi.bankRoll, targetBank, 1 - Math.exp(-dt * 6.5));
+
+      // Advance biomechanical fin & spine wave phases — always preserve a supple living S-posture even during slow glides!
+      koi.tailAmpSmooth = THREE.MathUtils.lerp(
+        koi.tailAmpSmooth,
+        0.52 + 0.58 * koi.thrust,
+        1 - Math.exp(-dt * 6.0),
+      );
+      const targetGlide = THREE.MathUtils.clamp(1.05 - koi.thrust * 0.88 + koi.curiosityBrake * 0.55, 0.0, 1.0);
+      koi.glideSmooth = THREE.MathUtils.lerp(koi.glideSmooth, targetGlide, 1 - Math.exp(-dt * 5.5));
+
+      koi.tailPhase += dt * (1.85 + 4.95 * koi.thrust);
+      koi.pecPhase += dt * (2.4 + 2.8 * koi.glideSmooth);
+
+      // Update 8-joint inextensible follow-the-leader backbone with anatomical max-bend-angle clamp (<=12.5 deg/joint)!
+      const segLen = (0.204 * koi.scale) / 7.0;
+      koi.backbone[0].set(this._koiPtTmp.x, newHeadY, this._koiPtTmp.z);
+      let prevSegAng = heading + Math.PI; // points backward from head along -tangent
+      const MAX_JOINT_BEND = 0.22;
+      for (let j = 1; j < 8; j++) {
+        const prev = koi.backbone[j - 1];
+        const cur = koi.backbone[j];
+        const dx = cur.x - prev.x;
+        const dz = cur.z - prev.z;
+        let segAng = Math.hypot(dx, dz) > 1e-5 ? Math.atan2(dx, dz) : prevSegAng;
+        let dAng = segAng - prevSegAng;
+        if (dAng > Math.PI) dAng -= Math.PI * 2;
+        if (dAng < -Math.PI) dAng += Math.PI * 2;
+        dAng = THREE.MathUtils.clamp(dAng, -MAX_JOINT_BEND, MAX_JOINT_BEND);
+        segAng = prevSegAng + dAng;
+        prevSegAng = segAng;
+
+        cur.x = prev.x + Math.sin(segAng) * segLen;
+        cur.z = prev.z + Math.cos(segAng) * segLen;
+        cur.y = THREE.MathUtils.lerp(cur.y, prev.y - 0.00018 * j, 1 - Math.exp(-dt * 12.0));
+      }
+
+      // Superimpose supple carangiform travelling propulsive wave perpendicular to the curved backbone!
+      for (let j = 0; j < 8; j++) {
+        const s = j / 7.0;
+        const pA = koi.backbone[Math.max(0, j - 1)];
+        const pB = koi.backbone[Math.min(7, j + 1)];
+        let txJ = pA.x - pB.x;
+        let tzJ = pA.z - pB.z;
+        const tLen = Math.hypot(txJ, tzJ);
+        if (tLen > 1e-5) {
+          txJ /= tLen;
+          tzJ /= tLen;
+        } else {
+          txJ = 0;
+          tzJ = 1;
+        }
+        // Right normal perpendicular to local backbone tangent
+        const nxJ = tzJ;
+        const nzJ = -txJ;
+
+        // Carangiform envelope: steady head around gill pivot (s=0.18), supple posterior S-curve & flowing forked veil-tail!
+        const headRecoil = (0.18 - Math.min(0.18, s)) * 0.012;
+        const bodyWhip = Math.pow(Math.max(0.0, s - 0.14) / 0.86, 1.62) * 0.029;
+        const waveLat =
+          Math.sin(s * 4.75 - koi.tailPhase) *
+          (headRecoil + bodyWhip) *
+          koi.scale *
+          koi.tailAmpSmooth;
+
+        koi.spineUniforms[j].set(
+          koi.backbone[j].x + nxJ * waveLat,
+          koi.backbone[j].y,
+          koi.backbone[j].z + nzJ * waveLat,
+          koi.scale,
+        );
+      }
+
+      koi.motionUniform.set(koi.tailPhase, koi.pecPhase, koi.glideSmooth, koi.bankRoll);
+
+      // Feed water surface wake & caudal tail-flick swirl uniforms
+      if (ki < 4) {
+        const shoulder = koi.spineUniforms[1];
+        const tailTip = koi.spineUniforms[7];
+        this.koiWakeUniforms[ki].set(
+          shoulder.x,
+          shoulder.z,
+          this._koiTanTmp.x * koi.speed,
+          this._koiTanTmp.z * koi.speed,
+        );
+        this.koiTailUniforms[ki].set(
+          tailTip.x,
+          tailTip.z,
+          THREE.MathUtils.clamp((koi.thrust - 0.35) * 1.35, 0.0, 1.0),
+          koi.scale,
+        );
+      }
     }
-    this.koiHeroShadow.position.set(hx + 0.014, -0.0795, hz - 0.010);
-    this.koiHeroShadow.rotation.y = heroYaw;
-    (this.waterMat.uniforms.uKoiMain.value as THREE.Vector2).set(hx, hz);
 
-    const distKoiToBobber = Math.hypot(hx - (-0.105), hz - 0.375);
-    const koiNearBob = Math.exp(-Math.pow(distKoiToBobber / 0.065, 2.0));
-
-    // Secondary Smaller Sanke Koi glides at y = -0.0185 along z >= 0.305 (well clear of z=0.238 chassis wall & sunken keycaps!)
-    const subLoop = ((now * 0.088 + 0.42) % 1.0);
-    const sx = THREE.MathUtils.lerp(-0.02, 0.56, subLoop);
-    const sz = 0.312 + Math.sin(subLoop * Math.PI * 1.5) * 0.024;
-    const sNext = Math.min(1.0, subLoop + 0.005);
-    const sx2 = THREE.MathUtils.lerp(-0.02, 0.56, sNext);
-    const sz2 = 0.312 + Math.sin(sNext * Math.PI * 1.5) * 0.024;
-    const subYaw = Math.atan2(sx2 - sx, sz2 - sz);
-
-    if (this.koiSub) {
-      this.koiSub.position.set(sx, -0.0185, sz);
-      this.koiSub.rotation.set(0, subYaw, 0);
-    }
-    this.koiSubShadow.position.set(sx + 0.012, -0.0795, sz - 0.009);
-    this.koiSubShadow.rotation.y = subYaw;
-
-    // 4. Floating Duckweed Pads subtly bob & part gently as the Hero Koi passes beneath!
+    // 4. Momentum-Driven Fluid Duckweed Drift & Swirl Advection as Koi Nose & Flick Through Duckweed Colonies!
     for (let i = 0; i < this.duckweeds.length; i++) {
       const dw = this.duckweeds[i];
-      const dxK = dw.baseX - hx;
-      const dzK = dw.baseZ - hz;
-      const dK = Math.hypot(dxK, dzK);
-      const partPush = Math.exp(-Math.pow(dK / 0.058, 2.0)) * 0.0085;
-      const invD = dK > 1e-4 ? 1.0 / dK : 0.0;
+      const curX = dw.baseX + dw.offX;
+      const curZ = dw.baseZ + dw.offZ;
 
-      const wx = dw.baseX + dxK * invD * partPush + Math.sin(now * 1.3 + dw.phase) * 0.0014;
-      const wz = dw.baseZ + dzK * invD * partPush + Math.cos(now * 1.1 + dw.phase) * 0.0012;
+      for (let ki = 0; ki < this.koiActors.length; ki++) {
+        const koi = this.koiActors[ki];
+        // Check nose/shoulder & tail-whip fluid push
+        for (const jIdx of [1, 6]) {
+          const kp = koi.spineUniforms[jIdx];
+          const dxK = curX - kp.x;
+          const dzK = curZ - kp.z;
+          const rad = (jIdx === 1 ? 0.048 : 0.042) * koi.scale;
+          const dK = Math.hypot(dxK, dzK);
+          if (dK < rad * 1.8 && dK > 1e-4) {
+            const influence = Math.exp(-Math.pow(dK / rad, 2.0));
+            const pushMag = (0.045 + koi.speed * 1.45) * influence * (jIdx === 6 ? 0.75 + koi.thrust * 0.6 : 1.0);
+            dw.vx += (dxK / dK) * pushMag * dt * 7.5;
+            dw.vz += (dzK / dK) * pushMag * dt * 7.5;
+            // Subtle Karman vortex spin imparted to duckweed leaves as koi brushes past!
+            const cross = dxK * this.koiWakeUniforms[ki].w - dzK * this.koiWakeUniforms[ki].z;
+            dw.spinVel += Math.sign(cross) * influence * (0.8 + koi.speed * 18.0) * dt * 6.0;
+          }
+        }
+      }
+
+      // Gentle spring-back tether to colony home + viscous water drag
+      dw.vx += -dw.offX * 1.45 * dt;
+      dw.vz += -dw.offZ * 1.45 * dt;
+      const drag = Math.exp(-dt * 2.35);
+      dw.vx *= drag;
+      dw.vz *= drag;
+      dw.spinVel *= Math.exp(-dt * 2.6);
+
+      dw.offX = THREE.MathUtils.clamp(dw.offX + dw.vx * dt, -0.048, 0.048);
+      dw.offZ = THREE.MathUtils.clamp(dw.offZ + dw.vz * dt, -0.048, 0.048);
+      dw.rotY += dw.spinVel * dt;
+
+      let wx = dw.baseX + dw.offX + Math.sin(now * 1.3 + dw.phase) * 0.0014;
+      let wz = dw.baseZ + dw.offZ + Math.cos(now * 1.1 + dw.phase) * 0.0012;
+      // Never let an advected duckweed pad drift inside the front chassis wall (z <= 0.246)!
+      if (wx > -0.498 && wx < 0.498 && wz > -0.238 && wz < 0.246) {
+        wz = 0.246;
+        dw.vz = Math.max(0, dw.vz);
+      }
       const wy = 0.0008 + Math.sin(now * 2.1 + dw.phase) * 0.0005;
 
       this._dummy.position.set(wx, wy, wz);
@@ -2669,14 +3255,24 @@ class OldWorldIllustrationApp {
     (this.fishingLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
 
     // 6. Execute 5-Pass Living Illustration Render Pipeline (with Real-Time 2048x2048 Sun Shadow Depth Pass!)
+    const setKoiRenderState = (visible: boolean, alphaBlend: boolean) => {
+      for (let k = 0; k < this.koiActors.length; k++) {
+        const actor = this.koiActors[k];
+        if (actor.mesh) actor.mesh.visible = visible;
+        if (actor.mat) {
+          actor.mat.blending = alphaBlend ? THREE.NormalBlending : THREE.NoBlending;
+        }
+      }
+    };
+
     this.waterMesh.visible = false;
-    this.koiHeroShadow.visible = false;
-    this.koiSubShadow.visible = false;
+    this.duckweedInst.visible = false; // Exclude tiny 3.6mm surface duckweed discs from Pass 0 so sunken G/B keys get soft riverbed drop-shadows without sharp polka-dots!
     this.duckweedShadowInst.visible = false;
     if (this.sunkenShadowInst) this.sunkenShadowInst.visible = false;
     if (this.fishingLine) this.fishingLine.visible = false;
 
     // Pass 0: 2048x2048 Directional Sun Shadow Map (`uPassMode = 2.0`, bind `dummyShadowTex` to avoid WebGL2 feedback loop!)
+    setKoiRenderState(true, false);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
       this.gouacheMaterials[i].uniforms.uTime.value = now;
       this.gouacheMaterials[i].uniforms.uPassMode.value = 2.0;
@@ -2694,13 +3290,13 @@ class OldWorldIllustrationApp {
     }
     this.waterMat.uniforms.tSunShadow.value = liveShadowTex;
 
-    this.koiHeroShadow.visible = true;
-    this.koiSubShadow.visible = true;
+    this.duckweedInst.visible = true;
     this.duckweedShadowInst.visible = true;
     if (this.sunkenShadowInst) this.sunkenShadowInst.visible = true;
     if (this.fishingLine) this.fishingLine.visible = true;
 
-    // Pass A: Render Underwater + Dry World (without water surface) -> `underwaterTarget` (Color + Float DepthTexture!)
+    // Pass A: Render Underwater + Dry World (without water surface) -> `underwaterTarget` (opaque koi body + translucent rayed veil-fins!)
+    setKoiRenderState(true, true);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
       this.gouacheMaterials[i].uniforms.uPassMode.value = 0.0;
     }
@@ -2708,7 +3304,8 @@ class OldWorldIllustrationApp {
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
 
-    // Pass B: Render G-Buffer Normal + Crevice AO -> `normalAoTarget` (powers crisp crease outlines & 4-pass wipe!)
+    // Pass B: Render G-Buffer Normal + Crevice AO -> `normalAoTarget` (`NoBlending` so `clayShade` in `.a` writes verbatim!)
+    setKoiRenderState(true, false);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
       this.gouacheMaterials[i].uniforms.uPassMode.value = 1.0;
     }
@@ -2717,6 +3314,8 @@ class OldWorldIllustrationApp {
     this.renderer.render(this.scene, this.camera);
 
     // Pass C: Restore Gouache Shading + Enable Refractive Water Surface -> `sceneTarget` (4x MSAA!)
+    //         Hide underwater koi meshes in Pass C because `waterMesh` composites `underwaterTarget` cleanly with zero dry-alpha leak!
+    setKoiRenderState(false, false);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
       this.gouacheMaterials[i].uniforms.uPassMode.value = 0.0;
     }
