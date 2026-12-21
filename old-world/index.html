@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#eef1ec" />
     <meta
       name="description"
-      content="Old World // 旧世界 — 基于 Three.js 多通道水粉点画着色、法线墨线轮廓与屏幕空间水体折射的微缩活插画研习。"
+      content="Old World // 旧世界 — 基于 Three.js 多通道水粉笔触着色、实时软阴影与屏幕空间水体折射的微缩活插画研习。"
     />
     <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
     <title>旧世界 // Old World — Living Illustration Study · MHR</title>
@@ -29,11 +29,15 @@
           <span class="ow-sep" aria-hidden="true"></span>
           <span class="ow-provenance">
             <span class="ow-witness" aria-hidden="true"></span>
-            <span>OLD WORLD // 旧世界 · LIVING ILLUSTRATION</span>
+            <span>OLD WORLD // 旧世界</span>
           </span>
         </div>
 
         <div class="ow-top-right">
+          <button type="button" class="ow-action-link" id="ow-btn-wipe" aria-pressed="false">
+            过程扫掠
+          </button>
+          <span class="ow-sep" aria-hidden="true"></span>
           <button type="button" class="ow-action-link" id="ow-btn-frame" aria-pressed="false">
             画幅：全屏壁纸
           </button>
@@ -53,25 +57,6 @@
           <canvas id="ow-canvas" aria-label="旧世界苔藓机械键盘与锦鲤水景三维活插画"></canvas>
         </div>
       </main>
-
-      <footer class="ow-bottombar" aria-label="渲染通道与交互调校">
-        <div class="ow-telemetry">
-          <span class="ow-pip" aria-hidden="true"></span>
-          <span id="ow-status-text">敲击实体键盘或点按 3D 键帽与裸轴 · 实时触发轴体下压、浮漂涟漪与锦鲤游弋</span>
-        </div>
-
-        <div class="ow-pass-strip" role="group" aria-label="四通道渲染剖析">
-          <button type="button" class="ow-pass-btn is-active" data-pass="final">04 终版水粉</button>
-          <span class="ow-sep" aria-hidden="true"></span>
-          <button type="button" class="ow-pass-btn" data-pass="clay">03 素模遮蔽</button>
-          <span class="ow-sep" aria-hidden="true"></span>
-          <button type="button" class="ow-pass-btn" data-pass="normal">02 精雕法线</button>
-          <span class="ow-sep" aria-hidden="true"></span>
-          <button type="button" class="ow-pass-btn" data-pass="stipple">01 点画底纹</button>
-          <span class="ow-sep" aria-hidden="true"></span>
-          <button type="button" class="ow-pass-btn" data-pass="wipe">斜向过程扫掠</button>
-        </div>
-      </footer>
     </div>
 
     <button

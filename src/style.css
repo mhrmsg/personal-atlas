@@ -1738,8 +1738,8 @@ html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
   left: 50%;
 }
 .footer-meta {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   margin-top: 23px;
   color: var(--soft);
@@ -1748,18 +1748,24 @@ html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
   letter-spacing: 1px;
 }
 .interaction-hint {
+  justify-self: start;
   font-size: 12px;
   letter-spacing: 1.4px;
 }
 .journey-label {
+  justify-self: center;
   font-family: var(--serif);
   font-size: 12px;
   letter-spacing: 2px;
 }
 .coordinates {
-  font-family: var(--serif);
+  justify-self: end;
+  font-family: var(--sans);
   font-size: 12px;
   letter-spacing: 1.2px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  white-space: nowrap;
 }
 .loading {
   position: absolute;
