@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "node scripts/generate-projects.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/generate-projects.mjs && tsc --noEmit && vite build && node scripts/precompress-dist.mjs",
     "projects:generate": "node scripts/generate-projects.mjs",
     "check:city": "node scripts/verify-city.mjs",
     "check:experience": "node scripts/verify-experience.mjs",

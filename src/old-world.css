@@ -280,10 +280,113 @@ body[data-clean="true"] .ow-restore-clean:hover {
   }
 }
 
+/* 0ms Architectural Daylight Ruyao-Celadon Loading Veil (Zero Plastic Spinners) */
+.ow-boot-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 52% at 62% 20%, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, rgba(249, 251, 249, 0.92) 0%, rgba(226, 234, 230, 0.96) 100%);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.55s linear;
+}
+
+.ow-boot-loader.is-ready {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ow-boot-inner {
+  width: min(380px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ow-boot-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ow-boot-sub {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.ow-boot-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+#ow-boot-pct {
+  font-size: 30px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.ow-boot-unit {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.ow-boot-track {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.ow-boot-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ow-boot-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.07em;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-boot-stage {
+  color: var(--ink-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ow-stage-wrap,
   .ow-canvas-frame,
-  .ow-topbar {
+  .ow-topbar,
+  .ow-boot-loader,
+  .ow-boot-bar {
     transition: none;
   }
 }

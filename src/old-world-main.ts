@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /**
  * Old World // 旧世界 — Dedicated Wallpaper-Grade Three.js Living Illustration Study
@@ -289,6 +290,7 @@ const GOUACHE_VERT = /* glsl */ `
   varying vec3 vVertCol;
   varying vec3 vKoiRig;
 
+  #if KIND_ID == 4
   vec3 getKoiSpineJoint(int idx) {
     if (idx <= 0) return uKoiSpine[0].xyz;
     if (idx == 1) return uKoiSpine[1].xyz;
@@ -312,7 +314,6 @@ const GOUACHE_VERT = /* glsl */ `
     vec3 p1 = getKoiSpineJoint(i1);
     vec3 p2 = getKoiSpineJoint(i2);
     vec3 p3 = getKoiSpineJoint(i3);
-    // Smooth Catmull-Rom spline interpolation along the 8-joint follow-the-leader backbone!
     float t2 = t * t;
     float t3 = t2 * t;
     return 0.5 * (
@@ -322,6 +323,7 @@ const GOUACHE_VERT = /* glsl */ `
       (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
     );
   }
+  #endif
 
   void main() {
     vUv = uv;
@@ -341,8 +343,8 @@ const GOUACHE_VERT = /* glsl */ `
     #include <skinning_vertex>
     #include <skinnormal_vertex>
 
-    // True Biomechanical Path-Following Spine & Articulated Veil-Fins for Sculpted 3D Nishikigoi (uKind == 4)!
-    if (uKind > 3.5 && uKind < 4.5) {
+    #if KIND_ID == 4
+      // True Biomechanical Path-Following Spine & Articulated Veil-Fins for Sculpted 3D Nishikigoi!
       float spineFrac = clamp(aKoiRig.x, 0.0, 1.0);
       float finKind   = aKoiRig.y;
       float finDist   = clamp(aKoiRig.z, 0.0, 1.0);
@@ -372,7 +374,6 @@ const GOUACHE_VERT = /* glsl */ `
       float dAxial = 0.0;
 
       if (finKind > 0.55 && finKind < 0.85) {
-        // Wide Rounded Pectoral & Pelvic Oar-Fins: spread wide like watercolor fans during glides/hover, sculling gently!
         float side = lx >= 0.0 ? 1.0 : -1.0;
         float scullWave = sin(pecPhase + side * 1.05 - finDist * 1.45);
         float sweepAngle = mix(-0.22, 0.20, glideAmt) + scullWave * (0.08 + 0.20 * glideAmt);
@@ -384,11 +385,9 @@ const GOUACHE_VERT = /* glsl */ `
         dAxial = outDist * spreadBoost * sa;
         ly += sin(pecPhase + side * 1.05 - finDist * 1.9) * 0.0034 * finDist * (0.28 + 0.72 * glideAmt);
       } else if (finKind > 0.20 && finKind < 0.50) {
-        // Flowing Ribbon Dorsal Ridge Fin: secondary delayed silk sway!
         float dorsalLag = sin(spineFrac * 4.4 - tailPhase - finDist * 1.30);
         lx += dorsalLag * 0.0044 * finDist;
       } else if (finKind >= 0.85) {
-        // Deeply-Forked Gossamer Caudal Veil-Tail: fluid 3D silk billow & feathering roll!
         float veilBillow = sin(spineFrac * 4.8 - tailPhase - finDist * 1.65 + abs(lx) * 22.0);
         ly += veilBillow * 0.0036 * finDist;
         lx += veilBillow * 0.0032 * (finDist * finDist);
@@ -400,20 +399,20 @@ const GOUACHE_VERT = /* glsl */ `
       vNormalV = normalize((viewMatrix * vec4(vNormalW, 0.0)).xyz);
       gl_Position = projectionMatrix * viewMatrix * vec4(worldKoi, 1.0);
       return;
-    }
-
-    vec4 worldPos4 = modelMatrix * vec4(transformed, 1.0);
-    #ifdef USE_INSTANCING
-      worldPos4 = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-      mat3 instMat3 = mat3(modelMatrix * instanceMatrix);
-      vNormalW = normalize(instMat3 * objectNormal);
     #else
-      vNormalW = normalize(mat3(modelMatrix) * objectNormal);
-    #endif
+      vec4 worldPos4 = modelMatrix * vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        worldPos4 = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        mat3 instMat3 = mat3(modelMatrix * instanceMatrix);
+        vNormalW = normalize(instMat3 * objectNormal);
+      #else
+        vNormalW = normalize(mat3(modelMatrix) * objectNormal);
+      #endif
 
-    vWorldPos = worldPos4.xyz;
-    vNormalV = normalize((viewMatrix * vec4(vNormalW, 0.0)).xyz);
-    gl_Position = projectionMatrix * viewMatrix * worldPos4;
+      vWorldPos = worldPos4.xyz;
+      vNormalV = normalize((viewMatrix * vec4(vNormalW, 0.0)).xyz);
+      gl_Position = projectionMatrix * viewMatrix * worldPos4;
+    #endif
   }
 `;
 
@@ -441,11 +440,12 @@ const GOUACHE_FRAG = /* glsl */ `
 
   void main() {
     vec4 texSample = uHasMap > 0.5 ? texture2D(tMap, vUv) : vec4(uBaseColor, 1.0);
-    bool isKoi = (uKind > 3.5 && uKind < 4.5);
 
-    // PassMode == 2.0 -> Fast 2048x2048 Sun Shadow Depth Pass (with curved 3D Koi spine & feathered veil-fin cutout!)
+    // PassMode == 2.0 -> Fast 2048x2048 Sun Shadow Depth Pass
     if (uPassMode > 1.5) {
-      if (isKoi && vKoiRig.y > 0.15 && texSample.a < 0.32) discard;
+      #if KIND_ID == 4
+        if (vKoiRig.y > 0.15 && texSample.a < 0.32) discard;
+      #endif
       gl_FragColor = vec4(1.0);
       return;
     }
@@ -461,30 +461,28 @@ const GOUACHE_FRAG = /* glsl */ `
     float ndl = dot(nW, normalize(uSunDir));
     float skyUp = clamp(nW.y * 0.5 + 0.5, 0.0, 1.0);
 
-    // Sample 2048x2048 Soft Directional Sun Shadow across ALL geometry (including sunken keycaps & pond bed so curved 3D koi cast real undulating shadows!)
     float sunVis = evalSunShadow(tSunShadow, uShadowVP, vWorldPos, nW);
 
-    // Compute cohesive Ambient Occlusion for G-buffer & Clay pass
     float ao = vCreviceAo;
-    if (uKind > 1.5 && uKind < 2.5) {
+    #if KIND_ID == 2
       ao = clamp(vVertCol.r, 0.16, 1.0);
-    } else if (uKind > 0.5 && uKind < 1.5) {
+    #elif KIND_ID == 1
       float plateDepthAo = smoothstep(0.008, 0.026, vWorldPos.y);
       ao *= mix(0.36, 1.0, plateDepthAo);
-    }
+    #endif
 
-    // PassMode == 1.0 -> Normal + AO G-Buffer Pass (RGB = smooth surface normal, A = AO * shadow * light)
+    // PassMode == 1.0 -> Normal + AO G-Buffer Pass
     if (uPassMode > 0.5) {
       vec3 gNorm = nV;
-      if (uKind > 1.5 && uKind < 2.5) {
+      #if KIND_ID == 2
         gNorm = normalize(mix(nV, vec3(0.0, 0.68, 0.73), 0.76));
-      } else if (uKind > 4.5 && uKind < 5.5) {
+      #elif KIND_ID == 5
         gNorm = normalize(mix(nV, vec3(0.0, 0.45, 0.89), 0.52));
-      } else if (uKind > 6.5 && uKind < 7.5) {
+      #elif KIND_ID == 7
         gNorm = normalize(mix(nV, vec3(0.0, 0.75, 0.66), 0.65));
-      } else if (uKind > 8.5) {
+      #elif KIND_ID == 9
         gNorm = normalize(mix(nV, vec3(0.0, 0.58, 0.81), 0.30));
-      }
+      #endif
       vec3 normVis = normalize(vec3(gNorm.x * 1.05, gNorm.y * 0.95, gNorm.z)) * 0.5 + 0.5;
       float clayShade = clamp(
         (0.42 + 0.44 * max(0.0, ndl) * mix(0.25, 1.0, sunVis) + 0.20 * skyUp) *
@@ -497,27 +495,22 @@ const GOUACHE_FRAG = /* glsl */ `
       return;
     }
 
-    // Painterly dry-brush dithered directional illumination + real 3D cast shadow!
     float dither = (stipple - 0.5) * 0.24;
-    float sunTerm = smoothstep(-0.12, 0.46, ndl + dither * 0.75) * mix(0.08, 1.0, sunVis);
     float canopyStippled = smoothstep(0.20, 0.80, canopy + dither * 0.65);
-    // Cast shadows push sunlit areas smoothly into cool celadon-slate gouache shadow!
     float directSunPatch = canopyStippled * mix(0.14, 1.0, smoothstep(0.15, 0.85, sunVis));
 
     vec3 col = texSample.rgb;
     float outAlpha = 1.0;
 
-    if (uKind < 0.5) {
+    #if KIND_ID == 0
       // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar!
       float inkMask = 1.0 - smoothstep(0.46, 0.82, dot(texSample.rgb, vec3(0.333)));
 
-      // Multi-scale wet-on-wet gouache pigment washes + dry-brush mottling (breaks up long Spacebar & wide modifiers!)
       float macroWash = fbmWarped2(vWorldPos.xz * 13.5 + vec2(2.4, -1.7));
       float washCloud = fbmWarped2(vWorldPos.xz * 34.0 + vec2(vWorldPos.y * 18.0, 3.1));
       float bristle   = fbm2(vec2(vWorldPos.x * 125.0 + vWorldPos.z * 42.0, vWorldPos.z * 104.0));
       float dabMask   = smoothstep(0.38, 0.66, washCloud * 0.65 + bristle * 0.35);
 
-      // Rich hand-painted sunlit buttermilk-ochre <-> tea-stained parchment <-> faint sage-patina gouache washes!
       vec3 sunTop   = mix(vec3(0.848, 0.784, 0.588), vec3(0.952, 0.908, 0.748), dabMask);
       sunTop        = mix(sunTop, vec3(0.765, 0.782, 0.635), smoothstep(0.58, 0.88, macroWash) * 0.34);
       vec3 sunMid   = mix(vec3(0.725, 0.658, 0.462), vec3(0.838, 0.776, 0.578), bristle);
@@ -533,19 +526,16 @@ const GOUACHE_FRAG = /* glsl */ `
 
       vec3 capBody = mix(coolRamp, warmRamp, directSunPatch);
 
-      // Crisp dry-brushed pale-ivory gouache catchlight along sun-facing upper pillow bevels!
       float upperBevelMask = smoothstep(0.34, 0.76, 1.0 - abs(nW.y - 0.66) * 2.2) * smoothstep(0.02, 0.52, ndl);
       float dryCatch = smoothstep(0.30, 0.74, bristle * 0.68 + paperMicro * 0.32);
       capBody += vec3(0.125, 0.112, 0.075) * upperBevelMask * dryCatch * directSunPatch;
 
-      // Subtle warm raw-sienna & mossy-olive edge weathering along lower skirts & corners
       float nearMoss = exp(-pow(length(vWorldPos.xz - vec2(-0.20, 0.15)) / 0.30, 2.0));
       float skirtRim = 1.0 - smoothstep(0.017, 0.036, vWorldPos.y);
       float mossPatina = skirtRim * (0.32 + 0.68 * nearMoss) * (0.40 + 0.60 * washCloud);
       capBody = mix(capBody, vec3(0.36, 0.48, 0.22), clamp(mossPatina * 0.58, 0.0, 0.54));
 
       if (vWorldPos.y < -0.002) {
-        // Sunken pond-bed keycaps (@lifelikeone signature): warm golden-chartreuse sunlit tops vs rich emerald-jade shaded crevices!
         vec3 subSun = mix(vec3(0.70, 0.78, 0.44), vec3(0.86, 0.89, 0.57), dabMask);
         vec3 subShd = mix(vec3(0.20, 0.41, 0.37), vec3(0.32, 0.53, 0.45), bristle);
         vec3 subOlive = mix(subShd, subSun, directSunPatch * (0.35 + 0.65 * planeLight));
@@ -555,7 +545,7 @@ const GOUACHE_FRAG = /* glsl */ `
       vec3 legendInk = mix(vec3(0.15, 0.22, 0.21), vec3(0.21, 0.22, 0.16), directSunPatch);
       col = mix(capBody, legendInk, inkMask * (0.84 + 0.10 * paperMicro));
       col *= mix(0.35, 1.0, ao);
-    } else if (uKind < 1.5) {
+    #elif KIND_ID == 1
       // KIND 1: Weathered Mineral Sage-Stone Keyboard Chassis & Recessed Switch Plate
       float stoneMacro  = fbmWarped2(vWorldPos.xz * 14.0 + vWorldPos.y * 18.0);
       float stoneWash   = fbmWarped2(vWorldPos.xz * 36.0 + vWorldPos.y * 44.0);
@@ -584,29 +574,26 @@ const GOUACHE_FRAG = /* glsl */ `
       float isPlate = (1.0 - smoothstep(0.012, 0.016, vWorldPos.y)) * topFace;
       col = mix(col, vec3(0.12, 0.18, 0.14), isPlate * 0.90);
       col *= mix(0.42, 1.0, ao);
-    } else if (uKind < 2.5) {
-      // KIND 2: High-Contrast Pointillist Gouache Botanical Moss Carpet (@lifelikeone Ghibli micro-foliage clusters!)
+    #elif KIND_ID == 2
+      // KIND 2: High-Contrast Pointillist Gouache Botanical Moss Carpet
       float mossAo = clamp(vVertCol.r, 0.12, 1.0);
-      // Multi-scale crisp painterly foliage dabs (sharpened thresholds turn low-poly triangles into lush micro-clumps!)
       float clumpMacro = fbm3(vWorldPos * 58.0);
       float clumpMid   = fbm3(vWorldPos * 165.0 + vec3(4.3, 1.9, 7.1));
       float sprigDab   = snoise3(vWorldPos * 390.0);
       float microLeaf  = snoise3(vWorldPos * 760.0 + vec3(2.1, 6.4, 3.8));
 
       float dabCluster = clumpMacro * 0.34 + clumpMid * 0.34 + sprigDab * 0.20 + microLeaf * 0.12;
-      // Perturb lighting normal slightly with 3D moss sprig gradient so flat polygon facets disappear completely!
       float fakeNdl = clamp(ndl * 0.55 + skyUp * 0.45 + (clumpMid - 0.5) * 0.65 + (sprigDab - 0.5) * 0.45, -0.3, 1.0);
       float mossLit = smoothstep(0.05, 0.68, fakeNdl) * mix(0.18, 1.0, sunVis);
 
-      vec3 deepPine    = vec3(0.062, 0.155, 0.078); // Deep emerald-pine shadow crevice (#102714)
-      vec3 coolVirid   = vec3(0.132, 0.295, 0.195); // Cool shaded viridian moss under hat & angler
+      vec3 deepPine    = vec3(0.062, 0.155, 0.078);
+      vec3 coolVirid   = vec3(0.132, 0.295, 0.195);
       vec3 woodlandMid = mix(vec3(0.175, 0.365, 0.122), vec3(0.245, 0.435, 0.148), vVertCol.b);
       vec3 cloverOlive = mix(vec3(0.355, 0.555, 0.175), vec3(0.465, 0.635, 0.208), clumpMacro);
       vec3 sporeGold   = mix(vec3(0.685, 0.785, 0.265), vec3(0.825, 0.875, 0.355), microLeaf);
 
       float val = mossAo * (0.28 + 0.72 * dabCluster) * (0.36 + 0.78 * mossLit);
 
-      // Sharpened gouache brush-dab transitions (preserves deep green pockets right next to sunlit clover & golden spore dabs!)
       vec3 warmMoss = mix(deepPine, woodlandMid, smoothstep(0.14, 0.32, val));
       warmMoss = mix(warmMoss, cloverOlive, smoothstep(0.36, 0.54, val));
       float goldSparkle = smoothstep(0.58, 0.74, val) * smoothstep(0.54, 0.76, sprigDab * 0.6 + microLeaf * 0.4) * smoothstep(0.4, 0.9, sunVis);
@@ -617,7 +604,7 @@ const GOUACHE_FRAG = /* glsl */ `
 
       col = mix(shdMoss, warmMoss, 0.12 + 0.88 * directSunPatch);
       col += (paperMicro - 0.5) * 0.032;
-    } else if (uKind < 3.5) {
+    #elif KIND_ID == 3
       // KIND 3: Vintage Cream-POM Tactile Mechanical Switches in Missing-Keycap Wells
       float wellAo = smoothstep(0.011, 0.022, vWorldPos.y);
       vec3 swSun = uBaseColor * vec3(1.10, 1.04, 0.90);
@@ -626,25 +613,22 @@ const GOUACHE_FRAG = /* glsl */ `
       col = mix(swShd, swSun, (0.24 + 0.76 * swLit) * mix(0.35, 1.0, directSunPatch));
       col *= mix(0.58, 1.0, wellAo);
       col += (paperMicro - 0.5) * 0.035;
-    } else if (uKind < 4.5) {
-      // KIND 4: Luminous Gouache 3D Nishikigoi with Dappled Underwater Caustics, Wet Dorsal Sheen & Translucent Rayed Veil-Fins!
+    #elif KIND_ID == 4
+      // KIND 4: Luminous Gouache 3D Nishikigoi with Dappled Underwater Caustics & Translucent Rayed Veil-Fins!
       vec3 koiAlb = texSample.rgb;
       float finKind = vKoiRig.y;
       float finDist = clamp(vKoiRig.z, 0.0, 1.0);
       float isFin = smoothstep(0.14, 0.28, finKind);
 
-      // Vivid warm sunlit vermilion & porcelain Shiroji vs cool emerald bezel shadow!
       float koiSun = smoothstep(-0.22, 0.52, ndl + dither * 0.30) * mix(0.28, 1.0, sunVis);
       vec3 koiWarmLight = vec3(1.14, 1.06, 0.92);
       vec3 koiCoolShade = vec3(0.60, 0.76, 0.74);
       vec3 koiIllum = mix(koiCoolShade, koiWarmLight, (0.32 + 0.68 * koiSun) * mix(0.38, 1.0, directSunPatch));
 
-      // Animated underwater sun-caustic ribbons dancing across the koi's dorsal back & flanks!
       float cA = fbm2(vWorldPos.xz * 22.0 + vec2(uTime * 0.20, -uTime * 0.16));
       float cB = vnoise2(vWorldPos.xz * 44.0 - vec2(uTime * 0.26, uTime * 0.21));
       float koiCaustic = smoothstep(0.48, 0.78, cA * 0.62 + cB * 0.38) * smoothstep(0.05, 0.72, nW.y) * mix(0.16, 1.0, sunVis) * canopy;
 
-      // Wet dorsal sheen + cool jade riverbed bounce on lower belly
       vec3 viewDirK = normalize(cameraPosition - vWorldPos);
       float dorsalRim = pow(1.0 - clamp(abs(dot(nW, viewDirK)), 0.0, 1.0), 2.3) * smoothstep(-0.1, 0.7, nW.y);
       float dorsalSpec = pow(max(0.0, dot(reflect(-normalize(uSunDir), nW), viewDirK)), 20.0) * sunVis * canopy * (1.0 - isFin * 0.7);
@@ -656,7 +640,6 @@ const GOUACHE_FRAG = /* glsl */ `
       col += vec3(0.14, 0.20, 0.17) * dorsalRim * mix(0.40, 1.0, sunVis) + vec3(0.24, 0.22, 0.16) * dorsalSpec;
       col = mix(col, col * vec3(0.76, 0.88, 0.84), bellyBounce * 0.38);
 
-      // Luminous semi-translucent fan pectoral, dorsal & forked caudal veil-fins with clearly visible cream-orange fin rays!
       if (isFin > 0.01) {
         vec3 finGlow = mix(vec3(0.84, 0.92, 0.86), vec3(1.10, 1.04, 0.92), directSunPatch);
         col = mix(col, finGlow * (0.64 + 0.44 * koiAlb), isFin * (0.18 + 0.36 * finDist));
@@ -664,26 +647,22 @@ const GOUACHE_FRAG = /* glsl */ `
         outAlpha = mix(1.0, clamp(rawFinA, 0.42, 0.98), isFin);
       }
       col += (paperMicro - 0.5) * 0.020;
-    } else if (uKind < 5.5) {
-      // KIND 5: Luminous Gouache Seated DeepSeek娘 Angler, Indigo Ribbon & Seasoned Bamboo Rod!
+    #elif KIND_ID == 5
+      // KIND 5: Luminous Gouache Seated DeepSeek娘 Angler, Petticoat, Indigo Ribbon & Seasoned Bamboo Rod!
       if (uHasMap < 0.5) {
-        // Untextured props (Arched Seasoned Bamboo Rod & Woven Indigo Hat Ribbon)
         float isRibbon = step(uBaseColor.b, uBaseColor.r) < 0.5 ? 1.0 : 0.0;
         if (isRibbon > 0.5) {
-          // Matte woven indigo grosgrain hat ribbon with fine fabric rib grain
           float ribWeave = sin(vLocalPos.y * 2600.0) * 0.04 + (fbm3(vWorldPos * 220.0) - 0.5) * 0.08;
           vec3 ribLit = uBaseColor * vec3(1.12, 1.10, 1.04) + ribWeave;
           vec3 ribShd = uBaseColor * vec3(0.58, 0.66, 0.72) + ribWeave * 0.5;
           col = mix(ribShd, ribLit, smoothstep(-0.2, 0.5, ndl) * mix(0.22, 1.0, sunVis) * (0.35 + 0.65 * canopyStippled));
         } else {
-          // Seasoned golden-ochre to burnt-umber bamboo fishing rod with longitudinal culm fibers
           float culmFiber = fbm3(vec3(vWorldPos.x * 160.0, vWorldPos.y * 160.0, vWorldPos.z * 55.0));
           vec3 bamLit = mix(vec3(0.76, 0.62, 0.36), vec3(0.88, 0.75, 0.46), culmFiber);
           vec3 bamShd = mix(vec3(0.42, 0.34, 0.21), vec3(0.52, 0.43, 0.26), culmFiber);
           col = mix(bamShd, bamLit, smoothstep(-0.2, 0.55, ndl) * mix(0.30, 1.0, sunVis));
         }
       } else {
-        // Textured Gouache Seated DeepSeek娘 Angler (soft highlight roll-off preserves delicate apron & lace folds!)
         vec3 baseAlb = texSample.rgb;
         baseAlb = mix(baseAlb, sqrt(max(baseAlb, vec3(0.0))) * vec3(0.91, 0.94, 0.97), 0.26);
         float clothWash = fbm3(vWorldPos * 46.0);
@@ -701,11 +680,10 @@ const GOUACHE_FRAG = /* glsl */ `
         float rim = pow(1.0 - clamp(abs(nV.z), 0.0, 1.0), 2.6) * max(0.0, ndl) * mix(0.25, 1.0, sunVis);
         float seatAo = smoothstep(0.024, 0.048, vWorldPos.y);
         col = baseAlb * lightTint * mix(0.76, 1.0, seatAo) + pondBounce + vec3(0.10, 0.085, 0.05) * rim;
-        // Soft gouache paper highlight roll-off so white apron never blows out to flat #FFFFFF
         col = col / (1.0 + max(vec3(0.0), col - vec3(0.78)) * 0.55);
       }
-    } else if (uKind < 6.5) {
-      // KIND 6: Flooded Old World Mossy Stone Pond Bed (receives soft curved 3D koi & sunken-keycap sun shadows!)
+    #elif KIND_ID == 6
+      // KIND 6: Flooded Old World Mossy Stone Pond Bed
       float bedMottle = fbmWarped2(vWorldPos.xz * 7.5);
       float pebbles   = fbm2(vWorldPos.xz * 36.0);
       vec3 deepMud  = vec3(0.085, 0.195, 0.175);
@@ -713,8 +691,8 @@ const GOUACHE_FRAG = /* glsl */ `
       col = mix(deepMud, mossyBed, bedMottle * 0.65 + pebbles * 0.35);
       col *= mix(0.46, 1.12, smoothstep(0.05, 0.95, sunVis) * (0.40 + 0.60 * canopy));
       col += (paperMicro - 0.5) * 0.020;
-    } else if (uKind < 7.5) {
-      // KIND 7: Crisp Botanical Floating Duckweed Pads (dark olive rim + bright sunlit chartreuse-lime center!)
+    #elif KIND_ID == 7
+      // KIND 7: Crisp Botanical Floating Duckweed Pads
       float padVar = vVertCol.g;
       float radialRim = smoothstep(0.0020, 0.0035, length(vLocalPos.xz));
       vec3 padDark = vec3(0.165, 0.305, 0.095);
@@ -722,33 +700,31 @@ const GOUACHE_FRAG = /* glsl */ `
       float padShade = smoothstep(-0.1, 0.72, nW.y * 0.60 + max(0.0, ndl) * 0.50) * mix(0.42, 1.0, sunVis);
       col = mix(padDark, padLit, padShade * (1.0 - radialRim * 0.62));
       col += (paperMicro - 0.5) * 0.028;
-    } else if (uKind < 8.5) {
+    #elif KIND_ID == 8
       // KIND 8: Red-and-White Spherical Fishing Bobber
       vec3 bobLit = uBaseColor * vec3(1.06, 1.00, 0.90);
       vec3 bobShd = uBaseColor * vec3(0.52, 0.61, 0.62);
       col = mix(bobShd, bobLit, smoothstep(-0.15, 0.55, ndl + (stipple - 0.5) * 0.12) * mix(0.35, 1.0, sunVis));
       float spec = pow(max(0.0, dot(reflect(-normalize(uSunDir), nW), normalize(cameraPosition - vWorldPos))), 16.0);
       col += vec3(0.26, 0.24, 0.19) * spec * sunVis;
-    } else {
-      // KIND 9: Hand-Woven Concentric Braided Golden Straw Sun-Hat (zero plastic specular, authentic woven reed fibers!)
+    #else
+      // KIND 9: Hand-Woven Concentric Braided Golden Straw Sun-Hat
       float rCyl = length(vLocalPos.xz);
       float rStraw = rCyl + max(0.0, vLocalPos.y) * 0.52;
       float angHat = atan(vLocalPos.z, vLocalPos.x);
 
-      // Concentric braided straw coils + over/under diagonal reed plaiting + per-stalk wheat variation
       float braidCoil  = sin(rStraw * 1520.0 + sin(angHat * 14.0) * 0.55) * 0.5 + 0.5;
       float crossPlait = sin(angHat * 108.0 + rStraw * 860.0) * 0.5 + 0.5;
       float reedFiber  = sin(angHat * 220.0 - rStraw * 320.0) * 0.5 + 0.5;
       float stalkTint  = vnoise2(vec2(rStraw * 210.0, angHat * 22.0));
 
       float weaveRelief = (braidCoil - 0.5) * 0.26 + (crossPlait - 0.5) * 0.18 + (reedFiber - 0.5) * 0.08;
-      // Soft ambient crease around the indigo ribbon junction (rCyl ~ 0.0152)
       float ribbonCreaseAo = mix(0.66, 1.0, smoothstep(0.0012, 0.0068, abs(rCyl - 0.0152)));
 
-      vec3 oatHighlight = vec3(0.962, 0.902, 0.715); // Bleached sunlit oat straw (#F5E6B6)
+      vec3 oatHighlight = vec3(0.962, 0.902, 0.715);
       vec3 goldenWheat  = mix(vec3(0.855, 0.718, 0.432), vec3(0.895, 0.768, 0.485), stalkTint);
-      vec3 toastedSienna = vec3(0.688, 0.508, 0.268); // Warm raw-sienna shaded straw
-      vec3 coolUmber    = vec3(0.455, 0.368, 0.228);  // Shaded olive-umber underside/crevice
+      vec3 toastedSienna = vec3(0.688, 0.508, 0.268);
+      vec3 coolUmber    = vec3(0.455, 0.368, 0.228);
 
       float strawLight = clamp(
         (0.38 + 0.52 * smoothstep(-0.22, 0.62, ndl + weaveRelief * 0.85) * mix(0.24, 1.0, sunVis) + 0.18 * skyUp) *
@@ -760,11 +736,10 @@ const GOUACHE_FRAG = /* glsl */ `
       strawCol = mix(strawCol, goldenWheat, smoothstep(0.36, 0.72, strawLight));
       strawCol = mix(strawCol, oatHighlight, smoothstep(0.70, 0.96, strawLight) * directSunPatch);
 
-      // Subtle dark woven-groove shadow between concentric straw braids
       float groove = (1.0 - smoothstep(0.15, 0.52, braidCoil)) * 0.15 + (1.0 - smoothstep(0.18, 0.55, crossPlait)) * 0.10;
       strawCol *= 1.0 - groove;
       col = strawCol + (paperMicro - 0.5) * 0.025;
-    }
+    #endif
 
     gl_FragColor = vec4(max(col, vec3(0.0)), outAlpha);
   }
@@ -1753,17 +1728,60 @@ class OldWorldIllustrationApp {
     quad.frustumCulled = false;
     this.postScene.add(quad);
 
+    // Take over 0ms HTML boot progress veil & execute non-blocking time-sliced startup!
+    (window as unknown as { __owEngineBooted?: boolean }).__owEngineBooted = true;
+    void this._bootStagedPipeline();
+  }
+
+  private _setBootProgress(pct: number, stageText?: string, detailText?: string): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    const bar = document.getElementById("ow-boot-bar");
+    const pctEl = document.getElementById("ow-boot-pct");
+    const stgEl = document.getElementById("ow-boot-stage");
+    const dtlEl = document.getElementById("ow-boot-detail");
+    if (bar) bar.style.transform = `scaleX(${(clamped / 100).toFixed(3)})`;
+    if (pctEl) pctEl.textContent = clamped < 10 ? `0${clamped}` : String(clamped);
+    if (stageText && stgEl) stgEl.textContent = stageText;
+    if (detailText && dtlEl) dtlEl.textContent = detailText;
+  }
+
+  private _dismissBootVeil(): void {
+    this._setBootProgress(100, "04 / 旧世界水景已就绪", "Living Illustration Ready");
+    const loaderEl = document.getElementById("ow-boot-loader");
+    if (loaderEl && !loaderEl.classList.contains("is-ready")) {
+      requestAnimationFrame(() => {
+        loaderEl.classList.add("is-ready");
+      });
+    }
+  }
+
+  private _nextFrame(): Promise<void> {
+    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+
+  private async _bootStagedPipeline(): Promise<void> {
+    this._setBootProgress(28, "02 / 构筑水体折射画布", "初始化四阶渲染缓冲");
+    await this._nextFrame();
+
     this._buildFloodedPondAndWater();
+    this._handleResize();
+    this._setBootProgress(42, "03 / 雕琢沉水键帽与浮萍", "烘焙键帽图集与河床批次");
+    await this._nextFrame();
+
     this._buildVintageKeyboardAndSunkenKeys();
     this._buildDuckweedAndBobber();
     this._initLivingKoiSchool();
-    this._loadBlenderSculptedAssets();
     this._bindInteractionsAndUi();
-    this._handleResize();
 
     const ro = new ResizeObserver(() => this._handleResize());
     ro.observe(this.frameEl);
+
+    this._setBootProgress(62, "04 / 唤入溪畔少女与游鲤", "预热特化着色器并流式解码");
+    await this._nextFrame();
+
+    // Start live 60fps loop immediately so keyboard & water compile cleanly before GLBs mount
     requestAnimationFrame(() => this._tick());
+    this._loadBlenderSculptedAssets();
   }
 
   private _makeGouacheMaterial(opts: {
@@ -1777,6 +1795,9 @@ class OldWorldIllustrationApp {
   }): THREE.ShaderMaterial {
     const defaultSpine = Array.from({ length: 8 }, (_, j) => new THREE.Vector4(0, -0.018, 0.07 - j * 0.025, 1.0));
     const mat = new THREE.ShaderMaterial({
+      defines: {
+        KIND_ID: Math.round(opts.kind),
+      },
       vertexShader: GOUACHE_VERT,
       fragmentShader: GOUACHE_FRAG,
       transparent: opts.transparent ?? false,
@@ -1837,9 +1858,10 @@ class OldWorldIllustrationApp {
   }
 
   private _paintVintageKeycapAtlas(keyList: { def: KeyDef; cellIdx: number }[]): THREE.CanvasTexture {
+    // Fast <5ms 1024x1024 atlas with 128x128 pre-tiled paper-tooth pattern (replaces 18,000 synchronous fillRect string allocations!)
     const canvas = document.createElement("canvas");
-    canvas.width = 2048;
-    canvas.height = 2048;
+    canvas.width = 1024;
+    canvas.height = 1024;
     const ctx = canvas.getContext("2d")!;
 
     const COLS = 12;
@@ -1850,18 +1872,29 @@ class OldWorldIllustrationApp {
     ctx.fillStyle = "#f7f3e8";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Subtle organic gouache paper tooth speckles across PBT keycap tops
+    const tile = document.createElement("canvas");
+    tile.width = 128;
+    tile.height = 128;
+    const tctx = tile.getContext("2d")!;
+    const imgData = tctx.createImageData(128, 128);
+    const d = imgData.data;
     let seed = 918273;
-    const rand = () => {
+    for (let i = 0; i < d.length; i += 4) {
       seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < 18000; i++) {
-      const gx = rand() * canvas.width;
-      const gy = rand() * canvas.height;
-      const alpha = 0.015 + rand() * 0.025;
-      ctx.fillStyle = rand() > 0.5 ? `rgba(110,104,78,${alpha})` : `rgba(255,252,240,${alpha})`;
-      ctx.fillRect(gx, gy, 2.2, 2.2);
+      const r = (seed - 1) / 2147483646;
+      if (r < 0.08) {
+        const light = r < 0.04;
+        d[i] = light ? 255 : 110;
+        d[i + 1] = light ? 252 : 104;
+        d[i + 2] = light ? 240 : 78;
+        d[i + 3] = 9;
+      }
+    }
+    tctx.putImageData(imgData, 0, 0);
+    const pat = ctx.createPattern(tile, "repeat");
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
     for (const item of keyList) {
@@ -1871,7 +1904,6 @@ class OldWorldIllustrationApp {
       const x0 = col * cw;
       const y0 = row * ch;
 
-      // Soft inner spherical dish highlight rim
       const grad = ctx.createRadialGradient(
         x0 + cw * 0.48,
         y0 + ch * 0.50,
@@ -1883,37 +1915,34 @@ class OldWorldIllustrationApp {
       grad.addColorStop(0, "rgba(232,226,208,0.22)");
       grad.addColorStop(1, "rgba(255,253,246,0.16)");
       ctx.fillStyle = grad;
-      ctx.fillRect(x0 + 6, y0 + 6, cw - 12, ch - 12);
+      ctx.fillRect(x0 + 3, y0 + 3, cw - 6, ch - 6);
 
-      // Clean blank swatch in bottom-right corner for bevel/skirt UVs
       ctx.fillStyle = "#f4efe2";
       ctx.fillRect(x0 + cw * 0.80, y0 + ch * 0.80, cw * 0.20, ch * 0.20);
 
-      // Vintage Dye-Sub Charcoal-Olive PBT Typography (aspect-corrected so wide keys like SHIFT & CAPS never stretch!)
       ctx.save();
       ctx.fillStyle = "#2b3026";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const aspectComp = 1.0 / Math.max(1.0, k.u * 0.88);
-      ctx.translate(x0 + 26, y0 + 24);
+      ctx.translate(x0 + 13, y0 + 12);
       ctx.scale(aspectComp, 1.0);
 
       if (k.topLabel) {
-        ctx.font = `600 32px "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.topLabel, 2, 0);
-        ctx.font = `600 38px "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.mainLabel, 2, 42);
+        ctx.font = `600 16px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.topLabel, 1, 0);
+        ctx.font = `600 19px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.mainLabel, 1, 21);
       } else if (k.mainLabel) {
         const isWord = k.mainLabel.length >= 3;
-        ctx.font = `${isWord ? "600 34px" : "600 54px"} "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.mainLabel, 2, isWord ? 10 : 4);
+        ctx.font = `${isWord ? "600 17px" : "600 27px"} "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.mainLabel, 1, isWord ? 5 : 2);
       }
       ctx.restore();
 
-      // Tactile F & J homing bar
       if (k.code === "KeyF" || k.code === "KeyJ") {
         ctx.fillStyle = "rgba(43,48,38,0.48)";
-        ctx.fillRect(x0 + cw * 0.32, y0 + ch * 0.72, cw * 0.32, 5);
+        ctx.fillRect(x0 + cw * 0.32, y0 + ch * 0.72, cw * 0.32, 2.5);
       }
     }
 
@@ -2181,20 +2210,37 @@ class OldWorldIllustrationApp {
       heroSunken.length,
     );
     let shIdx = 0;
+    const sunkenBakedGeos: THREE.BufferGeometry[] = [];
+    const skMat4 = new THREE.Matrix4();
+    const skEuler = new THREE.Euler();
+    const skQuat = new THREE.Quaternion();
+    const skPos = new THREE.Vector3();
+    const skScale = new THREE.Vector3(0.94, 0.94, 0.94);
+
     for (const [code, kx, ky, kz, rx, ry, rz] of heroSunken) {
       const g = geoByCode.get(code) ?? geoByCode.get("KeyA")!;
-      const sk = new THREE.Mesh(g, keycapMat);
-      // Sunken keycaps rest at base y = -0.068..-0.078 (tops <= -0.039) -> guaranteed 10mm below swimming koi!
-      sk.position.set(kx, ky, kz);
-      sk.rotation.set(rx, ry, rz);
-      sk.scale.setScalar(0.94);
-      this.scene.add(sk);
+      // Bake static sunken keycaps into ONE single merged BufferGeometry (1 draw call instead of 80+ draw calls across 4 passes!)
+      const baked = g.clone();
+      skEuler.set(rx, ry, rz);
+      skQuat.setFromEuler(skEuler);
+      skPos.set(kx, ky, kz);
+      skMat4.compose(skPos, skQuat, skScale);
+      baked.applyMatrix4(skMat4);
+      sunkenBakedGeos.push(baked);
 
       this._dummy.position.set(kx + 0.008, -0.0805, kz - 0.006);
       this._dummy.rotation.set(0, ry, 0);
       this._dummy.scale.setScalar(1.0);
       this._dummy.updateMatrix();
       sunkenShadowInst.setMatrixAt(shIdx++, this._dummy.matrix);
+    }
+    if (sunkenBakedGeos.length > 0) {
+      const mergedSunken = mergeGeometries(sunkenBakedGeos, false);
+      for (const bg of sunkenBakedGeos) bg.dispose();
+      if (mergedSunken) {
+        const sunkenFieldMesh = new THREE.Mesh(mergedSunken, keycapMat);
+        this.scene.add(sunkenFieldMesh);
+      }
     }
     sunkenShadowInst.count = shIdx;
     sunkenShadowInst.instanceMatrix.needsUpdate = true;
@@ -2530,8 +2576,39 @@ class OldWorldIllustrationApp {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
 
+    let livingLoadedBytes = 0;
+    let anglerLoadedBytes = 0;
+    let livingTotalBytes = 1170000;
+    let anglerTotalBytes = 1250000;
+    let doneCount = 0;
+
+    const reportStreamProgress = () => {
+      const loaded = livingLoadedBytes + anglerLoadedBytes;
+      const total = Math.max(loaded, livingTotalBytes + anglerTotalBytes);
+      const frac = Math.min(1, loaded / Math.max(1, total));
+      const pct = 62 + frac * 34;
+      const mbLoaded = (loaded / (1024 * 1024)).toFixed(2);
+      const mbTotal = (total / (1024 * 1024)).toFixed(2);
+      this._setBootProgress(pct, "04 / 唤入溪畔少女与游鲤", `${mbLoaded} / ${mbTotal} MB`);
+    };
+
+    const markAssetSettled = () => {
+      doneCount += 1;
+      if (doneCount >= 2) {
+        clearTimeout(fallbackRevealTimer);
+        this._dismissBootVeil();
+      }
+    };
+
+    // Fail-safe: unveil interactive 3D keyboard & stream within 4.2s even on ultra-slow cellular links
+    const fallbackRevealTimer = window.setTimeout(() => {
+      this._dismissBootVeil();
+    }, 4200);
+
     // 1. Load `old_world_living_assets.glb?v=ow11` (RGBA WebP + Deduped 3-Variant Nishikigoi + Exact 32-Bit Float `TEXCOORD_1` Fin Rig!)
-    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow11", (gltf) => {
+    loader.load(
+      "/assets/wilderness/old_world_living_assets.glb?v=ow11",
+      (gltf) => {
       const koiProtoGeos = new Map<string, THREE.BufferGeometry>();
       let sharedKoiTex: THREE.Texture | null = null;
 
@@ -2626,6 +2703,17 @@ class OldWorldIllustrationApp {
           item.rt.stemRestY = 0.0125;
         }
       }
+      livingLoadedBytes = livingTotalBytes;
+      reportStreamProgress();
+      markAssetSettled();
+    },
+    (ev) => {
+      if (ev.total > 0) livingTotalBytes = ev.total;
+      livingLoadedBytes = ev.loaded;
+      reportStreamProgress();
+    },
+    () => {
+      markAssetSettled();
     });
 
     // 2. Load Seated Gouache DeepSeek娘 Angler (`old_world_deepseek_angler.glb?v=ow5`)
@@ -2649,7 +2737,9 @@ class OldWorldIllustrationApp {
     this.scene.add(this.anglerHitMesh);
     this.hitMeshes.push(this.anglerHitMesh);
 
-    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow11", (gltf) => {
+    loader.load(
+      "/assets/wilderness/old_world_deepseek_angler.glb?v=ow11",
+      (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         obj.frustumCulled = false;
@@ -2680,6 +2770,17 @@ class OldWorldIllustrationApp {
         }
       });
       this.anglerHolder.add(model);
+      anglerLoadedBytes = anglerTotalBytes;
+      reportStreamProgress();
+      markAssetSettled();
+    },
+    (ev) => {
+      if (ev.total > 0) anglerTotalBytes = ev.total;
+      anglerLoadedBytes = ev.loaded;
+      reportStreamProgress();
+    },
+    () => {
+      markAssetSettled();
     });
   }
 
