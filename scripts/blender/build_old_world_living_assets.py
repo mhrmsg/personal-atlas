@@ -508,12 +508,12 @@ U = 0.060
 START_X = -0.450
 ROW_Z = [-0.1608, -0.090, -0.030, 0.030, 0.090, 0.150]
 LAYOUT_SPEC = [
-    [(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False)],
-    [(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(2.0,0,False)],
-    [(1.5,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1.5,0,False)],
-    [(1.75,0,False),(1,0,False),(1,0,False),(1,0,True),(1,0,False),(1,0,True),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(2.25,0,False)],
+    [(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False),(1,0,False),(1,0,False),(1,0.25,False),(1,0,False),(1,0,False)],
+    [(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(2.0,0,False),(1,0,False)],
+    [(1.5,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1.5,0,False),(1,0,False)],
+    [(1.75,0,False),(1,0,False),(1,0,False),(1,0,True),(1,0,False),(1,0,True),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(2.25,0,False),(1,0,False)],
     [(2.25,0,False),(1,0,False),(1,0,False),(1,0,True),(1,0,True),(1,0,False),(1,0,True),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1.75,0,False),(1,0,False),(1,0,False)],
-    [(1.25,0,False),(1.25,0,False),(1.25,0,False),(6.25,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False)],
+    [(1.25,0,False),(1.25,0,False),(1.25,0,False),(6.25,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False),(1,0,False)],
 ]
 
 intact_key_boxes = []
@@ -600,27 +600,56 @@ for x3, y3, z3, sc_m in [
     (-0.480, 0.022, 0.235, 0.012),
     (-0.486, 0.018, 0.205, 0.011),
     (-0.486, 0.024, 0.162, 0.011),
+    (-0.486, 0.022, 0.095, 0.010),
     (-0.435, 0.019, 0.237, 0.011),
     (-0.355, 0.016, 0.237, 0.010),
     (-0.305, 0.020, 0.237, 0.011),
     (-0.145, 0.019, 0.237, 0.010),
-    ( 0.225, 0.028, 0.214, 0.012),
+    ( 0.045, 0.027, 0.218, 0.011),
+    ( 0.072, 0.025, 0.228, 0.009),
+    ( 0.215, 0.028, 0.214, 0.013),
+    ( 0.238, 0.026, 0.226, 0.011),
+    ( 0.258, 0.020, 0.236, 0.009),
+    ( 0.395, 0.027, 0.216, 0.011),
+    ( 0.418, 0.022, 0.234, 0.009),
+    ( 0.518, 0.028, 0.215, 0.013),
+    ( 0.538, 0.023, 0.228, 0.011),
+    ( 0.545, 0.019, 0.175, 0.010),
+    ( 0.545, 0.024, 0.112, 0.011),
+    ( 0.536, 0.027, -0.015, 0.010),
 ]:
-    add_moss_pillow(x3, y3, z3, sc_m * 1.15, sc_m * 0.85, sc_m * 0.85, x3 * 90.0, subdiv=2)
+    add_moss_pillow(x3, y3, z3, sc_m * 1.18, sc_m * 0.86, sc_m * 0.92, x3 * 90.0 + z3 * 45.0, subdiv=2)
+
+# Organic Crevice & Gutter Moss creeping outward from missing-keycap wells into neighboring key valleys (@lifelikeone signature!)
+for i in range(95):
+    gx = float(rng_m.uniform(-0.315, 0.155))
+    gz = float(rng_m.uniform(-0.065, 0.135))
+    if not center_hits_keepout(gx, gz, -0.0035):
+        rs = float(rng_m.uniform(0.0046, 0.0082))
+        add_moss_pillow(gx, 0.0132, gz, rs * 1.12, rs * 0.88, rs * 1.12, 900 + i * 1.9, subdiv=1)
+        if i % 2 == 0:
+            add_moss_sprig(gx, 0.0155, gz, float(rng_m.uniform(0.0032, 0.0062)), float(rng_m.uniform(-0.0015, 0.0015)), float(rng_m.uniform(-0.0015, 0.0015)))
+
+# Left & Right inner switch-well gutter moss cushions (around CAPS/SHIFT/CTRL left trench & right nav trench)
+for i in range(28):
+    lx = -0.452 + float(rng_m.uniform(-0.006, 0.008))
+    lz = float(rng_m.uniform(-0.055, 0.185))
+    rs = float(rng_m.uniform(0.0048, 0.0078))
+    add_moss_pillow(lx, 0.0145, lz, rs, rs * 0.9, rs * 1.2, 1200 + i * 2.3, subdiv=1)
 
 w_seed = 500
 for wx, wz in missing_switches:
-    for k in range(16):
+    for k in range(22):
         w_seed += 1
-        ang = (k / 16.0) * 2.0 * pi + float(rng_m.uniform(-0.18, 0.18))
-        rad = float(rng_m.uniform(0.0215, 0.0265))
+        ang = (k / 22.0) * 2.0 * pi + float(rng_m.uniform(-0.18, 0.18))
+        rad = float(rng_m.uniform(0.0205, 0.0295))
         mx = wx + cos(ang) * rad
         mz = wz + sin(ang) * rad
-        my = 0.0125 + float(rng_m.uniform(0.0, 0.0045))
-        rs = float(rng_m.uniform(0.0058, 0.0092))
-        add_moss_pillow(mx, my, mz, rs * 1.05, rs * 0.85, rs * 1.05, w_seed * 1.3, subdiv=2)
-        if k % 2 == 0 and not center_hits_keepout(mx, mz, 0.002):
-            add_moss_sprig(mx, my + rs * 0.5, mz, float(rng_m.uniform(0.0035, 0.0065)), 0.0, 0.0)
+        my = 0.0125 + float(rng_m.uniform(0.0, 0.0052))
+        rs = float(rng_m.uniform(0.0060, 0.0098))
+        add_moss_pillow(mx, my, mz, rs * 1.08, rs * 0.88, rs * 1.08, w_seed * 1.3, subdiv=2)
+        if k % 2 == 0 and not center_hits_keepout(mx, mz, 0.0015):
+            add_moss_sprig(mx, my + rs * 0.5, mz, float(rng_m.uniform(0.0038, 0.0070)), 0.0, 0.0)
 
 # Match updated angler seat (-0.235, 0.0382, 0.231, yaw = 0.14)
 ANGLER_X, ANGLER_Z = -0.235, 0.228

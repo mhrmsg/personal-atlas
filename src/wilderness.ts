@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively3";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively5";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4194;
@@ -652,13 +652,15 @@ const FOREST_GROUND_FRAG = /* glsl */ `
     float rad = length(vWorldPos.xz);
     float outerMeadow = smoothstep(1.52, 2.35, rad) * terrainSheetMask;
 
-    // Transform outer ground into Lively-Crossing vibrant sunlit emerald-chartreuse meadow moss,
-    // while keeping the weathered cedar timber deck, mossy boulders, and honey-oak desk rich and crisp!
+    // Transform outer ground into richly textured mossy clover, woodland humus & dappled meadow turf!
     float patchN = vnoise(vWorldPos.xz * 0.75);
-    vec3 meadowShade = vec3(0.065, 0.195, 0.115);
-    vec3 meadowSun   = vec3(0.245, 0.485, 0.135);
+    float cloverMicro = vnoise(vWorldPos.xz * 4.2) * 0.62 + vnoise(vWorldPos.xz * 13.5) * 0.38;
+    vec3 humusLoam   = vec3(0.082, 0.095, 0.058);
+    vec3 meadowShade = vec3(0.058, 0.188, 0.105);
+    vec3 meadowSun   = vec3(0.235, 0.470, 0.130);
     float gobo = evalCanopyGobo(vWorldPos.xz, uTime);
-    vec3 liveMeadow = mix(meadowShade, meadowSun, clamp(gobo * 0.78 + patchN * 0.28, 0.0, 1.0));
+    vec3 liveMeadow = mix(meadowShade, meadowSun, clamp(gobo * 0.76 + patchN * 0.24 + (cloverMicro - 0.5) * 0.26, 0.0, 1.0));
+    liveMeadow = mix(humusLoam, liveMeadow, smoothstep(0.24, 0.62, cloverMicro + patchN * 0.22));
     liveMeadow = mix(liveMeadow, liveMeadow * vec3(0.12, 0.20, 0.28), uNight);
 
     // Animate Comfort-Site wind-drifting leaf-gobo sunlight across the honey-oak desk, deck & rocks,
@@ -728,12 +730,20 @@ const WATER_FRAG = /* glsl */ `
     float bankAlpha = smoothstep(1.0, 0.36, length(c) + shoreNoise);
     if (bankAlpha < 0.01) discard;
 
-    // Akella royal-cerulean water body + sky reflection + emerald bank reflection near front shore
-    vec3 deepWater = mix(vec3(0.028, 0.175, 0.500), vec3(0.008, 0.026, 0.068), uNight);
-    vec3 reflSky   = mix(vec3(0.240, 0.540, 0.880), vec3(0.030, 0.075, 0.145), uNight);
-    vec3 shoreTint = mix(vec3(0.085, 0.340, 0.330), vec3(0.012, 0.042, 0.055), uNight);
-    vec3 col = mix(deepWater, reflSky, smoothstep(0.0, 1.0, vUv.y) * 0.72);
-    col = mix(shoreTint, col, smoothstep(0.05, 0.55, bankAlpha));
+    // Akella royal-cerulean water body + sky reflection + shallow emerald pebble shelf & mirrored tree-line near front bank!
+    vec3 deepWater   = mix(vec3(0.026, 0.168, 0.485), vec3(0.008, 0.026, 0.068), uNight);
+    vec3 reflSky     = mix(vec3(0.245, 0.548, 0.885), vec3(0.030, 0.075, 0.145), uNight);
+    vec3 shallowJade = mix(vec3(0.095, 0.345, 0.285), vec3(0.012, 0.042, 0.055), uNight);
+    vec3 canopyRefl  = mix(vec3(0.048, 0.205, 0.165), vec3(0.008, 0.028, 0.038), uNight);
+    vec3 col = mix(deepWater, reflSky, smoothstep(0.0, 1.0, vUv.y) * 0.74);
+    float treeSilhouette = smoothstep(0.32, 0.75, vnoisew(vec2(vWorldPos.x * 0.48, vWorldPos.z * 0.22 + uTime * 0.04)));
+    col = mix(col, canopyRefl, (1.0 - smoothstep(0.08, 0.52, bankAlpha)) * treeSilhouette * 0.58);
+    col = mix(shallowJade, col, smoothstep(0.04, 0.46, bankAlpha));
+
+    // Gentle lapping shoreline foam ribbon along the grassy pebble bank
+    float lapWave = sin(bankAlpha * 46.0 - uTime * 2.1 + shoreNoise * 12.0) * 0.5 + 0.5;
+    float shoreFoam = (1.0 - smoothstep(0.02, 0.18, bankAlpha)) * smoothstep(0.72, 0.95, lapWave);
+    col += mix(vec3(0.62, 0.80, 0.88), vec3(0.10, 0.20, 0.30), uNight) * shoreFoam * 0.42;
 
     // Organic wind-rippled wave highlights (non-repeating FBM-warped ripples instead of uniform stripes!)
     float warp1 = vnoisew(vec2(vWorldPos.x * 0.52 + uTime * 0.18, vWorldPos.z * 1.35 - uTime * 0.32));
@@ -976,7 +986,8 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "F10", label: "F10", u: 1, kind: "alpha" },
     { code: "F11", label: "F11", u: 1, kind: "alpha" },
     { code: "F12", label: "F12", u: 1, kind: "alpha", gapAfter: 0.25 },
-    { code: "Delete", label: "DEL", u: 1, kind: "mod" },
+    { code: "Insert", label: "INS", u: 1, kind: "mod" },
+    { code: "Delete", label: "DEL", u: 1, kind: "accent" },
   ],
   [
     { code: "Backquote", label: "`", char: "`", u: 1, kind: "mod" },
@@ -993,6 +1004,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Minus", label: "-", char: "-", u: 1, kind: "alpha" },
     { code: "Equal", label: "=", char: "=", u: 1, kind: "alpha" },
     { code: "Backspace", label: "BKSP", u: 2.0, kind: "mod" },
+    { code: "Home", label: "HOME", u: 1, kind: "mod" },
   ],
   [
     { code: "Tab", label: "TAB", u: 1.5, kind: "mod" },
@@ -1009,6 +1021,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "BracketLeft", label: "[", char: "[", u: 1, kind: "alpha" },
     { code: "BracketRight", label: "]", char: "]", u: 1, kind: "alpha" },
     { code: "Backslash", label: "\\", char: "\\", u: 1.5, kind: "mod" },
+    { code: "PageUp", label: "PGUP", u: 1, kind: "mod" },
   ],
   [
     { code: "CapsLock", label: "CAPS", u: 1.75, kind: "mod" },
@@ -1024,6 +1037,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Semicolon", label: ";", char: ";", u: 1, kind: "alpha" },
     { code: "Quote", label: "'", char: "'", u: 1, kind: "alpha" },
     { code: "Enter", label: "ENTER", u: 2.25, kind: "accent" },
+    { code: "PageDown", label: "PGDN", u: 1, kind: "mod" },
   ],
   [
     { code: "ShiftLeft", label: "SHIFT", u: 2.25, kind: "mod" },
@@ -1039,7 +1053,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Slash", label: "/", char: "/", u: 1, kind: "alpha" },
     { code: "ShiftRight", label: "SHIFT", u: 1.75, kind: "mod" },
     { code: "ArrowUp", label: "↑", u: 1, kind: "mod" },
-    { code: "PageDown", label: "PGDN", u: 1, kind: "mod" },
+    { code: "End", label: "END", u: 1, kind: "mod" },
   ],
   [
     { code: "ControlLeft", label: "CTRL", u: 1.25, kind: "mod" },
@@ -1048,6 +1062,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Space", label: "", char: " ", u: 6.25, kind: "space" },
     { code: "AltRight", label: "ALT", u: 1, kind: "mod" },
     { code: "ContextMenu", label: "FN", u: 1, kind: "mod" },
+    { code: "ControlRight", label: "CTRL", u: 1, kind: "mod" },
     { code: "ArrowLeft", label: "←", u: 1, kind: "mod" },
     { code: "ArrowDown", label: "↓", u: 1, kind: "mod" },
     { code: "ArrowRight", label: "→", u: 1, kind: "mod" },
@@ -1149,7 +1164,7 @@ class SwitchLabKeyboard3D {
   private keys: KeyRuntime[] = [];
   private keyByCode = new Map<string, KeyRuntime>();
   private keyByChar = new Map<string, KeyRuntime>();
-  private keyTravels = new Float32Array(84);
+  private keyTravels = new Float32Array(88);
 
   private caseTopMat!: THREE.MeshStandardMaterial;
   private caseBotMat!: THREE.MeshStandardMaterial;
@@ -1178,8 +1193,8 @@ class SwitchLabKeyboard3D {
     this.onSfx = onSfx;
     this.onNotice = onNotice;
 
-    // Seat flush on the 2004 Honey-Oak Desk right in front of the 19" HP LCD monitor!
-    this.root.position.set(-0.04, 0.0, 0.205);
+    // Seat flush atop the 2.3mm scanned woven-wool desk mat on the 2004 Honey-Oak Desk!
+    this.root.position.set(-0.04, 0.0023, 0.205);
     this.root.rotation.set(0, 0.065, 0);
 
     // Ergonomic 6.2 deg typing wedge angle (SwitchLab stepped CNC wedge!)
@@ -1202,8 +1217,8 @@ class SwitchLabKeyboard3D {
 
   private _buildCaseAndPlate(): void {
     const theme = BOARD_COLORWAYS[this.colorwayIdx];
-    const U = 0.0252; // Crisp desktop scale: 15u = 0.378m + CNC bezel = 0.408m wide!
-    const boardW = 15.0 * U + 0.028;
+    const U = 0.0246; // Crisp 16u 75% desktop scale: 16u = 0.3936m + CNC bezel = 0.4216m wide!
+    const boardW = 16.0 * U + 0.028;
     const boardD = 6.15 * U + 0.026;
 
     this.caseTopMat = this._regMat(
@@ -1232,6 +1247,8 @@ class SwitchLabKeyboard3D {
     const botGeo = this._regGeo(new THREE.BoxGeometry(boardW + 0.006, 0.013, boardD + 0.006));
     const botMesh = new THREE.Mesh(botGeo, this.caseBotMat);
     botMesh.position.set(0, -0.006, 0);
+    botMesh.castShadow = true;
+    botMesh.receiveShadow = true;
     this.deckTiltGroup.add(botMesh);
 
     // Upper CNC frame bezel (4 thick sculpted walls merged into 1 draw call!)
@@ -1257,6 +1274,8 @@ class SwitchLabKeyboard3D {
     leftBarGeo.dispose();
     rightBarGeo.dispose();
     const frameBezelMesh = new THREE.Mesh(frameMergedGeo, this.caseTopMat);
+    frameBezelMesh.castShadow = true;
+    frameBezelMesh.receiveShadow = true;
 
     // Recessed Brushed Aluminum Switch Plate
     const plateMesh = new THREE.Mesh(
@@ -1265,6 +1284,7 @@ class SwitchLabKeyboard3D {
     );
     plateMesh.rotation.x = -Math.PI * 0.5;
     plateMesh.position.set(0, 0.0025, 0);
+    plateMesh.receiveShadow = true;
 
     // Per-key warm under-cap switch LED glow pulse (highlights whichever 3D keycap was just pressed!)
     this.activeGlowMat = this._regMat(
@@ -1413,8 +1433,8 @@ class SwitchLabKeyboard3D {
   }
 
   private _buildSculptedKeysAndSwitches(): void {
-    const U = 0.0252;
-    const startX = -7.5 * U;
+    const U = 0.0246;
+    const startX = -8.0 * U;
     const startZ = -2.55 * U;
 
     if (typeof document !== "undefined") {
@@ -1442,7 +1462,7 @@ class SwitchLabKeyboard3D {
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
-          "#include <common>\nattribute float aKeyIdx;\nuniform float uKeyTravel[84];",
+          "#include <common>\nattribute float aKeyIdx;\nuniform float uKeyTravel[88];",
         )
         .replace(
           "#include <begin_vertex>",
@@ -1490,7 +1510,7 @@ class SwitchLabKeyboard3D {
 
         const pitchSeed = Math.max(
           0,
-          Math.min(1, (curU / 15.0) * 0.75 + (rIdx / 6.0) * 0.25),
+          Math.min(1, (curU / 16.0) * 0.75 + (rIdx / 6.0) * 0.25),
         );
         const rt: KeyRuntime = {
           def: kDef,
@@ -1520,6 +1540,8 @@ class SwitchLabKeyboard3D {
     mergedKeysGeo.computeBoundingSphere();
     this.keycapsBatchMesh = new THREE.Mesh(mergedKeysGeo, this.keycapMat);
     this.keycapsBatchMesh.name = "MechKeycaps_Batch82";
+    this.keycapsBatchMesh.castShadow = true;
+    this.keycapsBatchMesh.receiveShadow = true;
     this.deckTiltGroup.add(this.keycapsBatchMesh);
 
     swInst.instanceMatrix.needsUpdate = true;
@@ -2001,6 +2023,7 @@ export class WildernessStage {
   private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
   private dustMat!: THREE.ShaderMaterial;
+  private envMapRT: THREE.WebGLRenderTarget | null = null;
 
   // Akella #6F9BE4 luminous summer sky-mist haze by day -> serene moonlit indigo at night!
   private readonly dayFogLinear = new THREE.Color().setRGB(0.32, 0.56, 0.84);
@@ -2105,7 +2128,19 @@ export class WildernessStage {
 
     this.sunLight = new THREE.DirectionalLight(0xfff5dc, 2.95);
     this.sunLight.position.set(-5.6, 6.4, -5.2);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 0.5;
+    this.sunLight.shadow.camera.far = 20.0;
+    this.sunLight.shadow.camera.left = -3.8;
+    this.sunLight.shadow.camera.right = 3.8;
+    this.sunLight.shadow.camera.top = 3.6;
+    this.sunLight.shadow.camera.bottom = -3.6;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.014;
+    this.sunLight.shadow.radius = 2.0;
     this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
 
     this.fillDirLight = new THREE.DirectionalLight(0xc2e0ff, 1.35);
     this.fillDirLight.position.set(4.5, 4.2, 5.2);
@@ -2171,24 +2206,43 @@ export class WildernessStage {
   }
 
   private _buildInstancedWindMeadowAndFlowers(): void {
-    // 4,600 Curved 3-Segment Wind-Rippling Meadow Grass Blades (1 single draw call!)
+    // 7,400 3-Blade Splayed Curved Meadow & Shoreline Reed Tufts (= 22,200 Blades in 1 Single Draw Call!)
     const segs = 3;
-    const w0 = 0.018;
-    const hBlade = 0.21;
+    const w0 = 0.024;
+    const hBlade = 0.245;
     const pos: number[] = [];
     const uvs: number[] = [];
     const idx: number[] = [];
 
-    for (let s = 0; s <= segs; s++) {
-      const t = s / segs;
-      const w = w0 * (1.0 - t * 0.88);
-      const y = t * hBlade;
-      const zCurve = t * t * 0.032;
-      pos.push(-w, y, zCurve, w, y, zCurve);
-      uvs.push(0, t, 1, t);
-      if (s < segs) {
-        const b = s * 2;
-        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    const bladeAngles = [0, 2.08, -2.08];
+    const bladeTilts = [0.036, 0.046, 0.042];
+    const bladeHeights = [1.0, 0.88, 0.94];
+
+    for (let bIdx = 0; bIdx < 3; bIdx++) {
+      const yaw = bladeAngles[bIdx];
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const arch = bladeTilts[bIdx];
+      const hMul = bladeHeights[bIdx];
+      const offX = sinY * 0.016;
+      const offZ = cosY * 0.016;
+      const vBase = bIdx * (segs + 1) * 2;
+
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs;
+        const w = w0 * (1.0 - t * 0.86);
+        const y = t * hBlade * hMul;
+        const fwd = t * t * arch;
+        const lx0 = -w * cosY + fwd * sinY + offX;
+        const lz0 = w * sinY + fwd * cosY + offZ;
+        const lx1 = w * cosY + fwd * sinY + offX;
+        const lz1 = -w * sinY + fwd * cosY + offZ;
+        pos.push(lx0, y, lz0, lx1, y, lz1);
+        uvs.push(0, t, 1, t);
+        if (s < segs) {
+          const b = vBase + s * 2;
+          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
       }
     }
     const bladeGeo = this._regGeo(new THREE.BufferGeometry());
@@ -2210,11 +2264,12 @@ export class WildernessStage {
       }),
     );
 
-    const COUNT = 4600;
+    const MEADOW_TUFTS = 7160;
+    const SHORE_REEDS = 240;
+    const COUNT = MEADOW_TUFTS + SHORE_REEDS;
     const grassInst = new THREE.InstancedMesh(bladeGeo, this.grassMat, COUNT);
     const dummy = new THREE.Object3D();
 
-    // Deterministic Halton-like meadow distribution surrounding the weathered cedar timber deck
     let placed = 0;
     let seed = 1337;
     const rand = () => {
@@ -2222,25 +2277,47 @@ export class WildernessStage {
       return (seed - 1) / 2147483646;
     };
 
-    while (placed < COUNT) {
+    while (placed < MEADOW_TUFTS) {
       const ang = rand() * Math.PI * 2;
-      const r = 1.42 + Math.pow(rand(), 0.68) * 6.9;
+      const r = 1.38 + Math.pow(rand(), 0.64) * 6.95;
       const gx = Math.cos(ang) * r - 0.1;
       const gz = Math.sin(ang) * r + 0.25;
-      // Leave clean breathing room on the weathered timber deck planks: X in [-1.58, 1.42], Z in [-0.78, 1.38]
+      // Leave clean breathing room on the weathered cedar timber deck planks: X in [-1.58, 1.44], Z in [-0.80, 1.40]
       if (gx > -1.58 && gx < 1.44 && gz > -0.80 && gz < 1.40) {
         continue;
       }
       const distEdge = Math.hypot(gx + 0.1, gz - 0.25);
-      const baseY = -0.765 - Math.max(0, distEdge - 6.8) * 0.04;
+      const microSwell =
+        0.055 * Math.sin(gx * 0.55 + 0.4) * Math.cos(-gz * 0.48 - 0.3);
+      const baseY = -0.772 + microSwell - Math.max(0, distEdge - 6.8) * 0.042;
       dummy.position.set(gx, baseY, gz);
       dummy.rotation.set(
-        (rand() - 0.5) * 0.18,
+        (rand() - 0.5) * 0.20,
         rand() * Math.PI * 2,
-        (rand() - 0.5) * 0.18,
+        (rand() - 0.5) * 0.20,
       );
-      const sc = 0.72 + rand() * 0.85;
-      dummy.scale.set(sc, sc * (0.85 + rand() * 0.55), sc);
+      const sc = 0.80 + rand() * 0.92;
+      dummy.scale.set(sc, sc * (0.86 + rand() * 0.58), sc);
+      dummy.updateMatrix();
+      grassInst.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
+
+    // Tall swaying lakeside sedge & shoreline reed clusters along the front lake bank (`z = -5.4 .. -7.5m`)!
+    while (placed < COUNT) {
+      const rx = (rand() - 0.5) * 12.6;
+      const rz = -5.45 - rand() * 2.15;
+      const distEdge = Math.hypot(rx + 0.1, rz - 0.25);
+      const baseY = -0.785 - Math.max(0, distEdge - 6.6) * 0.045;
+      dummy.position.set(rx, baseY, rz);
+      dummy.rotation.set(
+        (rand() - 0.5) * 0.14,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 0.14,
+      );
+      const wSc = 0.88 + rand() * 0.45;
+      const hSc = 1.95 + rand() * 1.15;
+      dummy.scale.set(wSc, hSc, wSc);
       dummy.updateMatrix();
       grassInst.setMatrixAt(placed, dummy.matrix);
       placed++;
@@ -2248,37 +2325,51 @@ export class WildernessStage {
     grassInst.instanceMatrix.needsUpdate = true;
     this.scene.add(grassInst);
 
-    // 140 Sunlit Meadow Daisies & Golden Buttercups nestled among the grass!
-    const petalGeo = this._regGeo(new THREE.CircleGeometry(0.024, 7));
-    petalGeo.rotateX(-Math.PI * 0.5);
+    // 300 3D Crossed-Blossom Woodland Wildflowers (Chamomile White, Golden Buttercup & Periwinkle Forget-Me-Not)!
+    const p1 = new THREE.CircleGeometry(0.028, 7);
+    p1.rotateX(-Math.PI * 0.36);
+    const p2 = new THREE.CircleGeometry(0.024, 7);
+    p2.rotateX(-Math.PI * 0.24);
+    p2.rotateY(Math.PI * 0.52);
+    p2.translate(0.008, 0.012, 0.006);
+    const blossomGeo = this._regGeo(mergeGeometries([p1, p2], false)!);
+    p1.dispose();
+    p2.dispose();
+
     const flowerMatWhite = this._regMat(
       new THREE.MeshBasicMaterial({ color: 0xfffbed, side: THREE.DoubleSide }),
     );
     const flowerMatGold = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xffd84d, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xffd646, side: THREE.DoubleSide }),
     );
-    const whiteFlowers = new THREE.InstancedMesh(petalGeo, flowerMatWhite, 85);
-    const goldFlowers = new THREE.InstancedMesh(petalGeo, flowerMatGold, 55);
+    const flowerMatBlue = this._regMat(
+      new THREE.MeshBasicMaterial({ color: 0x9ec4ff, side: THREE.DoubleSide }),
+    );
+    const whiteFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatWhite, 130);
+    const goldFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatGold, 95);
+    const blueFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatBlue, 75);
 
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 300; i++) {
       const ang = rand() * Math.PI * 2;
-      const r = 1.65 + rand() * 4.8;
+      const r = 1.58 + rand() * 5.2;
       const fx = Math.cos(ang) * r - 0.1;
       const fz = Math.sin(ang) * r + 0.25;
       if (fx > -1.65 && fx < 1.50 && fz > -0.85 && fz < 1.45) {
         dummy.scale.setScalar(0.001);
       } else {
-        dummy.position.set(fx, -0.60 + rand() * 0.07, fz);
-        dummy.rotation.set((rand() - 0.5) * 0.35, rand() * 6.28, (rand() - 0.5) * 0.35);
-        dummy.scale.setScalar(0.8 + rand() * 0.65);
+        dummy.position.set(fx, -0.58 + rand() * 0.10, fz);
+        dummy.rotation.set((rand() - 0.5) * 0.28, rand() * 6.28, (rand() - 0.5) * 0.28);
+        dummy.scale.setScalar(0.85 + rand() * 0.72);
       }
       dummy.updateMatrix();
-      if (i < 85) whiteFlowers.setMatrixAt(i, dummy.matrix);
-      else goldFlowers.setMatrixAt(i - 85, dummy.matrix);
+      if (i < 130) whiteFlowers.setMatrixAt(i, dummy.matrix);
+      else if (i < 225) goldFlowers.setMatrixAt(i - 130, dummy.matrix);
+      else blueFlowers.setMatrixAt(i - 225, dummy.matrix);
     }
     whiteFlowers.instanceMatrix.needsUpdate = true;
     goldFlowers.instanceMatrix.needsUpdate = true;
-    this.scene.add(whiteFlowers, goldFlowers);
+    blueFlowers.instanceMatrix.needsUpdate = true;
+    this.scene.add(whiteFlowers, goldFlowers, blueFlowers);
   }
 
   private _buildButterfliesAndAkellaHerons(): void {
@@ -2587,7 +2678,7 @@ export class WildernessStage {
       const steamGeo = this._regGeo(new THREE.PlaneGeometry(0.11, 0.34, 16, 48));
       steamGeo.translate(0, 0.17, 0);
       const steamMesh = new THREE.Mesh(steamGeo, this.coffeeSteamMat);
-      steamMesh.position.set(0.74, 0.108, 0.16);
+      steamMesh.position.set(0.74, 0.068, 0.16);
       this.scene.add(steamMesh);
     }
   }
@@ -2618,7 +2709,7 @@ export class WildernessStage {
           if (nm.startsWith("Foliage_BroadleafOak_")) {
             obj.position.y -= 0.30;
           }
-          if (nm.startsWith("Foliage_")) {
+          if (nm.startsWith("Foliage_") || nm.startsWith("InstStatic_")) {
             foliageTopRoots.add(obj);
           }
 
@@ -2663,6 +2754,10 @@ export class WildernessStage {
               const mats = Array.isArray(mesh.material)
                 ? mesh.material
                 : [mesh.material];
+              const isDeckOrMat =
+                nm.startsWith("Cedar_") || nm.includes("WoolMat");
+              mesh.receiveShadow = true;
+              mesh.castShadow = !isDeckOrMat;
               mats.forEach((m) => {
                 if (!m) return;
                 if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
@@ -2684,17 +2779,26 @@ export class WildernessStage {
                     sm.transparent = false;
                     sm.depthWrite = true;
                     sm.side = THREE.DoubleSide;
-                    sm.roughness = 0.62;
+                    sm.roughness = 0.58;
                     sm.metalness = 0.0;
-                    sm.color.setRGB(1.26, 1.34, 1.05);
-                    sm.emissive.setRGB(0.05, 0.13, 0.08);
+                    sm.color.setRGB(1.22, 1.30, 1.04);
+                    sm.emissive.setRGB(0.04, 0.11, 0.07);
                     sm.emissiveIntensity = 1.0;
+                    sm.envMapIntensity = 0.45;
                   } else {
+                    // Preserve authored Poly Haven scanned PBR roughness, metalness, normalMap & roughnessMap!
                     sm.transparent = false;
                     sm.depthWrite = true;
-                    sm.roughness = 0.82;
-                    sm.metalness = 0.0;
-                    sm.color.setRGB(1.12, 1.08, 1.02);
+                    if (mLow.includes("honeyoak")) {
+                      sm.envMapIntensity = 1.18;
+                      if (sm.map) sm.map.anisotropy = 8;
+                      if (sm.normalMap) sm.normalMap.anisotropy = 4;
+                    } else if (mLow.includes("hpbrushed") || mLow.includes("cdirid") || mLow.includes("ceramic") || mLow.includes("espresso")) {
+                      sm.envMapIntensity = 1.28;
+                    } else {
+                      sm.envMapIntensity = 0.92;
+                      if (sm.map) sm.map.anisotropy = 4;
+                    }
                   }
                   sm.fog = true;
                   sm.needsUpdate = true;
@@ -2729,8 +2833,8 @@ export class WildernessStage {
               mesh: obj,
               id: "crt",
               notice: {
-                zh: "复古软驱台式主机：已切换千禧扫描线与光学色散滤镜",
-                en: "RETRO FLOPPY PC: TOGGLED VINTAGE SCANLINE & DISPERSION FILTER",
+                zh: "复古短波电台终端：已切换千禧扫描线与光学色散滤镜",
+                en: "VINTAGE SHORTWAVE TRANSCEIVER: TOGGLED SCANLINE & DISPERSION FILTER",
               },
             });
           } else if (nm.startsWith("PH_DeskLamp_")) {
@@ -2763,13 +2867,13 @@ export class WildernessStage {
           }
         });
 
-        // Batch all 80 repeated `Foliage_*` oak trees, shrubs, ferns & grass clumps (108 meshes)
-        // into 18 GPU-wind-animated `THREE.InstancedMesh` draw calls (-90 draw calls/frame & 0 CPU sway loop!)
+        // Batch all repeated `Foliage_*` trees/firs/shrubs/ferns/grass & `InstStatic_*` mossy boulders/stepping-stones/logs
+        // into GPU `THREE.InstancedMesh` draw calls (rigid static rocks/logs keep zero wind wobble!)
         root.updateMatrixWorld(true);
         interface FoliageBatchBucket {
           geo: THREE.BufferGeometry;
           mat: THREE.Material;
-          isSmall: boolean;
+          kind: "static" | "small" | "tree";
           matrices: THREE.Matrix4[];
           sourceMeshes: THREE.Mesh[];
           ownerRoots: Set<THREE.Object3D>;
@@ -2777,21 +2881,25 @@ export class WildernessStage {
         const buckets = new Map<string, FoliageBatchBucket>();
         for (const fRoot of foliageTopRoots) {
           const rName = fRoot.name;
-          const isSmall =
-            rName.includes("Fern") || rName.includes("Grass") || rName.includes("Shrub");
+          const kind: "static" | "small" | "tree" =
+            rName.startsWith("InstStatic_") || rName.startsWith("Foliage_MossyLog_")
+              ? "static"
+              : rName.includes("Fern") || rName.includes("Grass") || rName.includes("Shrub")
+                ? "small"
+                : "tree";
           fRoot.traverse((child) => {
             if (!(child as THREE.Mesh).isMesh || Array.isArray((child as THREE.Mesh).material)) {
               return;
             }
             const m = child as THREE.Mesh;
             const mat = m.material as THREE.Material;
-            const key = `${m.geometry.uuid}::${mat.uuid}::${isSmall ? "s" : "t"}`;
+            const key = `${m.geometry.uuid}::${mat.uuid}::${kind}`;
             let bucket = buckets.get(key);
             if (!bucket) {
               bucket = {
                 geo: m.geometry,
                 mat,
-                isSmall,
+                kind,
                 matrices: [],
                 sourceMeshes: [],
                 ownerRoots: new Set(),
@@ -2808,61 +2916,70 @@ export class WildernessStage {
         const windMatCache = new Map<string, THREE.Material>();
         for (const [, bucket] of buckets) {
           if (bucket.matrices.length < 2) {
-            for (const fRoot of bucket.ownerRoots) {
-              this.foliageSwayNodes.push({
-                obj: fRoot,
-                rx: fRoot.rotation.x,
-                ry: fRoot.rotation.y,
-                rz: fRoot.rotation.z,
-                amp: bucket.isSmall ? 0.025 : 0.010,
-                freq: bucket.isSmall ? 1.25 : 0.68,
-                phase: swayIdx * 1.37,
-              });
-              swayIdx++;
+            if (bucket.kind !== "static") {
+              for (const fRoot of bucket.ownerRoots) {
+                this.foliageSwayNodes.push({
+                  obj: fRoot,
+                  rx: fRoot.rotation.x,
+                  ry: fRoot.rotation.y,
+                  rz: fRoot.rotation.z,
+                  amp: bucket.kind === "small" ? 0.025 : 0.010,
+                  freq: bucket.kind === "small" ? 1.25 : 0.68,
+                  phase: swayIdx * 1.37,
+                });
+                swayIdx++;
+              }
             }
             continue;
           }
 
-          const matKey = `${bucket.mat.uuid}::${bucket.isSmall ? "small" : "tree"}`;
-          let swayMat = windMatCache.get(matKey);
-          if (!swayMat) {
-            const cloned = this._regMat(bucket.mat.clone());
-            const amp = bucket.isSmall ? 0.024 : 0.015;
-            const freq = bucket.isSmall ? 1.32 : 0.68;
-            const heightScale = bucket.isSmall ? 1.15 : 0.32;
-            const timeUni = this.foliageWindTimeUniform;
-            cloned.customProgramCacheKey = () =>
-              `woodland-inst-wind-${bucket.isSmall ? "sm" : "tr"}-${cloned.type}`;
-            cloned.onBeforeCompile = (shader) => {
-              shader.uniforms.uFoliageTime = timeUni;
-              shader.vertexShader =
-                "uniform float uFoliageTime;\n" +
-                shader.vertexShader.replace(
-                  "#include <project_vertex>",
-                  `
-                  vec4 mvPosition = vec4( transformed, 1.0 );
-                  #ifdef USE_BATCHING
-                    mvPosition = batchingMatrix * mvPosition;
-                  #endif
-                  #ifdef USE_INSTANCING
-                    mvPosition = instanceMatrix * mvPosition;
-                    float fPhase = instanceMatrix[3].x * 1.9 + instanceMatrix[3].z * 2.3;
-                    float swayH = clamp((mvPosition.y + 0.76) * ${heightScale.toFixed(2)}, 0.0, 1.65);
-                    mvPosition.x += sin(uFoliageTime * ${freq.toFixed(2)} + fPhase) * ${amp.toFixed(4)} * swayH;
-                    mvPosition.z += cos(uFoliageTime * ${(freq * 0.78).toFixed(2)} + fPhase * 1.3) * ${(amp * 0.65).toFixed(4)} * swayH;
-                  #endif
-                  mvPosition = modelViewMatrix * mvPosition;
-                  gl_Position = projectionMatrix * mvPosition;
-                  `,
-                );
-            };
-            swayMat = cloned;
-            windMatCache.set(matKey, swayMat);
+          let batchMat: THREE.Material;
+          if (bucket.kind === "static") {
+            batchMat = bucket.mat;
+          } else {
+            const isSmall = bucket.kind === "small";
+            const matKey = `${bucket.mat.uuid}::${bucket.kind}`;
+            let swayMat = windMatCache.get(matKey);
+            if (!swayMat) {
+              const cloned = this._regMat(bucket.mat.clone());
+              const amp = isSmall ? 0.024 : 0.015;
+              const freq = isSmall ? 1.32 : 0.68;
+              const heightScale = isSmall ? 1.15 : 0.32;
+              const timeUni = this.foliageWindTimeUniform;
+              cloned.customProgramCacheKey = () =>
+                `woodland-inst-wind-${bucket.kind}-${cloned.type}`;
+              cloned.onBeforeCompile = (shader) => {
+                shader.uniforms.uFoliageTime = timeUni;
+                shader.vertexShader =
+                  "uniform float uFoliageTime;\n" +
+                  shader.vertexShader.replace(
+                    "#include <project_vertex>",
+                    `
+                    vec4 mvPosition = vec4( transformed, 1.0 );
+                    #ifdef USE_BATCHING
+                      mvPosition = batchingMatrix * mvPosition;
+                    #endif
+                    #ifdef USE_INSTANCING
+                      mvPosition = instanceMatrix * mvPosition;
+                      float fPhase = instanceMatrix[3].x * 1.9 + instanceMatrix[3].z * 2.3;
+                      float swayH = clamp((mvPosition.y + 0.76) * ${heightScale.toFixed(2)}, 0.0, 1.65);
+                      mvPosition.x += sin(uFoliageTime * ${freq.toFixed(2)} + fPhase) * ${amp.toFixed(4)} * swayH;
+                      mvPosition.z += cos(uFoliageTime * ${(freq * 0.78).toFixed(2)} + fPhase * 1.3) * ${(amp * 0.65).toFixed(4)} * swayH;
+                    #endif
+                    mvPosition = modelViewMatrix * mvPosition;
+                    gl_Position = projectionMatrix * mvPosition;
+                    `,
+                  );
+              };
+              swayMat = cloned;
+              windMatCache.set(matKey, swayMat);
+            }
+            batchMat = swayMat;
           }
 
           const inst = new THREE.InstancedMesh(
             bucket.geo,
-            swayMat,
+            batchMat,
             bucket.matrices.length,
           );
           for (let i = 0; i < bucket.matrices.length; i++) {
@@ -2870,6 +2987,8 @@ export class WildernessStage {
           }
           inst.instanceMatrix.needsUpdate = true;
           inst.frustumCulled = false;
+          inst.castShadow = true;
+          inst.receiveShadow = true;
           this.scene.add(inst);
           this.foliageInstMeshes.push(inst);
 
@@ -2895,7 +3014,7 @@ export class WildernessStage {
         this.onReady?.();
       },
       (ev) => {
-        const expectedBytes = ev.total > 0 ? ev.total : 3_365_000;
+        const expectedBytes = ev.total > 0 ? ev.total : 9_580_000;
         const frac = THREE.MathUtils.clamp(ev.loaded / expectedBytes, 0.04, 0.96);
         this.onProgress?.(frac);
       },
@@ -3000,6 +3119,7 @@ export class WildernessStage {
     this.woodlandFog.color.copy(this.curFogLinear);
     this.woodlandFog.density = THREE.MathUtils.lerp(0.016, 0.028, this.nightBlend);
     this.scene.background = this.curFogLinear;
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.82, 0.24, this.nightBlend);
 
     if (this.skyMat) {
       (this.skyMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
@@ -3304,25 +3424,31 @@ export class WildernessStage {
     let lookZ: number;
     let fov: number;
 
+    // Ultrawide aspect compensation (e.g. 2000x966 = 2.07:1): gently pull back & lift balanced workstation framing
+    // so the front honey-oak desk edge, 3D mechanical keyboard & all 4 walking AI dolls stay 100% visible head-to-toe!
+    const wideExcess = Math.max(0, Math.min(0.45, this.camera.aspect - 1.78));
+    const balZ = 1.36 + wideExcess * 0.52;
+    const balY = 0.635 + wideExcess * 0.105;
+
     if (w <= 0.52) {
       const t1 = smooth(0.02, 0.52, w);
       baseX = THREE.MathUtils.lerp(1.95, 0.10, t1);
-      baseY = THREE.MathUtils.lerp(1.46, 0.635, t1);
-      baseZ = THREE.MathUtils.lerp(3.95, 1.36, t1);
+      baseY = THREE.MathUtils.lerp(1.46, balY, t1);
+      baseZ = THREE.MathUtils.lerp(3.95, balZ, t1);
 
       lookX = THREE.MathUtils.lerp(-0.16, -0.01, t1);
-      lookY = THREE.MathUtils.lerp(0.28, 0.302, t1);
-      lookZ = THREE.MathUtils.lerp(-0.14, 0.02, t1);
+      lookY = THREE.MathUtils.lerp(0.28, 0.296, t1);
+      lookZ = THREE.MathUtils.lerp(-0.14, 0.03, t1);
       fov = THREE.MathUtils.lerp(43, 43, t1);
     } else {
       const t2 = smooth(0.52, 0.96, w);
       baseX = THREE.MathUtils.lerp(0.10, 0.0, t2);
-      baseY = THREE.MathUtils.lerp(0.635, 0.466, t2);
-      baseZ = THREE.MathUtils.lerp(1.36, 0.748, t2);
+      baseY = THREE.MathUtils.lerp(balY, 0.466, t2);
+      baseZ = THREE.MathUtils.lerp(balZ, 0.748, t2);
 
       lookX = THREE.MathUtils.lerp(-0.01, 0.0, t2);
-      lookY = THREE.MathUtils.lerp(0.302, MONITOR_SCREEN_Y - 0.004, t2);
-      lookZ = THREE.MathUtils.lerp(0.02, MONITOR_SCREEN_Z, t2);
+      lookY = THREE.MathUtils.lerp(0.296, MONITOR_SCREEN_Y - 0.004, t2);
+      lookZ = THREE.MathUtils.lerp(0.03, MONITOR_SCREEN_Z, t2);
       fov = THREE.MathUtils.lerp(43, 36, t2);
     }
 
@@ -3565,10 +3691,31 @@ export class WildernessStage {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (!this.envMapRT) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileCubemapShader();
+      const envScene = new THREE.Scene();
+      const envGeo = new THREE.SphereGeometry(20, 24, 16);
+      const envDome = new THREE.Mesh(envGeo, this.skyMat);
+      envScene.add(envDome);
+      this.envMapRT = pmrem.fromScene(envScene, 0.025);
+      envGeo.dispose();
+      pmrem.dispose();
+      this.scene.environment = this.envMapRT.texture;
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(
+        0.82,
+        0.24,
+        this.nightBlend,
+      );
+    }
     if (this.needsShaderWarmup) {
       this.needsShaderWarmup = false;
       renderer.compile(this.scene, this.camera);
     }
+    const prevShadowEnabled = renderer.shadowMap.enabled;
+    const prevShadowType = renderer.shadowMap.type;
+    renderer.shadowMap.enabled = !this.nightMode;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.composer.render(
       renderer,
       this.scene,
@@ -3579,6 +3726,8 @@ export class WildernessStage {
       this.crtBlend,
       this.nightMode,
     );
+    renderer.shadowMap.enabled = prevShadowEnabled;
+    renderer.shadowMap.type = prevShadowType;
   }
 
   getGameSnapshot(): SaoGameSnapshot {
@@ -3627,6 +3776,12 @@ export class WildernessStage {
     }
     this.mechKeyboard.dispose();
     this.composer.dispose();
+    this.sunLight.shadow.map?.dispose();
+    if (this.envMapRT) {
+      this.envMapRT.dispose();
+      this.envMapRT = null;
+      this.scene.environment = null;
+    }
     this.foliageInstMeshes.forEach((im) => im.dispose());
     this.disposables.geos.forEach((g) => g.dispose());
     this.disposables.mats.forEach((m) => m.dispose());

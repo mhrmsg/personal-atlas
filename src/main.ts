@@ -41,7 +41,7 @@ function preloadWildernessAssets() {
   if (wildernessPreloadInjected || typeof document === "undefined") return;
   wildernessPreloadInjected = true;
   for (const href of [
-    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively3",
+    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively5",
     "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3",
   ]) {
     const link = document.createElement("link");

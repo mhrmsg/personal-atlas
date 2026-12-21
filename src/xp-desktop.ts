@@ -521,7 +521,13 @@ export class MillenniumXpSystem {
           this.locale === "zh" ? ev.textZh : ev.textEn,
           ev.screenX,
           ev.screenY,
+          Boolean(ev.behindCamera),
         );
+      },
+      onSpeechMove: (sx, sy, behind) => {
+        if (this.mascotBubbleEl.dataset.visible === "true") {
+          this._positionMascotBubble(sx, sy, behind);
+        }
       },
       onPokeSfx: (id, kind) => {
         if (kind === "land") return;
@@ -557,6 +563,9 @@ export class MillenniumXpSystem {
 
   setVisible(vis: boolean): void {
     this.rootEl.hidden = !vis;
+    if (!vis && this.mascotBubbleEl) {
+      this.mascotBubbleEl.dataset.visible = "false";
+    }
     this.mascots3D.setVisible(vis);
   }
 
@@ -577,8 +586,11 @@ export class MillenniumXpSystem {
     this.rootEl.innerHTML = `
       <div class="xp-css3d-host"></div>
       <canvas class="xp-mascot-canvas"></canvas>
-      <div class="xp-mascot-bubble" data-visible="false"></div>
     `;
+    this.mascotBubbleEl = document.createElement("div");
+    this.mascotBubbleEl.className = "xp-mascot-bubble";
+    this.mascotBubbleEl.dataset.visible = "false";
+    document.body.appendChild(this.mascotBubbleEl);
 
     this.screenMount = document.createElement("div");
     this.screenMount.className = "xp-screen-mount";
@@ -704,7 +716,6 @@ export class MillenniumXpSystem {
     this.shutdownModalEl = this.screenMount.querySelector(".xp-shutdown-modal")!;
     this.rubberBandEl = this.screenMount.querySelector(".xp-rubber-band")!;
     this.mascotCanvas = this.rootEl.querySelector(".xp-mascot-canvas")!;
-    this.mascotBubbleEl = this.rootEl.querySelector(".xp-mascot-bubble")!;
 
     paintXpWallpaper(this.wallpaperCanvas, this.wallpaperTheme);
     this._renderDesktopIcons();
@@ -3008,25 +3019,97 @@ export class MillenniumXpSystem {
   // Per-Frame Sync with 3D Monitor Projection & 3D Mascots Overlay
   // ==========================================================================
 
+  private _positionMascotBubble(
+    rawX: number,
+    rawY: number,
+    behindCam = false,
+  ): void {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const bw = Math.max(200, this.mascotBubbleEl.offsetWidth || 256);
+    const bh = Math.max(64, this.mascotBubbleEl.offsetHeight || 86);
+    const halfW = bw * 0.5;
+    const padX = 18;
+    const minTopY = bh + 16 + 52; // Clears top navigation HUD (`52px`) + bubble height + 16px tail!
+    const maxBotY = vh - 18;
+
+    const proj = this.lastProj;
+    let cx = rawX;
+    let cy = rawY;
+
+    if (
+      behindCam ||
+      !Number.isFinite(rawX) ||
+      !Number.isFinite(rawY) ||
+      proj?.viewMode === "focus" ||
+      rawY > vh + 90
+    ) {
+      // In close-up Screen Focus mode (or when doll is below bottom frustum edge), dock cleanly beside lower-left bezel
+      cx = proj
+        ? Math.max(halfW + padX, proj.left - halfW * 0.45)
+        : halfW + 28;
+      cy = Math.min(maxBotY, vh - 32);
+    } else if (proj && proj.powerOn) {
+      // Prevent the speech bubble box `[cx-halfW, cx+halfW] x [cy-14-bh, cy-14]` from colliding with the 3D LCD screen!
+      const sLeft = proj.left - 10;
+      const sRight = proj.left + proj.width + 10;
+      const sTop = proj.top - 10;
+      const sBot = proj.top + proj.height + 12;
+
+      const bTop = cy - 14 - bh;
+      const bBot = cy - 14;
+      const overlapsY = bBot > sTop && bTop < sBot;
+      const overlapsX = cx + halfW > sLeft && cx - halfW < sRight;
+
+      if (overlapsX && overlapsY) {
+        const sMidX = (sLeft + sRight) * 0.5;
+        const leftCandidate = sLeft - 12 - halfW;
+        const rightCandidate = sRight + 12 + halfW;
+        const belowCandidate = sBot + 14 + bh;
+
+        if (rawX <= sMidX && leftCandidate >= halfW + padX) {
+          cx = leftCandidate;
+        } else if (rawX > sMidX && rightCandidate <= vw - halfW - padX) {
+          cx = rightCandidate;
+        } else if (belowCandidate <= maxBotY) {
+          cy = belowCandidate;
+        } else if (leftCandidate >= halfW + padX) {
+          cx = leftCandidate;
+        } else if (rightCandidate <= vw - halfW - padX) {
+          cx = rightCandidate;
+        }
+      }
+    }
+
+    const clampedX = Math.max(halfW + padX, Math.min(vw - halfW - padX, cx));
+    const clampedY = Math.max(minTopY, Math.min(maxBotY, cy));
+    // Point the little speech tail smoothly toward the doll's actual horizontal position!
+    const tailOffsetPct = Math.max(
+      16,
+      Math.min(84, 50 + ((rawX - clampedX) / Math.max(1, bw)) * 100),
+    );
+    this.mascotBubbleEl.style.setProperty("--tail-x", `${tailOffsetPct.toFixed(1)}%`);
+    this.mascotBubbleEl.style.left = `${clampedX.toFixed(1)}px`;
+    this.mascotBubbleEl.style.top = `${clampedY.toFixed(1)}px`;
+  }
+
   private _showMascotSpeechBubble(
     name: string,
     accent: string,
     text: string,
     x: number,
     y: number,
+    behindCam = false,
   ): void {
     clearTimeout(this.bubbleTimer);
-    const clampedX = Math.max(138, Math.min(window.innerWidth - 138, x));
-    const clampedY = Math.max(64, Math.min(window.innerHeight - 40, y));
-    this.mascotBubbleEl.style.left = `${clampedX.toFixed(1)}px`;
-    this.mascotBubbleEl.style.top = `${clampedY.toFixed(1)}px`;
     this.mascotBubbleEl.innerHTML = `<strong style="color:${accent}">[${name}]</strong><span></span>`;
     this.mascotBubbleEl.querySelector("span")!.textContent = text;
     this.mascotBubbleEl.dataset.visible = "true";
+    this._positionMascotBubble(x, y, behindCam);
 
     this.bubbleTimer = window.setTimeout(() => {
       this.mascotBubbleEl.dataset.visible = "false";
-    }, 4200);
+    }, 4500);
   }
 
   private _updateClock(): void {
@@ -3114,6 +3197,7 @@ export class MillenniumXpSystem {
     window.removeEventListener("pointermove", this._onGlobalPointerMove);
     window.removeEventListener("pointerup", this._onGlobalPointerUp);
     this.mascots3D.dispose();
+    this.mascotBubbleEl?.remove();
     this.rootEl.remove();
   }
 }

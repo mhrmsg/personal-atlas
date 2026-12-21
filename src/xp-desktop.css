@@ -23,27 +23,32 @@
   pointer-events: none;
 }
 
-/* Floating 3D Mascot Speech Bubbles above the 3D wooden desk & monitor */
+/* Floating 3D Mascot Speech Bubbles — mounted directly on document.body above all WebGL & CSS3D layers! */
 .xp-mascot-bubble {
   position: fixed;
-  z-index: 26;
-  max-width: 256px;
-  padding: 7px 11px 8px;
-  background: #ffffe4;
-  color: #16181c;
-  border: 1px solid #3c3a2e;
-  border-radius: 7px;
-  box-shadow: 2px 3px 10px rgba(12, 20, 36, 0.24);
-  font-family: Tahoma, "Microsoft YaHei", "PingFang SC", sans-serif;
+  z-index: 9650;
+  max-width: 264px;
+  padding: 8px 12px 9px;
+  background: #faf7ee;
+  color: #151514;
+  border: 1px solid rgba(21, 21, 20, 0.32);
+  border-radius: 6px;
+  box-shadow:
+    0 10px 26px rgba(15, 20, 18, 0.22),
+    0 2px 6px rgba(15, 20, 18, 0.14);
+  font-family: "Segoe UI Variable Display", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 12px;
-  line-height: 1.42;
+  line-height: 1.48;
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - 14px));
+  contain: layout style;
+  will-change: left, top, opacity;
+  transform: translate3d(-50%, calc(-100% - 14px), 0);
   transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .xp-mascot-bubble[data-visible="false"] {
   opacity: 0;
+  visibility: hidden;
 }
 
 .xp-mascot-bubble strong {
@@ -55,26 +60,24 @@
 .xp-mascot-bubble::after {
   content: "";
   position: absolute;
-  left: 50%;
-  bottom: -7px;
+  left: var(--tail-x, 50%);
+  bottom: -6px;
   width: 10px;
   height: 10px;
-  background: #ffffe4;
-  border-right: 1px solid #3c3a2e;
-  border-bottom: 1px solid #3c3a2e;
+  background: #faf7ee;
+  border-right: 1px solid rgba(21, 21, 20, 0.32);
+  border-bottom: 1px solid rgba(21, 21, 20, 0.32);
   transform: translateX(-50%) rotate(45deg);
 }
 
-/* ==========================================================================
-   Exact Projected 4:3 LCD Screen Aperture inside HP TCO '03 Bezel
-   ========================================================================== */
-
-/* CSS3D Windows XP Screen sits BEHIND WebGL (.world-canvas at z-index: 1) so the 3D silver HP bezel,
-   inner bevel walls, and 3D desk dolls occlude the screen edges cleanly via the WebGL depth buffer! */
+/* CSS3D Windows XP Screen sits BEHIND WebGL (.world-canvas at z-index: 1) with strict paint containment
+   so Chromium's preserve-3d translateZ camera plane can NEVER punch above 2D UI or mascot speech bubbles! */
 .xp-css3d-host {
   position: fixed;
   inset: 0;
   z-index: 0;
+  isolation: isolate;
+  contain: layout paint style;
   pointer-events: none;
   overflow: hidden;
 }

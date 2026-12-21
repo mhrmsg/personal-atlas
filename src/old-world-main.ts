@@ -43,6 +43,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "F10", mainLabel: "F10", u: 1, kind: "alpha" },
     { code: "F11", mainLabel: "F11", u: 1, kind: "alpha" },
     { code: "F12", mainLabel: "F12", u: 1, kind: "alpha", gapAfter: 0.25 },
+    { code: "Insert", mainLabel: "INS", u: 1, kind: "mod" },
     { code: "Delete", mainLabel: "DEL", u: 1, kind: "mod" },
   ],
   [
@@ -60,6 +61,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Minus", topLabel: "_", mainLabel: "-", char: "-", u: 1, kind: "alpha" },
     { code: "Equal", topLabel: "+", mainLabel: "=", char: "=", u: 1, kind: "alpha" },
     { code: "Backspace", mainLabel: "BKSP", u: 2.0, kind: "mod" },
+    { code: "Home", mainLabel: "HOME", u: 1, kind: "mod" },
   ],
   [
     { code: "Tab", mainLabel: "TAB", u: 1.5, kind: "mod" },
@@ -76,6 +78,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "BracketLeft", topLabel: "{", mainLabel: "[", char: "[", u: 1, kind: "alpha" },
     { code: "BracketRight", topLabel: "}", mainLabel: "]", char: "]", u: 1, kind: "alpha" },
     { code: "Backslash", topLabel: "|", mainLabel: "\\", char: "\\", u: 1.5, kind: "mod" },
+    { code: "PageUp", mainLabel: "PGUP", u: 1, kind: "mod" },
   ],
   [
     { code: "CapsLock", mainLabel: "CAPS", u: 1.75, kind: "mod" },
@@ -91,6 +94,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Semicolon", topLabel: ":", mainLabel: ";", char: ";", u: 1, kind: "alpha" },
     { code: "Quote", topLabel: "\"", mainLabel: "'", char: "'", u: 1, kind: "alpha" },
     { code: "Enter", mainLabel: "ENTER", u: 2.25, kind: "mod" },
+    { code: "PageDown", mainLabel: "PGDN", u: 1, kind: "mod" },
   ],
   [
     { code: "ShiftLeft", mainLabel: "SHIFT", u: 2.25, kind: "mod" },
@@ -106,7 +110,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Slash", topLabel: "?", mainLabel: "/", char: "/", u: 1, kind: "alpha" },
     { code: "ShiftRight", mainLabel: "SHIFT", u: 1.75, kind: "mod" },
     { code: "ArrowUp", mainLabel: "↑", u: 1, kind: "mod" },
-    { code: "PageDown", mainLabel: "PGDN", u: 1, kind: "mod" },
+    { code: "End", mainLabel: "END", u: 1, kind: "mod" },
   ],
   [
     { code: "ControlLeft", mainLabel: "CTRL", u: 1.25, kind: "mod" },
@@ -115,6 +119,7 @@ const KEYBOARD_ROWS: KeyDef[][] = [
     { code: "Space", mainLabel: "", char: " ", u: 6.25, kind: "space" },
     { code: "AltRight", mainLabel: "ALT", u: 1, kind: "mod" },
     { code: "ContextMenu", mainLabel: "FN", u: 1, kind: "mod" },
+    { code: "ControlRight", mainLabel: "CTRL", u: 1, kind: "mod" },
     { code: "ArrowLeft", mainLabel: "←", u: 1, kind: "mod" },
     { code: "ArrowDown", mainLabel: "↓", u: 1, kind: "mod" },
     { code: "ArrowRight", mainLabel: "→", u: 1, kind: "mod" },
@@ -206,26 +211,35 @@ const SHARED_GOUACHE_GLSL = /* glsl */ `
     return fiber;
   }
 
-  // Art-directed @lifelikeone Dappled Tree-Canopy Sun Patch
+  // Art-directed @lifelikeone Dappled Overhanging Forest-Canopy Leaf-Gap Sunlight (林荫叶隙斑驳暖阳)
   float evalOldWorldCanopySun(vec2 xz, float time) {
-    vec2 breath = vec2(sin(time * 0.65) * 0.0045, cos(time * 0.52) * 0.0038);
-    vec2 p = xz + breath;
+    vec2 sway = vec2(sin(time * 0.55 + xz.y * 2.4) * 0.0065, cos(time * 0.44 - xz.x * 2.1) * 0.0052);
+    vec2 p = xz + sway;
 
-    vec2 dHero = (p - vec2(-0.23, 0.21)) / vec2(0.39, 0.28);
-    float heroPatch = 1.0 - smoothstep(0.62, 1.18, length(dHero) + (fbm2(p * 11.5) - 0.5) * 0.28);
+    // 1. Broad golden afternoon sunbeam pouring across front-left keys, angler, spacebar & central koi lagoon
+    vec2 dHero = (p - vec2(-0.19, 0.19)) / vec2(0.42, 0.30);
+    float leafEdge = (fbm2(p * 11.5) - 0.5) * 0.32 + (vnoise2(p * 25.0) - 0.5) * 0.14;
+    float heroPatch = 1.0 - smoothstep(0.56, 1.12, length(dHero) + leafEdge);
 
-    vec2 dPondSun = (p - vec2(-0.02, 0.39)) / vec2(0.28, 0.16);
-    float pondSun = (1.0 - smoothstep(0.50, 1.15, length(dPondSun) + (fbm2(p * 9.0) - 0.5) * 0.24)) * 0.94;
+    vec2 dPondSun = (p - vec2(0.02, 0.41)) / vec2(0.35, 0.21);
+    float pondSun = (1.0 - smoothstep(0.46, 1.12, length(dPondSun) + leafEdge * 0.9)) * 0.96;
 
-    vec2 dSpace = (p - vec2(0.055, 0.162)) / vec2(0.155, 0.072);
-    float spaceFleck = 1.0 - smoothstep(0.55, 1.15, length(dSpace) + (vnoise2(p * 24.0) - 0.5) * 0.25);
+    vec2 dSpace = (p - vec2(0.045, 0.155)) / vec2(0.19, 0.088);
+    float spaceSun = 1.0 - smoothstep(0.50, 1.10, length(dSpace) + (vnoise2(p * 22.0) - 0.5) * 0.26);
 
-    vec2 dFleckA = (p - vec2(-0.21, -0.015)) / vec2(0.074, 0.046);
-    float fleckA = (1.0 - smoothstep(0.45, 1.08, length(dFleckA))) * 0.80;
-    vec2 dFleckB = (p - vec2(0.135, 0.095)) / vec2(0.075, 0.048);
-    float fleckB = (1.0 - smoothstep(0.45, 1.08, length(dFleckB))) * 0.70;
+    float mainSun = max(max(heroPatch, pondSun), spaceSun * 0.94);
 
-    return clamp(max(max(max(heroPatch, pondSun), spaceFleck * 0.92), max(fleckA, fleckB)), 0.0, 1.0);
+    // 2. Scalloped overhanging leaf-branch shadow fingers dappling across right spacebar, E/R/T & front stone bezel!
+    float boughShadow1 = smoothstep(0.54, 0.74, fbmWarped2(p * 6.8 + vec2(1.7, -2.3)));
+    float dKeepHero = smoothstep(0.075, 0.19, length(p - vec2(-0.22, 0.21))); // Keep angler & CAPS/SHIFT warmly lit!
+    mainSun *= 1.0 - boughShadow1 * 0.62 * dKeepHero;
+
+    // 3. Scattered golden leaf-gap sun flecks kissing upper/right shaded keycaps & right pond cobblestones!
+    float canopyGapField = fbm2(p * 8.4 - vec2(time * 0.018, -time * 0.014)) * 0.66
+                         + vnoise2(p * 19.5 + vec2(3.1, 1.4)) * 0.34;
+    float leafFlecks = smoothstep(0.655, 0.79, canopyGapField) * 0.86;
+
+    return clamp(max(mainSun, leafFlecks), 0.0, 1.0);
   }
 
   // Smooth painterly dry-brush & cold-press paper stipple (100% free of blocky floor(worldPos) squares!)
@@ -511,69 +525,76 @@ const GOUACHE_FRAG = /* glsl */ `
       float bristle   = fbm2(vec2(vWorldPos.x * 125.0 + vWorldPos.z * 42.0, vWorldPos.z * 104.0));
       float dabMask   = smoothstep(0.38, 0.66, washCloud * 0.65 + bristle * 0.35);
 
-      vec3 sunTop   = mix(vec3(0.848, 0.784, 0.588), vec3(0.952, 0.908, 0.748), dabMask);
-      sunTop        = mix(sunTop, vec3(0.765, 0.782, 0.635), smoothstep(0.58, 0.88, macroWash) * 0.34);
-      vec3 sunMid   = mix(vec3(0.725, 0.658, 0.462), vec3(0.838, 0.776, 0.578), bristle);
-      vec3 sunShade = mix(vec3(0.485, 0.445, 0.312), vec3(0.595, 0.548, 0.395), washCloud);
+      vec3 sunTop   = mix(vec3(0.885, 0.812, 0.578), vec3(0.988, 0.938, 0.752), dabMask);
+      sunTop        = mix(sunTop, vec3(0.792, 0.805, 0.625), smoothstep(0.58, 0.88, macroWash) * 0.30);
+      vec3 sunMid   = mix(vec3(0.755, 0.678, 0.452), vec3(0.872, 0.802, 0.572), bristle);
+      vec3 sunShade = mix(vec3(0.495, 0.448, 0.292), vec3(0.615, 0.558, 0.382), washCloud);
 
-      vec3 shdTop   = mix(vec3(0.415, 0.568, 0.542), vec3(0.548, 0.688, 0.646), dabMask);
-      vec3 shdMid   = mix(vec3(0.305, 0.448, 0.428), vec3(0.398, 0.542, 0.508), bristle);
-      vec3 shdDeep  = vec3(0.185, 0.295, 0.285);
+      vec3 shdTop   = mix(vec3(0.352, 0.548, 0.532), vec3(0.492, 0.672, 0.635), dabMask);
+      vec3 shdMid   = mix(vec3(0.242, 0.418, 0.412), vec3(0.345, 0.515, 0.495), bristle);
+      vec3 shdDeep  = vec3(0.138, 0.258, 0.265);
 
-      float planeLight = smoothstep(0.08, 0.88, ndl * 0.50 * mix(0.22, 1.0, sunVis) + skyUp * 0.56 + dither * 0.34);
-      vec3 warmRamp = mix(sunShade, mix(sunMid, sunTop, smoothstep(0.38, 0.86, planeLight)), smoothstep(0.05, 0.60, planeLight));
-      vec3 coolRamp = mix(shdDeep, mix(shdMid, shdTop, smoothstep(0.34, 0.84, planeLight)), smoothstep(0.05, 0.60, planeLight));
+      float planeLight = smoothstep(0.06, 0.86, ndl * 0.52 * mix(0.20, 1.0, sunVis) + skyUp * 0.55 + dither * 0.34);
+      vec3 warmRamp = mix(sunShade, mix(sunMid, sunTop, smoothstep(0.36, 0.85, planeLight)), smoothstep(0.05, 0.58, planeLight));
+      vec3 coolRamp = mix(shdDeep, mix(shdMid, shdTop, smoothstep(0.32, 0.84, planeLight)), smoothstep(0.05, 0.58, planeLight));
 
       vec3 capBody = mix(coolRamp, warmRamp, directSunPatch);
 
       float upperBevelMask = smoothstep(0.34, 0.76, 1.0 - abs(nW.y - 0.66) * 2.2) * smoothstep(0.02, 0.52, ndl);
-      float dryCatch = smoothstep(0.30, 0.74, bristle * 0.68 + paperMicro * 0.32);
-      capBody += vec3(0.125, 0.112, 0.075) * upperBevelMask * dryCatch * directSunPatch;
+      float dryCatch = smoothstep(0.28, 0.72, bristle * 0.68 + paperMicro * 0.32);
+      capBody += vec3(0.145, 0.128, 0.082) * upperBevelMask * dryCatch * directSunPatch;
 
-      float nearMoss = exp(-pow(length(vWorldPos.xz - vec2(-0.20, 0.15)) / 0.30, 2.0));
-      float skirtRim = 1.0 - smoothstep(0.017, 0.036, vWorldPos.y);
-      float mossPatina = skirtRim * (0.32 + 0.68 * nearMoss) * (0.40 + 0.60 * washCloud);
-      capBody = mix(capBody, vec3(0.36, 0.48, 0.22), clamp(mossPatina * 0.58, 0.0, 0.54));
+      float nearMoss = exp(-pow(length(vWorldPos.xz - vec2(-0.16, 0.12)) / 0.34, 2.0));
+      float skirtRim = 1.0 - smoothstep(0.017, 0.037, vWorldPos.y);
+      float mossPatina = skirtRim * (0.36 + 0.64 * nearMoss) * (0.38 + 0.62 * washCloud);
+      capBody = mix(capBody, vec3(0.32, 0.46, 0.18), clamp(mossPatina * 0.64, 0.0, 0.58));
 
       if (vWorldPos.y < -0.002) {
-        vec3 subSun = mix(vec3(0.70, 0.78, 0.44), vec3(0.86, 0.89, 0.57), dabMask);
-        vec3 subShd = mix(vec3(0.20, 0.41, 0.37), vec3(0.32, 0.53, 0.45), bristle);
-        vec3 subOlive = mix(subShd, subSun, directSunPatch * (0.35 + 0.65 * planeLight));
-        capBody = mix(capBody, subOlive, 0.68);
+        // Sunken riverbed keycaps: glowing warm golden-olive river stones in sunbeams vs moody deep viridian in canopy shadow!
+        vec3 subSun = mix(vec3(0.735, 0.795, 0.435), vec3(0.905, 0.918, 0.585), dabMask);
+        vec3 subShd = mix(vec3(0.165, 0.365, 0.345), vec3(0.285, 0.485, 0.435), bristle);
+        vec3 subOlive = mix(subShd, subSun, directSunPatch * (0.32 + 0.68 * planeLight));
+        float lichenSpeck = smoothstep(0.58, 0.82, bristle * 0.6 + washCloud * 0.4);
+        subOlive = mix(subOlive, vec3(0.28, 0.44, 0.19), lichenSpeck * 0.32);
+        capBody = mix(capBody, subOlive, 0.78);
       }
 
       vec3 legendInk = mix(vec3(0.15, 0.22, 0.21), vec3(0.21, 0.22, 0.16), directSunPatch);
       col = mix(capBody, legendInk, inkMask * (0.84 + 0.10 * paperMicro));
       col *= mix(0.35, 1.0, ao);
     #elif KIND_ID == 1
-      // KIND 1: Weathered Mineral Sage-Stone Keyboard Chassis & Recessed Switch Plate
+      // KIND 1: Weathered Porous Lichen-Stone Keyboard Chassis & Recessed Switch Plate (@lifelikeone mossy monolith texture!)
       float stoneMacro  = fbmWarped2(vWorldPos.xz * 14.0 + vWorldPos.y * 18.0);
       float stoneWash   = fbmWarped2(vWorldPos.xz * 36.0 + vWorldPos.y * 44.0);
       float knifeStroke = fbm2(vec2(vWorldPos.x * 96.0 - vWorldPos.y * 145.0, vWorldPos.z * 88.0));
-      float stoneDab    = smoothstep(0.34, 0.68, stoneWash * 0.6 + knifeStroke * 0.4);
+      float poreSpeckle = snoise3(vWorldPos * 340.0);
+      float stoneDab    = smoothstep(0.32, 0.68, stoneWash * 0.58 + knifeStroke * 0.42);
 
-      vec3 sunLip   = mix(vec3(0.785, 0.728, 0.548), vec3(0.908, 0.858, 0.688), stoneDab);
-      sunLip        = mix(sunLip, vec3(0.665, 0.718, 0.585), smoothstep(0.55, 0.86, stoneMacro) * 0.36);
-      vec3 shadeLip = mix(vec3(0.425, 0.568, 0.538), vec3(0.538, 0.668, 0.625), stoneDab);
-      vec3 wallLit  = mix(vec3(0.395, 0.508, 0.455), vec3(0.535, 0.622, 0.528), stoneDab);
-      vec3 wallShd  = mix(vec3(0.225, 0.342, 0.338), vec3(0.315, 0.435, 0.415), stoneWash);
-      vec3 wallWet  = vec3(0.165, 0.288, 0.258);
+      vec3 sunLip   = mix(vec3(0.815, 0.752, 0.548), vec3(0.938, 0.885, 0.698), stoneDab);
+      sunLip        = mix(sunLip, vec3(0.665, 0.728, 0.555), smoothstep(0.54, 0.86, stoneMacro) * 0.38);
+      vec3 shadeLip = mix(vec3(0.365, 0.538, 0.518), vec3(0.492, 0.648, 0.608), stoneDab);
+      vec3 wallLit  = mix(vec3(0.385, 0.505, 0.435), vec3(0.545, 0.635, 0.515), stoneDab);
+      vec3 wallShd  = mix(vec3(0.185, 0.312, 0.318), vec3(0.285, 0.415, 0.402), stoneWash);
+      vec3 wallWet  = vec3(0.115, 0.238, 0.205);
 
       float topFace = smoothstep(0.55, 0.92, nW.y);
       vec3 wallBase = mix(wallShd, wallLit, directSunPatch * smoothstep(-0.18, 0.45, ndl + 0.22));
-      float wetBand = 1.0 - smoothstep(-0.002, 0.017, vWorldPos.y + (stoneWash - 0.5) * 0.011);
-      wallBase = mix(wallBase, mix(wallWet, vec3(0.26, 0.40, 0.21), knifeStroke * 0.72), wetBand * 0.86);
+      float wetBand = 1.0 - smoothstep(-0.003, 0.019, vWorldPos.y + (stoneWash - 0.5) * 0.013);
+      float lichenFlecks = smoothstep(0.58, 0.78, poreSpeckle * 0.55 + stoneWash * 0.45);
+      wallBase = mix(wallBase, vec3(0.22, 0.37, 0.16), lichenFlecks * (0.28 + 0.46 * wetBand));
+      wallBase = mix(wallBase, mix(wallWet, vec3(0.23, 0.38, 0.18), knifeStroke * 0.75), wetBand * 0.88);
 
       vec3 topCol = mix(shadeLip, sunLip, directSunPatch);
+      topCol = mix(topCol, vec3(0.33, 0.47, 0.21), lichenFlecks * 0.22);
       float lipRim = smoothstep(0.35, 0.80, 1.0 - abs(nW.y - 0.68) * 2.2) * max(0.0, ndl);
-      topCol += vec3(0.10, 0.09, 0.055) * lipRim * directSunPatch;
+      topCol += vec3(0.12, 0.105, 0.062) * lipRim * directSunPatch;
 
       col = mix(wallBase, topCol, topFace);
-      col *= 0.89 + 0.22 * knifeStroke + (paperMicro - 0.5) * 0.05;
+      col *= 0.86 + 0.24 * knifeStroke + (poreSpeckle - 0.5) * 0.08 + (paperMicro - 0.5) * 0.05;
 
       float isPlate = (1.0 - smoothstep(0.012, 0.016, vWorldPos.y)) * topFace;
-      col = mix(col, vec3(0.12, 0.18, 0.14), isPlate * 0.90);
-      col *= mix(0.42, 1.0, ao);
+      col = mix(col, vec3(0.095, 0.162, 0.118), isPlate * 0.92);
+      col *= mix(0.40, 1.0, ao);
     #elif KIND_ID == 2
       // KIND 2: High-Contrast Pointillist Gouache Botanical Moss Carpet
       float mossAo = clamp(vVertCol.r, 0.12, 1.0);
@@ -584,13 +605,13 @@ const GOUACHE_FRAG = /* glsl */ `
 
       float dabCluster = clumpMacro * 0.34 + clumpMid * 0.34 + sprigDab * 0.20 + microLeaf * 0.12;
       float fakeNdl = clamp(ndl * 0.55 + skyUp * 0.45 + (clumpMid - 0.5) * 0.65 + (sprigDab - 0.5) * 0.45, -0.3, 1.0);
-      float mossLit = smoothstep(0.05, 0.68, fakeNdl) * mix(0.18, 1.0, sunVis);
+      float mossLit = smoothstep(0.04, 0.66, fakeNdl) * mix(0.16, 1.0, sunVis);
 
-      vec3 deepPine    = vec3(0.062, 0.155, 0.078);
-      vec3 coolVirid   = vec3(0.132, 0.295, 0.195);
-      vec3 woodlandMid = mix(vec3(0.175, 0.365, 0.122), vec3(0.245, 0.435, 0.148), vVertCol.b);
-      vec3 cloverOlive = mix(vec3(0.355, 0.555, 0.175), vec3(0.465, 0.635, 0.208), clumpMacro);
-      vec3 sporeGold   = mix(vec3(0.685, 0.785, 0.265), vec3(0.825, 0.875, 0.355), microLeaf);
+      vec3 deepPine    = vec3(0.046, 0.135, 0.062);
+      vec3 coolVirid   = vec3(0.115, 0.278, 0.185);
+      vec3 woodlandMid = mix(vec3(0.168, 0.368, 0.108), vec3(0.248, 0.448, 0.138), vVertCol.b);
+      vec3 cloverOlive = mix(vec3(0.375, 0.578, 0.162), vec3(0.495, 0.662, 0.198), clumpMacro);
+      vec3 sporeGold   = mix(vec3(0.735, 0.825, 0.245), vec3(0.875, 0.905, 0.345), microLeaf);
 
       float val = mossAo * (0.28 + 0.72 * dabCluster) * (0.36 + 0.78 * mossLit);
 
@@ -692,14 +713,15 @@ const GOUACHE_FRAG = /* glsl */ `
       col *= mix(0.46, 1.12, smoothstep(0.05, 0.95, sunVis) * (0.40 + 0.60 * canopy));
       col += (paperMicro - 0.5) * 0.020;
     #elif KIND_ID == 7
-      // KIND 7: Crisp Botanical Floating Duckweed Pads
+      // KIND 7: Crisp Botanical Floating Duckweed Pads (outAlpha = 0.45 -> blends seamlessly with water film without harsh black ink rings!)
       float padVar = vVertCol.g;
-      float radialRim = smoothstep(0.0020, 0.0035, length(vLocalPos.xz));
-      vec3 padDark = vec3(0.165, 0.305, 0.095);
-      vec3 padLit  = mix(vec3(0.605, 0.755, 0.215), vec3(0.795, 0.865, 0.295), padVar);
-      float padShade = smoothstep(-0.1, 0.72, nW.y * 0.60 + max(0.0, ndl) * 0.50) * mix(0.42, 1.0, sunVis);
-      col = mix(padDark, padLit, padShade * (1.0 - radialRim * 0.62));
-      col += (paperMicro - 0.5) * 0.028;
+      float radialRim = smoothstep(0.0022, 0.0036, length(vLocalPos.xz));
+      vec3 padDark = vec3(0.205, 0.385, 0.105);
+      vec3 padLit  = mix(vec3(0.635, 0.785, 0.205), vec3(0.845, 0.895, 0.295), padVar);
+      float padShade = smoothstep(-0.15, 0.68, nW.y * 0.62 + max(0.0, ndl) * 0.48) * mix(0.46, 1.0, sunVis);
+      col = mix(padDark, padLit, padShade * (1.0 - radialRim * 0.45));
+      col += (paperMicro - 0.5) * 0.025;
+      outAlpha = 0.45;
     #elif KIND_ID == 8
       // KIND 8: Red-and-White Spherical Fishing Bobber
       vec3 bobLit = uBaseColor * vec3(1.06, 1.00, 0.90);
@@ -853,8 +875,8 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   }
 
   float chassisRoundedBoxSdf(vec2 xz) {
-    vec2 center = vec2(0.0, 0.005);
-    vec2 halfExt = vec2(0.488, 0.233) - vec2(0.014);
+    vec2 center = vec2(0.030, 0.005);
+    vec2 halfExt = vec2(0.518, 0.233) - vec2(0.014);
     vec2 q = abs(xz - center) - halfExt;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.014;
   }
@@ -903,7 +925,20 @@ const WATER_SURFACE_FRAG = /* glsl */ `
       }
     }
 
-    vec2 refrOffset = clamp(waveGrad * 0.00024, vec2(-0.0032), vec2(0.0032));
+    // Subtle optical wave-refraction kick from foot & bobber concentric rings!
+    vec2 feetCenterPre = (uToeL + uToeR) * 0.5;
+    vec2 dFeetPre = xz - feetCenterPre;
+    float rFeetDist = length(dFeetPre);
+    if (rFeetDist < 0.085) {
+      waveGrad += normalize(dFeetPre + vec2(1e-4)) * sin(rFeetDist * 145.0 - uTime * 3.8) * exp(-rFeetDist * 26.0) * 1.45;
+    }
+    vec2 dBobPre = xz - uBobber;
+    float rBobDist = length(dBobPre);
+    if (rBobDist < 0.075) {
+      waveGrad += normalize(dBobPre + vec2(1e-4)) * sin(rBobDist * 165.0 - uTime * 4.2) * exp(-rBobDist * 30.0) * (1.1 + uBitePulse * 1.8);
+    }
+
+    vec2 refrOffset = clamp(waveGrad * 0.00028, vec2(-0.0036), vec2(0.0036));
     vec2 refrUv = clamp(screenUv + refrOffset, vec2(0.002), vec2(0.998));
     float refrDepthSample = texture2D(tUnderwaterDepth, refrUv).x;
     float refrViewZ = linearizeDepth(refrDepthSample);
@@ -918,72 +953,89 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     vec3 underCol = texture2D(tUnderwater, finalUv).rgb;
     float waterDepth = max(0.0, (underViewZ - vWaterViewZ) * 0.62);
 
+    // True Optically Refracted Underwater Gouache Ink Contours (@lifelikeone sunken keycap outlines rippling beneath waves!)
+    vec2 uPx = vec2(0.00095, 0.00145);
+    float udTL = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2(-1.0,  1.0), vec2(0.002), vec2(0.998))).x);
+    float udTR = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2( 1.0,  1.0), vec2(0.002), vec2(0.998))).x);
+    float udBL = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2(-1.0, -1.0), vec2(0.002), vec2(0.998))).x);
+    float udBR = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2( 1.0, -1.0), vec2(0.002), vec2(0.998))).x);
+    float underEdge = (abs(udTR - udBL) + abs(udTL - udBR)) / max(0.25, underViewZ);
+    float underInk = smoothstep(0.0038, 0.0135, underEdge * (0.75 + 0.50 * paperMicro));
+    underCol = mix(underCol, underCol * vec3(0.32, 0.44, 0.38), underInk * 0.68);
+
     // Real-time directional shadow cast by keyboard bezel, moss & DeepSeek娘's legs onto the water!
     float waterSunVis = evalSunShadow(tSunShadow, uShadowVP, vWorldPos, vec3(0.0, 1.0, 0.0));
     float pondCanopy  = evalOldWorldCanopySun(xz, uTime);
+    float sunLagoon   = clamp(pondCanopy * mix(0.18, 1.0, waterSunVis), 0.0, 1.0);
 
-    // Soft dappled underwater gouache sun caustics (attenuated cleanly inside cast shadows!)
-    float causA = fbm2(xz * 15.5 + waveGrad * 0.035 + vec2(uTime * 0.14, -uTime * 0.11));
-    float causB = vnoise2(xz * 32.0 - vec2(uTime * 0.19, uTime * 0.15));
-    float causticPatch = smoothstep(0.42, 0.76, causA * 0.65 + causB * 0.35) * mix(0.16, 1.0, waterSunVis);
-    float shallowMask = exp(-waterDepth * 18.0);
-    underCol *= 1.0 + causticPatch * 0.30 * (0.42 + 0.58 * shallowMask);
+    // Luminous Dappled Underwater Gouache Sun Caustics (golden-chartreuse warmth in sun pools!)
+    float causA = fbm2(xz * 15.5 + waveGrad * 0.038 + vec2(uTime * 0.14, -uTime * 0.11));
+    float causB = vnoise2(xz * 33.0 - vec2(uTime * 0.19, uTime * 0.15));
+    float causticPatch = smoothstep(0.38, 0.74, causA * 0.65 + causB * 0.35) * sunLagoon;
+    float shallowMask = exp(-waterDepth * 16.0);
+    underCol += underCol * vec3(0.38, 0.42, 0.16) * causticPatch * (0.48 + 0.52 * shallowMask);
 
-    // Crystal-Clear Sunlit Ghibli Jade Stream Absorption (preserves vivid warm koi vermilion & golden-chartreuse sunken keys!)
-    float washWater = fbmWarped2(xz * 8.5 + vec2(uTime * 0.04, -uTime * 0.03));
-    float effectiveDepth = max(0.0, waterDepth - 0.011); // Near-surface koi swim right below the surface film with crystal clarity!
-    vec3 absorb = exp(-effectiveDepth * vec3(8.4, 4.6, 6.2));
-    vec3 scatterShallow = mix(vec3(0.24, 0.47, 0.37), vec3(0.38, 0.56, 0.36), pondCanopy * washWater);
-    vec3 scatterDeep    = mix(vec3(0.095, 0.265, 0.275), vec3(0.165, 0.355, 0.325), washWater);
-    vec3 waterBodyTint  = mix(scatterDeep, scatterShallow, exp(-effectiveDepth * 20.0)) * mix(0.74, 1.02, waterSunVis);
+    // High-Contrast @lifelikeone Lagoon Absorption:
+    //   - Crystal-clear sunlit emerald-gold lagoon in canopy sunbeams (vivid Kohaku vermilion & glowing olive-butter sunken keys!)
+    //   - Deep moody forest-canopy indigo-viridian depth in shaded peripheral waters!
+    float washWater = fbmWarped2(xz * 8.2 + vec2(uTime * 0.045, -uTime * 0.032));
+    float effectiveDepth = max(0.0, waterDepth - 0.012);
+    vec3 absorbRate = mix(vec3(9.4, 5.2, 5.8), vec3(4.6, 2.35, 3.85), sunLagoon);
+    vec3 absorb = exp(-effectiveDepth * absorbRate);
+    vec3 scatterSunLit  = mix(vec3(0.24, 0.49, 0.34), vec3(0.41, 0.59, 0.33), washWater);
+    vec3 scatterCanopy  = mix(vec3(0.058, 0.185, 0.215), vec3(0.115, 0.278, 0.285), washWater);
+    vec3 waterBodyTint  = mix(scatterCanopy, scatterSunLit, sunLagoon * exp(-effectiveDepth * 14.0));
     vec3 col = underCol * absorb + waterBodyTint * (1.0 - absorb);
 
-    // Hand-Brushed Gouache Cerulean & Turquoise Surface Strokes (@lifelikeone left & right sky-ripple brushwork!)
+    // Hand-Brushed Gouache Periwinkle-Cerulean Sky & Stream Ripple Strokes (@lifelikeone crisp horizontal-diagonal brushwork!)
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     vec3 waterNormal = normalize(vec3(-waveGrad.x * 0.045, 1.0, -waveGrad.y * 0.045));
-    float fresnel = pow(1.0 - clamp(dot(waterNormal, viewDir), 0.0, 1.0), 3.1);
+    float fresnel = pow(1.0 - clamp(dot(waterNormal, viewDir), 0.0, 1.0), 3.0);
 
-    float brushField = fbmWarped2(vec2(xz.x * 7.6 - xz.y * 11.0 + uTime * 0.12, xz.x * 3.2 + xz.y * 4.8 - uTime * 0.08));
-    float fineBrush  = fbm2(vec2(xz.x * 40.0 - xz.y * 54.0 + uTime * 0.30, xz.x * 16.0 + xz.y * 22.0));
-    float streakWave = sin(xz.x * 24.0 - xz.y * 34.0 + brushField * 5.6 - uTime * 1.20) * 0.5 + 0.5;
-    float skyBrush   = smoothstep(0.67, 0.93, streakWave * 0.68 + brushField * 0.34 + (fineBrush - 0.5) * 0.16) * mix(0.36, 1.0, waterSunVis);
+    float brushField = fbmWarped2(vec2(xz.x * 5.8 - xz.y * 8.5 + uTime * 0.09, xz.x * 9.5 + xz.y * 14.0 - uTime * 0.06));
+    float streakA    = sin(xz.x * 18.0 - xz.y * 46.0 + brushField * 4.6 - uTime * 1.15) * 0.5 + 0.5;
+    float streakB    = sin(xz.x * 31.0 - xz.y * 74.0 - brushField * 3.4 - uTime * 1.55) * 0.5 + 0.5;
+    float ribbonMask = smoothstep(0.42, 0.74, brushField);
+    float skyStroke  = (smoothstep(0.80, 0.96, streakA) * 0.75 + smoothstep(0.86, 0.98, streakB) * 0.45) * ribbonMask;
+    float shadeRefl  = mix(1.15, 0.36, sunLagoon);
 
-    vec3 skyReflTone = mix(vec3(0.24, 0.48, 0.55), vec3(0.38, 0.62, 0.68), brushField);
-    vec3 glintCrest  = vec3(0.70, 0.86, 0.84);
-    col = mix(col, skyReflTone, clamp(fresnel * 0.42 + brushField * 0.07, 0.0, 0.28) * mix(0.74, 1.0, waterSunVis));
-    col = mix(col, glintCrest, skyBrush * 0.24);
+    vec3 skyReflTone = mix(vec3(0.16, 0.39, 0.49), vec3(0.30, 0.56, 0.66), brushField);
+    vec3 glintStroke = mix(vec3(0.42, 0.69, 0.76), vec3(0.68, 0.85, 0.82), sunLagoon);
+    col = mix(col, skyReflTone, clamp((fresnel * 0.38 + ribbonMask * 0.08) * shadeRefl, 0.0, 0.28));
+    col = mix(col, glintStroke, clamp(skyStroke * 0.34 * mix(1.0, 0.52, sunLagoon), 0.0, 0.30));
     col += (paperMicro - 0.5) * 0.014;
 
-    // Wet Chassis Waterline Meniscus & Mossy Reflection hugging the Keyboard Bezel
+    // Deep Cool Emerald Bezel Drop-Shadow & Wet Waterline Meniscus hugging the Keyboard Bank (@lifelikeone ankle/foot-ripple contrast!)
     float cSdf = chassisRoundedBoxSdf(xz);
-    if (cSdf > -0.002 && cSdf < 0.052) {
-      float bezelShadow = exp(-max(0.0, cSdf) * 52.0);
-      col *= mix(1.0, 0.72, bezelShadow);
+    if (cSdf > -0.002 && cSdf < 0.095) {
+      float bezelShadow = exp(-max(0.0, cSdf) * 26.0);
+      col = mix(col, col * vec3(0.54, 0.68, 0.70), bezelShadow * 0.72);
       float meniscusWob = (vnoise2(xz * 85.0 + uTime * 0.7) - 0.5) * 0.0020;
-      float meniscusBreak = smoothstep(0.28, 0.62, vnoise2(xz * 42.0 - uTime * 0.3));
-      float meniscus = (1.0 - smoothstep(0.0005, 0.0022, abs(cSdf - 0.0020 + meniscusWob))) * meniscusBreak;
-      col = mix(col, vec3(0.78, 0.88, 0.83), meniscus * 0.48);
+      float meniscusBreak = smoothstep(0.26, 0.62, vnoise2(xz * 42.0 - uTime * 0.3));
+      float meniscus = (1.0 - smoothstep(0.0005, 0.0024, abs(cSdf - 0.0022 + meniscusWob))) * meniscusBreak;
+      col = mix(col, mix(vec3(0.58, 0.78, 0.76), vec3(0.88, 0.92, 0.78), sunLagoon), meniscus * 0.56);
     }
 
     // Delicate Calligraphic Ripples: crisp micro-meniscus around each shoe + unified gentle elliptical arcs + bobber rings!
     vec2 feetCenter = (uToeL + uToeR) * 0.5;
-    float shoeKissL = 1.0 - smoothstep(0.0006, 0.0018, abs(length((xz - uToeL) * vec2(1.0, 1.18)) - 0.0115));
-    float shoeKissR = 1.0 - smoothstep(0.0006, 0.0018, abs(length((xz - uToeR) * vec2(1.0, 1.18)) - 0.0110));
-    float shoeMeniscus = max(shoeKissL, shoeKissR) * smoothstep(0.25, 0.65, vnoise2(xz * 120.0 + uTime * 0.8)) * 0.68;
+    float shoeKissL = 1.0 - smoothstep(0.0006, 0.0019, abs(length((xz - uToeL) * vec2(1.0, 1.18)) - 0.0115));
+    float shoeKissR = 1.0 - smoothstep(0.0006, 0.0019, abs(length((xz - uToeR) * vec2(1.0, 1.18)) - 0.0110));
+    float shoeMeniscus = max(shoeKissL, shoeKissR) * smoothstep(0.22, 0.65, vnoise2(xz * 120.0 + uTime * 0.8)) * 0.75;
 
-    float rFeet = evalCalligraphicRipples(xz, feetCenter, vec2(0.88, 1.14), uTime, 0.019, 0.072, 0.05, 0.82);
+    float rFeet = evalCalligraphicRipples(xz, feetCenter, vec2(0.86, 1.14), uTime, 0.018, 0.078, 0.05, 0.88);
     float rBob  = evalCalligraphicRipples(
       xz,
       uBobber,
-      vec2(0.94, 1.08),
+      vec2(0.92, 1.08),
       uTime * (1.0 + uBitePulse * 0.55),
       0.008,
-      0.058 + uBitePulse * 0.038,
+      0.062 + uBitePulse * 0.038,
       0.43,
-      0.52 + uBitePulse * 0.44
+      0.58 + uBitePulse * 0.42
     );
     float ripples = clamp(max(max(max(shoeMeniscus, rFeet), rBob), koiCalligraphicWake), 0.0, 1.0);
-    col = mix(col, vec3(0.89, 0.94, 0.88), ripples * 0.78);
+    vec3 rippleInk = mix(vec3(0.68, 0.85, 0.86), vec3(0.94, 0.95, 0.84), sunLagoon);
+    col = mix(col, rippleInk, ripples * 0.80);
 
     gl_FragColor = vec4(col, 0.25);
   }
@@ -1072,16 +1124,37 @@ const COMPOSITE_FRAG = /* glsl */ `
     float silhInk   = smoothstep(0.0055, 0.0195, depthEdge * nibMod) * 0.60 * anyDryNeighbor;
     float inkAmt    = max(creaseInk, silhInk);
 
-    vec3 localPigment = col * col * vec3(0.40, 0.42, 0.36);
-    vec3 inkCol = mix(localPigment, vec3(0.145, 0.172, 0.142), 0.32);
-    col = mix(col, inkCol, clamp(inkAmt, 0.0, 0.72));
+    vec3 localPigment = col * col * vec3(0.38, 0.41, 0.34);
+    vec3 inkCol = mix(localPigment, vec3(0.135, 0.168, 0.138), 0.34);
+    col = mix(col, inkCol, clamp(inkAmt, 0.0, 0.74));
 
-    // Cold-press watercolor cotton paper tooth + ultra-subtle filmic warmth
-    col += (paperTooth - 0.5) * 0.022 + (fineGrain - 0.5) * 0.011;
+    // Soft Warm Golden-Hour Gouache Sunlight Halation / Atmospheric Bloom (@lifelikeone sunlit buttermilk glow!)
+    vec3 glowAcc = vec3(0.0);
+    vec2 bR1 = px * 5.5;
+    vec2 bR2 = px * 13.0;
+    vec3 s0 = texture2D(tScene, clamp(uv + vec2( bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
+    vec3 s1 = texture2D(tScene, clamp(uv + vec2(-bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
+    vec3 s2 = texture2D(tScene, clamp(uv + vec2( bR1.x, -bR1.y), vec2(0.002), vec2(0.998))).rgb;
+    vec3 s3 = texture2D(tScene, clamp(uv + vec2(-bR1.x, -bR1.y), vec2(0.002), vec2(0.998))).rgb;
+    vec3 s4 = texture2D(tScene, clamp(uv + vec2( bR2.x,  0.0),   vec2(0.002), vec2(0.998))).rgb;
+    vec3 s5 = texture2D(tScene, clamp(uv + vec2(-bR2.x,  0.0),   vec2(0.002), vec2(0.998))).rgb;
+    vec3 s6 = texture2D(tScene, clamp(uv + vec2( 0.0,    bR2.y), vec2(0.002), vec2(0.998))).rgb;
+    vec3 s7 = texture2D(tScene, clamp(uv + vec2( 0.0,   -bR2.y), vec2(0.002), vec2(0.998))).rgb;
+    glowAcc += max(vec3(0.0), s0 - vec3(0.60)) + max(vec3(0.0), s1 - vec3(0.60))
+             + max(vec3(0.0), s2 - vec3(0.60)) + max(vec3(0.0), s3 - vec3(0.60));
+    glowAcc += (max(vec3(0.0), s4 - vec3(0.62)) + max(vec3(0.0), s5 - vec3(0.62))
+             +  max(vec3(0.0), s6 - vec3(0.62)) + max(vec3(0.0), s7 - vec3(0.62))) * 0.65;
+    col += (glowAcc / 6.6) * vec3(0.46, 0.40, 0.24);
 
-    // Gentle museum print vignette
+    // Cold-press watercolor cotton paper tooth + subtle Ghibli warm-sun / cool-forest split toning
+    float lumaOut = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col * vec3(0.96, 1.01, 1.03), col * vec3(1.03, 1.01, 0.96), smoothstep(0.28, 0.68, lumaOut));
+    col += (paperTooth - 0.5) * 0.024 + (fineGrain - 0.5) * 0.011;
+
+    // Gentle deep-forest canopy vignette around outer edges
     vec2 vd = uv - vec2(0.5);
-    col *= clamp(1.0 - dot(vd, vd) * 0.15, 0.88, 1.0);
+    float vig = clamp(1.0 - dot(vd, vd) * 0.22, 0.82, 1.0);
+    col = mix(col * vec3(0.72, 0.86, 0.88), col, vig);
     return col;
   }
 
@@ -1332,12 +1405,12 @@ function createPillowBeveledKeycapGeo(
   return geo;
 }
 
-// Rounded beveled solid keyboard chassis geometry (widened front bezel shelf z1 = 0.238 so angler & hat have zero keycap collision!)
+// Rounded beveled solid 16u 75% keyboard chassis geometry (widened front bezel shelf z1 = 0.238 so angler & hat have zero keycap collision!)
 function createBeveledChassisGeometry(): THREE.BufferGeometry {
-  // Outer bounds: X in [-0.488, +0.488], Z in [-0.228, +0.238], Y in [-0.030, +0.0288]
-  // Inner recessed switch plate well: X in [-0.454, +0.454], Z in [-0.194, +0.184], floor Y = +0.011
+  // Outer bounds: X in [-0.488, +0.548] (16.0u = 0.960m + symmetrical 38mm stone bezel walls!), Z in [-0.228, +0.238], Y in [-0.030, +0.0288]
+  // Inner recessed switch plate well: X in [-0.454, +0.514], Z in [-0.194, +0.184], floor Y = +0.011
   const shape = new THREE.Shape();
-  const x0 = -0.488, x1 = 0.488, z0 = -0.228, z1 = 0.238, r = 0.016;
+  const x0 = -0.488, x1 = 0.548, z0 = -0.228, z1 = 0.238, r = 0.016;
   shape.moveTo(x0 + r, z0);
   shape.lineTo(x1 - r, z0);
   shape.quadraticCurveTo(x1, z0, x1, z0 + r);
@@ -1350,7 +1423,7 @@ function createBeveledChassisGeometry(): THREE.BufferGeometry {
 
   // Hole for recessed switch well (we build the recessed plate separately at y = +0.011)
   const hole = new THREE.Path();
-  const hx0 = -0.454, hx1 = 0.454, hz0 = -0.194, hz1 = 0.184, hr = 0.006;
+  const hx0 = -0.454, hx1 = 0.514, hz0 = -0.194, hz1 = 0.184, hr = 0.006;
   hole.moveTo(hx0 + hr, hz0);
   hole.lineTo(hx0 + hr, hz0);
   hole.lineTo(hx1 - hr, hz0);
@@ -1549,7 +1622,7 @@ class OldWorldIllustrationApp {
   // Render Targets for 2048x2048 Soft Directional Sun Shadow + 4-Pass Living Illustration + Optical Water Refraction
   private sunShadowTarget: THREE.WebGLRenderTarget;
   private dummyShadowTex: THREE.DataTexture;
-  private sunCam = new THREE.OrthographicCamera(-0.76, 0.70, 0.66, -0.66, 0.15, 3.2);
+  private sunCam = new THREE.OrthographicCamera(-0.76, 0.78, 0.66, -0.66, 0.15, 3.2);
   private shadowVP = new THREE.Matrix4();
   private underwaterTarget: THREE.WebGLRenderTarget;
   private normalAoTarget: THREE.WebGLRenderTarget;
@@ -1962,10 +2035,10 @@ class OldWorldIllustrationApp {
     const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
     this.scene.add(chassisMesh);
 
-    const plateGeo = new THREE.PlaneGeometry(0.916, 0.386, 1, 1);
+    const plateGeo = new THREE.PlaneGeometry(0.976, 0.386, 1, 1);
     plateGeo.rotateX(-Math.PI * 0.5);
     const plateMesh = new THREE.Mesh(plateGeo, chassisMat);
-    plateMesh.position.set(0, 0.011, -0.004);
+    plateMesh.position.set(0.030, 0.011, -0.004);
     this.scene.add(plateMesh);
 
     // Prepare key metadata first so we paint the 2048x2048 vintage dye-sub atlas
@@ -1993,7 +2066,7 @@ class OldWorldIllustrationApp {
         const kw = def.u * U - 0.0044;
         const kd = U - 0.0044;
         const cx = startX + (curU + def.u * 0.5) * U;
-        const pitchSeed = Math.min(1, Math.max(0, (curU / 15) * 0.75 + (rIdx / 6) * 0.25));
+        const pitchSeed = Math.min(1, Math.max(0, (curU / 16) * 0.75 + (rIdx / 6) * 0.25));
         keyEntries.push({ def, rIdx, cx, cz, kw, kd, kh, cellIdx, pitchSeed });
         curU += def.u + (def.gapAfter ?? 0);
         cellIdx++;
@@ -2130,46 +2203,47 @@ class OldWorldIllustrationApp {
       sSeed = (sSeed * 16807) % 2147483647;
       return (sSeed - 1) / 2147483646;
     };
-    for (let i = 0; i < 96; i++) {
-      const gx = -0.78 + (i % 12) * 0.118 + (sRand() - 0.5) * 0.042;
-      const gz = 0.275 + Math.floor(i / 12) * 0.078 + (sRand() - 0.5) * 0.034;
+    for (let i = 0; i < 144; i++) {
+      const gx = -0.78 + (i % 16) * 0.088 + (sRand() - 0.5) * 0.036;
+      const gz = 0.268 + Math.floor(i / 16) * 0.064 + (sRand() - 0.5) * 0.028;
       const code = extraCodes[i % extraCodes.length];
+      const depthSlope = Math.min(0.010, Math.max(0.0, (gz - 0.27) * 0.018));
       candidateSunken.push([
         code,
         gx,
-        -0.071 - sRand() * 0.007,
+        -0.067 - depthSlope - sRand() * 0.006,
         gz,
-        (sRand() - 0.5) * 0.30,
+        (sRand() - 0.5) * 0.32,
         (sRand() - 0.5) * 2.6,
-        (sRand() - 0.5) * 0.30,
+        (sRand() - 0.5) * 0.32,
       ]);
     }
-    for (let i = 0; i < 36; i++) {
-      const gx = -0.88 + (i % 9) * 0.195 + (sRand() - 0.5) * 0.05;
-      const gz = -0.18 + Math.floor(i / 9) * 0.145 + (sRand() - 0.5) * 0.04;
+    for (let i = 0; i < 48; i++) {
+      const gx = -0.88 + (i % 12) * 0.155 + (sRand() - 0.5) * 0.045;
+      const gz = -0.18 + Math.floor(i / 12) * 0.125 + (sRand() - 0.5) * 0.035;
       const code = extraCodes[(i + 5) % extraCodes.length];
       candidateSunken.push([
         code,
         gx,
-        -0.073 - sRand() * 0.006,
+        -0.072 - sRand() * 0.006,
         gz,
-        (sRand() - 0.5) * 0.26,
+        (sRand() - 0.5) * 0.28,
         (sRand() - 0.5) * 2.4,
-        (sRand() - 0.5) * 0.26,
+        (sRand() - 0.5) * 0.28,
       ]);
     }
 
     // Strict Non-Overlapping Placement Filter & Repulsion Pass:
-    //   1) Outside chassis keep-out [-0.534..+0.534] x [-0.274..+0.284] (zero chassis wall intersection!)
-    //   2) Every pair of sunken keycaps separated by >= 0.064m (> 52mm keycap width -> dense cobblestone riverbed without overlap!)
-    const MIN_KEY_SEP = 0.064;
+    //   1) Outside chassis keep-out [-0.534..+0.594] x [-0.274..+0.284] (zero chassis wall intersection!)
+    //   2) Every pair of sunken keycaps separated by >= 0.0565m (> 55.6mm keycap width -> lush @lifelikeone cobblestone mosaic riverbed without overlap!)
+    const MIN_KEY_SEP = 0.0565;
     const heroSunken: [string, number, number, number, number, number, number][] = [];
     for (let cIdx = 0; cIdx < candidateSunken.length; cIdx++) {
       const cand = candidateSunken[cIdx];
       let kx = cand[1];
       let kz = cand[3];
       const isHeroCand = cIdx < 32;
-      if (kx > -0.534 && kx < 0.534 && kz > -0.274 && kz < 0.284) {
+      if (kx > -0.534 && kx < 0.594 && kz > -0.274 && kz < 0.284) {
         if (isHeroCand && kz > 0.24) {
           kz = 0.286;
         } else {
@@ -2186,7 +2260,7 @@ class OldWorldIllustrationApp {
             const inv = dist > 1e-4 ? 1.0 / dist : 1.0;
             kx += (dist > 1e-4 ? dx * inv : 1.0) * push;
             kz += (dist > 1e-4 ? dz * inv : 0.0) * push;
-            if (kx > -0.534 && kx < 0.534 && kz > -0.274 && kz < 0.284) {
+            if (kx > -0.534 && kx < 0.594 && kz > -0.274 && kz < 0.284) {
               kz = 0.286;
             }
           }
@@ -2255,10 +2329,11 @@ class OldWorldIllustrationApp {
     const padMat = this._makeGouacheMaterial({ kind: 7, color: 0x95bc34 });
     const colonies: [number, number, number, number][] = [
       // [cx, cz, spread, count]
-      [-0.138, 0.388, 0.082, 74], // Lush drifting raft around & below red bobber
-      [ 0.048, 0.525, 0.076, 72], // Rich foreground bottom-right duckweed raft
-      [-0.428, 0.260, 0.046, 28], // Hugging wet front-left CTRL chassis corner
-      [ 0.248, 0.260, 0.058, 34], // Upper-right chassis waterline colony
+      [-0.132, 0.386, 0.088, 86], // Lush drifting raft around & below red bobber
+      [ 0.062, 0.520, 0.084, 82], // Rich foreground bottom-right sunlit duckweed raft
+      [-0.415, 0.258, 0.054, 38], // Hugging wet front-left CTRL/WIN stone waterline
+      [ 0.255, 0.258, 0.062, 42], // Center-right chassis waterline colony
+      [ 0.478, 0.264, 0.048, 28], // Far-right stone bezel corner colony
     ];
 
     let dSeed = 31337;
@@ -2276,7 +2351,7 @@ class OldWorldIllustrationApp {
         // Mix 4.2mm mother pads with delicate 1.9mm..2.8mm micro-sprouts!
         const sc = i % 3 === 0 ? 0.85 + dRand() * 0.42 : 0.44 + dRand() * 0.44;
 
-        if (px > -0.498 && px < 0.498 && pz > -0.238 && pz < 0.248) continue;
+        if (px > -0.498 && px < 0.558 && pz > -0.238 && pz < 0.248) continue;
         if (Math.hypot(px - (-0.220), pz - 0.262) < 0.034) continue;
         if (Math.hypot(px - (-0.105), pz - 0.375) < 0.016) continue;
 
@@ -2358,9 +2433,9 @@ class OldWorldIllustrationApp {
       new THREE.BufferAttribute(this.fishingLinePos, 3),
     );
     const lineMat = new THREE.LineBasicMaterial({
-      color: 0xe6eadf,
+      color: 0xf4f2e2,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.92,
     });
     const fishingLine = new THREE.Line(this.fishingLineGeo, lineMat);
     fishingLine.frustumCulled = false;
@@ -2607,7 +2682,7 @@ class OldWorldIllustrationApp {
 
     // 1. Load `old_world_living_assets.glb?v=ow11` (RGBA WebP + Deduped 3-Variant Nishikigoi + Exact 32-Bit Float `TEXCOORD_1` Fin Rig!)
     loader.load(
-      "/assets/wilderness/old_world_living_assets.glb?v=ow12",
+      "/assets/wilderness/old_world_living_assets.glb?v=ow13",
       (gltf) => {
       const koiProtoGeos = new Map<string, THREE.BufferGeometry>();
       let sharedKoiTex: THREE.Texture | null = null;
@@ -2918,7 +2993,7 @@ class OldWorldIllustrationApp {
         this.targetZoom = THREE.MathUtils.clamp(
           this.targetZoom + e.deltaY * 0.00045,
           0.76,
-          1.26,
+          1.36,
         );
       },
       { passive: false },
@@ -3301,8 +3376,8 @@ class OldWorldIllustrationApp {
 
       let wx = dw.baseX + dw.offX + Math.sin(now * 1.3 + dw.phase) * 0.0014;
       let wz = dw.baseZ + dw.offZ + Math.cos(now * 1.1 + dw.phase) * 0.0012;
-      // Never let an advected duckweed pad drift inside the front chassis wall (z <= 0.246)!
-      if (wx > -0.498 && wx < 0.498 && wz > -0.238 && wz < 0.246) {
+      // Never let an advected duckweed pad drift inside the 16u front chassis wall (z <= 0.246)!
+      if (wx > -0.498 && wx < 0.558 && wz > -0.238 && wz < 0.246) {
         wz = 0.246;
         dw.vz = Math.max(0, dw.vz);
       }
@@ -3393,12 +3468,14 @@ class OldWorldIllustrationApp {
     }
     this.waterMat.uniforms.tSunShadow.value = liveShadowTex;
 
-    this.duckweedInst.visible = true;
+    // Keep floating surface duckweed (`y = +0.0008m`) OUT of Pass A (`underwaterTarget`) so `WATER_SURFACE_FRAG`
+    // neither refracts ghost duplicate pads nor draws underwater depth outlines around surface duckweed!
+    this.duckweedInst.visible = false;
     this.duckweedShadowInst.visible = true;
     if (this.sunkenShadowInst) this.sunkenShadowInst.visible = true;
-    if (this.fishingLine) this.fishingLine.visible = true;
+    if (this.fishingLine) this.fishingLine.visible = false;
 
-    // Pass A: Render Underwater + Dry World (without water surface) -> `underwaterTarget` (opaque koi body + translucent rayed veil-fins!)
+    // Pass A: Render Underwater + Dry World (without water surface or surface duckweed) -> `underwaterTarget`
     setKoiRenderState(true, true);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
       this.gouacheMaterials[i].uniforms.uPassMode.value = 0.0;
@@ -3406,6 +3483,10 @@ class OldWorldIllustrationApp {
     this.renderer.setRenderTarget(this.underwaterTarget);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+
+    // Enable floating surface duckweed & above-water fishing line for Pass B (Normal+AO) & Pass C (Final Scene)!
+    this.duckweedInst.visible = true;
+    if (this.fishingLine) this.fishingLine.visible = true;
 
     // Pass B: Render G-Buffer Normal + Crevice AO -> `normalAoTarget` (`NoBlending` so `clayShade` in `.a` writes verbatim!)
     setKoiRenderState(true, false);

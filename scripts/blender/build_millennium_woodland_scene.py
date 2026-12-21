@@ -1,0 +1,1915 @@
+import bpy
+import bmesh
+import os
+import time
+import numpy as np
+from math import radians, sin, cos, sqrt
+from mathutils import Vector, Euler
+
+"""
+Repeatable Blender 5.3 + Cycles OptiX Photoscanned PBR Scene Pipeline
+for Personal Atlas Volume II (`public/assets/wilderness/millennium_dreamcore_scene.glb`).
+
+Upgrades over legacy unlit-atlas pipeline:
+ 1. Real Poly Haven CC0 Scanned Oak Tabletop (`wood_table_001` 2K wood grain multiplied with
+    dedicated 2048x1024 Cycles OptiX raytraced prop contact shadows + 1K OpenGL wood-pore
+    Normal Map + 1K Satin Clear-Coat Roughness Map) — zero blurry 240px sine-wave wood!
+ 2. Stitched Botanical-Slate Woven Wool Desk Mat (`fabric_pattern_07` normal + roughness)
+    framing keyboard & optical mouse, plus true metallic brushed-silver HP TCO '03 LCD bezel
+    (zero duplicate coplanar inner-gasket faces!), ceramic espresso mug, potted plant
+    (`potted_plant_02`), encyclopedia book stack (`book_encyclopedia_set_01`), retro gamepad,
+    Anglepoise lamp (`desk_lamp_arm_01`), twin-bell clock (`alarm_clock_01`), & Walkman.
+ 3. Native Poly Haven 1K Scanned PBR (`Diffuse` + `Normal GL` + `Roughness`) preserved on
+    fallen mossy logs (`dead_tree_trunk_02`), mossy boulders (`rock_moss_set_01/02`),
+    weathered cedar deck & lakeside rail fence (`weathered_planks`), and overarching oak bark
+    (`island_tree_02`), plus dense layered understory (`shrub_01`, `shrub_02`, `fir_sapling_medium`,
+    `fern_02`, `grass_medium_01`) filling both left and right vista corridors down to the lake!
+"""
+
+t0 = time.time()
+scratch = r"C:\Users\90815\.gemini\antigravity\brain\05ffadfa-20fb-4d90-a86a-15f078c4e693\scratch\oss_models"
+ph_root = os.path.join(scratch, "polyhaven")
+out_glb = r"D:\code\workspace\devWeb\personal-atlas\public\assets\wilderness\millennium_dreamcore_scene.glb"
+preview_clearing = os.path.join(scratch, "forest_clearing_v2_preview.png")
+preview_desk = os.path.join(scratch, "forest_desk_v2_preview.png")
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+main_col = scene.collection
+
+# ============================================================================
+# 1. Enable NVIDIA OptiX Hardware Raytracing + OpenImageDenoise
+# ============================================================================
+scene.render.engine = "CYCLES"
+prefs = bpy.context.preferences.addons["cycles"].preferences
+prefs.compute_device_type = "OPTIX"
+prefs.get_devices()
+for dev in prefs.devices:
+    dev.use = (dev.type == "OPTIX")
+scene.cycles.device = "GPU"
+scene.cycles.samples = 48
+scene.cycles.max_bounces = 5
+scene.cycles.diffuse_bounces = 3
+scene.cycles.glossy_bounces = 2
+scene.cycles.transparent_max_bounces = 24
+scene.cycles.use_denoising = True
+if hasattr(scene.cycles, "denoiser"):
+    try:
+        scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    except Exception:
+        pass
+
+# Exact 19-Inch 4:3 HP TCO '03 LCD Monitor Aperture Constants
+SCREEN_W = 0.600
+SCREEN_H = 0.480
+SCREEN_X = 0.0
+SCREEN_Y_BL = 0.16      # -> Three.js MONITOR_SCREEN_Z = -0.16
+SCREEN_Z_BL = 0.42      # -> Three.js MONITOR_SCREEN_Y = +0.42
+SCREEN_TILT_DEG = -3.0  # -> Three.js MONITOR_TILT_X = -3 deg
+FLOOR_Z = -0.74
+DESK_Z = 0.0
+
+rng = np.random.default_rng(20040815)
+
+def save_np_image(name, arr_rgba, non_color=False):
+    h, w, _ = arr_rgba.shape
+    p = os.path.join(scratch, f"{name}.png")
+    im = bpy.data.images.new(name=name, width=w, height=h, alpha=True)
+    im.pixels[:] = np.clip(arr_rgba, 0.0, 1.0).astype(np.float32).ravel().tolist()
+    im.filepath_raw = p
+    im.file_format = "PNG"
+    im.save()
+    bpy.data.images.remove(im)
+    loaded = bpy.data.images.load(p)
+    if non_color:
+        loaded.colorspace_settings.name = "Non-Color"
+    return loaded
+
+def load_img(path, non_color=False, max_res=None):
+    im = bpy.data.images.load(path)
+    if max_res is not None and (im.size[0] > max_res or im.size[1] > max_res):
+        im.scale(min(max_res, im.size[0]), min(max_res, im.size[1]))
+        p_out = os.path.join(scratch, f"_scaled_{max_res}_{os.path.basename(path)}.png")
+        im.filepath_raw = p_out
+        im.file_format = "PNG"
+        im.save()
+        bpy.data.images.remove(im)
+        im = bpy.data.images.load(p_out)
+    if non_color:
+        im.colorspace_settings.name = "Non-Color"
+    return im
+
+def load_np_rgba(path, target_wh=None):
+    im = bpy.data.images.load(path)
+    if target_wh is not None and (im.size[0] != target_wh[0] or im.size[1] != target_wh[1]):
+        im.scale(target_wh[0], target_wh[1])
+    w, h = im.size[0], im.size[1]
+    arr = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    bpy.data.images.remove(im)
+    return arr
+
+# ============================================================================
+# 2. Scanned Poly Haven PBR Textures & Print Classics
+# ============================================================================
+# A) Color-grade Poly Haven 2K `wood_table_001` into Warm Golden-Honey Oak with subtle plank joinery!
+wt_diff = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_diff_2k.jpg"), (2048, 1024))
+wt_nor = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_nor_gl_1k.jpg"), (1024, 512))
+wt_rough = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_rough_1k.jpg"), (1024, 512))
+
+# Tile 2.2x along width x 1.15x along depth for crisp natural millimeter-scale oak cathedrals & pores
+def tile_bilinear(arr, tx, ty, out_h, out_w):
+    sh, sw, c = arr.shape
+    yy, xx = np.mgrid[0:out_h, 0:out_w].astype(np.float32)
+    fx = ((xx / out_w) * tx % 1.0) * (sw - 1)
+    fy = ((yy / out_h) * ty % 1.0) * (sh - 1)
+    x0 = np.floor(fx).astype(np.int32)
+    y0 = np.floor(fy).astype(np.int32)
+    x1 = (x0 + 1) % sw
+    y1 = (y0 + 1) % sh
+    wx = (fx - x0)[..., None]
+    wy = (fy - y0)[..., None]
+    top = arr[y0, x0] * (1 - wx) + arr[y0, x1] * wx
+    bot = arr[y1, x0] * (1 - wx) + arr[y1, x1] * wx
+    return top * (1 - wy) + bot * wy
+
+oak_tiled = tile_bilinear(wt_diff, 2.2, 1.15, 1024, 2048)
+# Warm sunlit golden honey-oak tone curve (neutralizes dark mahogany red bias into luminous 2004 Scandinavian/Japanese golden oak while keeping 100% scanned grain contrast!)
+oak_src = np.clip(oak_tiled[..., :3], 0.0, 1.0)
+oak_luma = oak_src[..., 0:1] * 0.34 + oak_src[..., 1:2] * 0.48 + oak_src[..., 2:3] * 0.18
+oak_balanced = oak_src * 0.42 + oak_luma * 0.58
+oak_rgb = np.power(np.clip(oak_balanced, 0.0, 1.0), 0.64) * np.array([1.06, 0.90, 0.63], dtype=np.float32) + np.array([0.07, 0.05, 0.02], dtype=np.float32)
+# Add 4 subtle wide solid-oak plank joinery V-grooves + slight per-plank warm tone variation
+yy_o, xx_o = np.mgrid[0:1024, 0:2048].astype(np.float32)
+vo = yy_o / 1024.0
+plank_id = np.floor(vo * 5.0)
+plank_tint = 1.0 + (np.sin(plank_id * 2.7 + 0.4) * 0.038)[..., None]
+seam_dist = np.abs((vo * 5.0) - np.round(vo * 5.0))
+seam_mask = np.clip(seam_dist / 0.008, 0.62, 1.0)[..., None]
+oak_base_2k = np.concatenate([np.clip(oak_rgb * plank_tint * seam_mask, 0.0, 1.0), np.ones((1024, 2048, 1), dtype=np.float32)], axis=-1)
+img_oak_unshadowed = save_np_image("pbr_oak_unshadowed_2k", oak_base_2k)
+
+oak_nor_tiled = tile_bilinear(wt_nor, 2.2, 1.15, 512, 1024)
+# Reinforce subtle plank-groove normal dip along the 4 horizontal joinery seams
+yn, xn = np.mgrid[0:512, 0:1024].astype(np.float32)
+vn = yn / 512.0
+s_signed = (vn * 5.0) - np.round(vn * 5.0)
+groove_ny = np.where(np.abs(s_signed) < 0.010, np.sign(s_signed) * 0.22, 0.0)
+oak_nor_tiled[..., 1] = np.clip(oak_nor_tiled[..., 1] + groove_ny, 0.0, 1.0)
+oak_nor_tiled[..., 3] = 1.0
+img_oak_nor = save_np_image("pbr_oak_nor_1k", oak_nor_tiled, non_color=True)
+
+oak_rough_tiled = tile_bilinear(wt_rough, 2.2, 1.15, 512, 1024)
+# Satin hand-rubbed lacquer finish: roughness in [0.28, 0.50] so sunlight, sky & monitor bounce gleam softly!
+r_chan = np.clip(0.28 + oak_rough_tiled[..., 0] * 0.24, 0.24, 0.56)
+oak_rough_out = np.stack([r_chan, r_chan, r_chan, np.ones_like(r_chan)], axis=-1)
+img_oak_rough = save_np_image("pbr_oak_rough_1k", oak_rough_out, non_color=True)
+
+# B) Scanned Woven Felt/Wool Desk Mat (`fabric_pattern_07` normal + roughness)
+img_mat_nor = load_img(os.path.join(ph_root, r"fabric_pattern_07\fabric_pattern_07_nor_gl_1k.jpg"), non_color=True, max_res=512)
+img_mat_rough = load_img(os.path.join(ph_root, r"fabric_pattern_07\fabric_pattern_07_rough_1k.jpg"), non_color=True, max_res=512)
+
+# C) Scanned Weathered Cedar Timber Planks (`weathered_planks` for Deck & Lakeside Rail Fence!)
+img_planks_diff = load_img(os.path.join(ph_root, r"weathered_planks\weathered_planks_diff_1k.jpg"), max_res=1024)
+img_planks_nor = load_img(os.path.join(ph_root, r"weathered_planks\weathered_planks_nor_gl_1k.jpg"), non_color=True, max_res=512)
+img_planks_rough = load_img(os.path.join(ph_root, r"weathered_planks\weathered_planks_rough_1k.jpg"), non_color=True, max_res=512)
+
+# D) Color-Grade Poly Haven 2K `forest_ground_04` into Lush Mossy Woodland Loam
+fg_arr = load_np_rgba(os.path.join(ph_root, r"forest_ground_04\forest_ground_04_diff_2k.jpg"), (1024, 1024))
+fgy, fgx = np.mgrid[0:1024, 0:1024].astype(np.float32)
+fgu, fgv = fgx / 1024.0, fgy / 1024.0
+TAU = 6.2831853
+moss_wave = (
+    np.sin(fgu * TAU * 2.0 + 0.5) * np.cos(fgv * TAU * 2.0 - 0.4) * 0.45
+    + np.sin((fgu + fgv) * TAU * 3.0) * 0.30
+    + np.cos((fgu * 4.0 - fgv * 3.0) * TAU) * 0.25
+)
+loam_rgb = (0.20 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.62) * np.array([0.72, 0.66, 0.48], dtype=np.float32)
+meadow_rgb = (0.18 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.68) * np.array([0.44, 0.78, 0.36], dtype=np.float32)
+moss_blend = np.clip(0.62 + moss_wave * 0.38, 0.15, 0.94)[..., None]
+rich_forest_floor = np.concatenate([loam_rgb * (1.0 - moss_blend) + meadow_rgb * moss_blend, np.ones((1024, 1024, 1), dtype=np.float32)], axis=-1)
+img_forest_diff = save_np_image("forest_humus_moss_1k", rich_forest_floor)
+img_forest_rough = load_img(os.path.join(ph_root, r"forest_ground_04\forest_ground_04_rough_1k.jpg"), non_color=True, max_res=512)
+
+# E) Print Classics (`《现代汉语词典》` & `《大众软件 2003》`)
+img_dict = load_img(os.path.join(scratch, "sc_chinese_dict.png"))
+img_mag = load_img(os.path.join(scratch, "sc_2003_magazine.png"))
+
+# ============================================================================
+# 3. Geometry & Principled glTF-Exportable PBR Material Helpers
+# ============================================================================
+def make_gltf_pbr_mat(
+    name,
+    base_rgba=(0.8, 0.8, 0.8, 1.0),
+    roughness=0.52,
+    metallic=0.0,
+    diff_img=None,
+    nor_img=None,
+    nor_strength=1.0,
+    rough_img=None,
+    lift_shadows=0.0,
+    emission_rgba=None,
+    emission_str=0.0,
+):
+    mat = bpy.data.materials.new(name)
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = base_rgba
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+
+    if diff_img is not None:
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = diff_img
+        if lift_shadows > 0.0:
+            mix = nt.nodes.new("ShaderNodeMixRGB")
+            mix.blend_type = "SCREEN"
+            mix.inputs["Fac"].default_value = lift_shadows
+            mix.inputs["Color2"].default_value = (0.26, 0.26, 0.24, 1.0)
+            nt.links.new(tex.outputs["Color"], mix.inputs["Color1"])
+            nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+        else:
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+    if rough_img is not None:
+        rtex = nt.nodes.new("ShaderNodeTexImage")
+        rtex.image = rough_img
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(rtex.outputs["Color"], sep.inputs["Color"])
+        nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+
+    if nor_img is not None:
+        ntex = nt.nodes.new("ShaderNodeTexImage")
+        ntex.image = nor_img
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = nor_strength
+        nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+    if emission_rgba is not None and "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = emission_rgba
+        bsdf.inputs["Emission Strength"].default_value = emission_str
+
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+def unwrap_box_clean(obj, uv_scale_x=1.0, uv_scale_y=1.0):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=radians(66), island_margin=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if uv_scale_x != 1.0 or uv_scale_y != 1.0:
+        uv_layer = obj.data.uv_layers.active.data
+        for l in uv_layer:
+            l.uv = (l.uv[0] * uv_scale_x, l.uv[1] * uv_scale_y)
+
+def add_box(name, size_xyz, loc_xyz, mat, rot_deg=(0, 0, 0), bevel_width=0.005, bevel_segs=2, uv_scale=1.0, uv_scale_xy=None, group=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= size_xyz[0]
+        v.co.y *= size_xyz[1]
+        v.co.z *= size_xyz[2]
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = loc_xyz
+    obj.rotation_euler = tuple(radians(a) for a in rot_deg)
+    obj.data.materials.append(mat)
+    main_col.objects.link(obj)
+    if bevel_width > 0:
+        bev = obj.modifiers.new(name="Bevel", type="BEVEL")
+        bev.width = bevel_width
+        bev.segments = bevel_segs
+        bev.limit_method = "ANGLE"
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=bev.name)
+    for p in obj.data.polygons:
+        p.use_smooth = (bevel_width > 0)
+    sx_uv, sy_uv = uv_scale_xy if uv_scale_xy is not None else (uv_scale, uv_scale)
+    unwrap_box_clean(obj, uv_scale_x=sx_uv, uv_scale_y=sy_uv)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if group is not None:
+        group.append(obj)
+    return obj
+
+def add_cyl(name, radius, depth, loc_xyz, mat, segs=32, rot_deg=(0, 0, 0), bevel_width=0.002, group=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=radius, radius2=radius, depth=depth)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = loc_xyz
+    obj.rotation_euler = tuple(radians(a) for a in rot_deg)
+    obj.data.materials.append(mat)
+    main_col.objects.link(obj)
+    if bevel_width > 0:
+        bev = obj.modifiers.new(name="Bevel", type="BEVEL")
+        bev.width = bevel_width
+        bev.segments = 2
+        bev.limit_method = "ANGLE"
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=bev.name)
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    unwrap_box_clean(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if group is not None:
+        group.append(obj)
+    return obj
+
+def add_planar_art_box(name, size_xyz, loc_xyz, art_mat, body_mat, face_dir="+Z", page_mat=None, rot_deg=(0, 0, 0), group=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    sx, sy, sz = size_xyz
+    for v in bm.verts:
+        v.co.x *= sx
+        v.co.y *= sy
+        v.co.z *= sz
+    uv_lay = bm.loops.layers.uv.new("OrigUV")
+    bake_lay = bm.loops.layers.uv.new("BakeUV")
+    side_idx = 0
+    for f in bm.faces:
+        n = f.normal
+        is_art = (
+            (face_dir == "+Z" and n.z > 0.8)
+            or (face_dir == "-Y" and n.y < -0.8)
+            or (face_dir == "+X" and n.x > 0.8)
+        )
+        if is_art:
+            f.material_index = 0
+            for l in f.loops:
+                co = l.vert.co
+                if face_dir == "+Z":
+                    u = (co.x / sx) + 0.5
+                    v = (co.y / sy) + 0.5
+                elif face_dir == "-Y":
+                    u = (co.x / sx) + 0.5
+                    v = (co.z / sz) + 0.5
+                else:
+                    u = (-co.y / sy) + 0.5
+                    v = (co.z / sz) + 0.5
+                l[uv_lay].uv = (u, v)
+                l[bake_lay].uv = (0.02 + u * 0.70, 0.02 + v * 0.96)
+        else:
+            if page_mat is not None and (n.x > 0.8 or abs(n.y) > 0.8):
+                f.material_index = 2
+            else:
+                f.material_index = 1
+            y0 = 0.02 + (side_idx % 5) * 0.19
+            corners = [(0.76, y0), (0.98, y0), (0.98, y0 + 0.16), (0.76, y0 + 0.16)]
+            side_idx += 1
+            for li, l in enumerate(f.loops):
+                l[uv_lay].uv = (0.5, 0.5)
+                l[bake_lay].uv = corners[li % 4]
+
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = loc_xyz
+    obj.rotation_euler = tuple(radians(a) for a in rot_deg)
+    obj.data.materials.append(art_mat)
+    obj.data.materials.append(body_mat)
+    if page_mat is not None:
+        obj.data.materials.append(page_mat)
+    main_col.objects.link(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if group is not None:
+        group.append(obj)
+    return obj
+
+def downscale_material_textures(mat_set, max_diff=1024, max_aux=512, strip_normals=False):
+    replaced_imgs = {}
+    for mat in mat_set:
+        if not mat or not mat.node_tree:
+            continue
+        nt = mat.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if strip_normals and bsdf:
+            for sock_name in ("Normal", "Roughness", "Metallic", "Specular IOR Level"):
+                if sock_name in bsdf.inputs and bsdf.inputs[sock_name].is_linked:
+                    for lnk in list(bsdf.inputs[sock_name].links):
+                        nt.links.remove(lnk)
+            bsdf.inputs["Roughness"].default_value = 0.64
+            for n in list(nt.nodes):
+                if n.type in ("NORMAL_MAP", "SEPARATE_COLOR") and not any(o.is_linked for o in n.outputs):
+                    nt.nodes.remove(n)
+            for n in list(nt.nodes):
+                if n.type == "TEX_IMAGE" and not any(o.is_linked for o in n.outputs):
+                    nt.nodes.remove(n)
+
+        for n in nt.nodes:
+            if n.type == "TEX_IMAGE" and n.image:
+                im = n.image
+                if im in replaced_imgs:
+                    n.image = replaced_imgs[im]
+                    continue
+                is_non_col = (im.colorspace_settings.name == "Non-Color")
+                cap = max_aux if is_non_col else max_diff
+                if im.size[0] > cap or im.size[1] > cap:
+                    nw = min(cap, im.size[0])
+                    nh = min(cap, im.size[1])
+                    im.scale(nw, nh)
+                    safe_nm = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in im.name)
+                    p_tmp = os.path.join(scratch, f"_cap_{cap}_{safe_nm}.png")
+                    im.filepath_raw = p_tmp
+                    im.file_format = "PNG"
+                    im.save()
+                    fresh = bpy.data.images.load(p_tmp)
+                    if is_non_col:
+                        fresh.colorspace_settings.name = "Non-Color"
+                    replaced_imgs[im] = fresh
+                    n.image = fresh
+                else:
+                    replaced_imgs[im] = im
+
+def join_static_prop_meshes(objs, joined_name):
+    valid = [o for o in objs if o in bpy.data.objects.values() and o.type == "MESH"]
+    if not valid:
+        return None
+    while True:
+        changed = False
+        for o in valid:
+            if len(o.data.uv_layers) > 1:
+                o.data.uv_layers.remove(o.data.uv_layers[-1])
+                changed = True
+            if len(o.data.uv_layers) == 1 and o.data.uv_layers[0].name != "UVMap":
+                o.data.uv_layers[0].name = "UVMap"
+        if not changed:
+            break
+    if len(valid) == 1:
+        valid[0].name = joined_name
+        return valid[0]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in valid:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = valid[0]
+    bpy.ops.object.join()
+    j = bpy.context.view_layer.objects.active
+    j.name = joined_name
+    return j
+
+def import_gltf_meshes(path, max_faces_per_mesh=3800, subdiv_levels=0, clear_split_normals=False):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new_objs = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new_objs if o.type == "MESH"]
+    empties = [o for o in new_objs if o.type != "MESH"]
+
+    bpy.context.view_layer.update()
+    saved_mats = {m: m.matrix_world.copy() for m in meshes}
+    for m in meshes:
+        m.parent = None
+        m.matrix_world = saved_mats[m]
+    for e in empties:
+        bpy.data.objects.remove(e, do_unlink=True)
+
+    for m in meshes:
+        bpy.ops.object.select_all(action="DESELECT")
+        m.select_set(True)
+        bpy.context.view_layer.objects.active = m
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        # Strip stray vertex color attributes from imported CC0 meshes
+        while len(m.data.color_attributes) > 0:
+            m.data.color_attributes.remove(m.data.color_attributes[0])
+        if clear_split_normals:
+            try:
+                bpy.ops.mesh.customdata_custom_splitnormals_clear()
+            except Exception:
+                pass
+        if subdiv_levels > 0:
+            sub = m.modifiers.new(name="Subsurf", type="SUBSURF")
+            sub.levels = subdiv_levels
+            sub.render_levels = subdiv_levels
+            bpy.ops.object.modifier_apply(modifier=sub.name)
+            for p in m.data.polygons:
+                p.use_smooth = True
+        if max_faces_per_mesh is not None and len(m.data.polygons) > max_faces_per_mesh:
+            dec = m.modifiers.new(name="Decimate", type="DECIMATE")
+            dec.ratio = max(0.05, max_faces_per_mesh / float(len(m.data.polygons)))
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+    return meshes
+
+def world_aabb(objs):
+    bpy.context.view_layer.update()
+    xs, ys, zs = [], [], []
+    for o in objs:
+        mw = o.matrix_world
+        for v in o.data.vertices:
+            w = mw @ v.co
+            xs.append(w.x)
+            ys.append(w.y)
+            zs.append(w.z)
+    return min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
+
+def place_grounded(objs, target_x, target_y, surface_z, target_dim=None, dim_axis="max", rot_deg=(0, 0, 0), sink=0.0):
+    if not objs:
+        return
+    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb(objs)
+    cx, cy, cz = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax), 0.5 * (zmin + zmax)
+    rot_m = Euler(tuple(radians(a) for a in rot_deg), "XYZ").to_matrix().to_4x4()
+    for o in objs:
+        T1 = o.matrix_world.copy()
+        T1.translation -= Vector((cx, cy, cz))
+        T2 = rot_m @ T1
+        T2.translation += Vector((cx, cy, cz))
+        o.matrix_world = T2
+
+    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb(objs)
+    dx, dy, dz = xmax - xmin, ymax - ymin, zmax - zmin
+    if target_dim is not None:
+        cur = dx if dim_axis == "x" else (dy if dim_axis == "y" else (dz if dim_axis == "z" else max(dx, dy, dz)))
+        s = target_dim / max(1e-5, cur)
+        sc_center = Vector((0.5 * (xmin + xmax), 0.5 * (ymin + ymax), 0.5 * (zmin + zmax)))
+        for o in objs:
+            o.scale *= s
+            o.location = sc_center + (o.location - sc_center) * s
+
+    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb(objs)
+    shift = Vector((target_x - 0.5 * (xmin + xmax), target_y - 0.5 * (ymin + ymax), surface_z - zmin + 0.0004 - sink))
+    for o in objs:
+        o.location += shift
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+def spawn_linked_instance(master_obj, inst_name, x, y, z, scale_xyz, rot_deg=(0, 0, 0)):
+    inst = master_obj.copy()
+    inst.name = inst_name
+    inst.location = (x, y, z)
+    inst.rotation_euler = tuple(radians(a) for a in rot_deg)
+    inst.scale = scale_xyz if isinstance(scale_xyz, tuple) else (scale_xyz, scale_xyz, scale_xyz)
+    main_col.objects.link(inst)
+    return inst
+
+# ============================================================================
+# 4. Terrain, Real Scanned Weathered Cedar Timber Deck & Lakeside Rail Fence!
+# ============================================================================
+atlas_forest_terrain = []
+atlas_secondary_workstation = []
+
+def forest_terrain_z(x, y):
+    dx = (x + 0.10) / 1.78
+    dy = (y + 0.32) / 1.48
+    r_deck = max(abs(dx), abs(dy))
+    t_rim = np.clip((r_deck - 0.92) / 1.05, 0.0, 1.0)
+    t_rim = t_rim * t_rim * (3.0 - 2.0 * t_rim)
+    rad = sqrt(x * x + y * y)
+    micro_swells = (
+        0.072 * sin(x * 0.55 + 0.4) * cos(y * 0.48 - 0.3)
+        + 0.038 * sin(x * 1.35 - y * 1.05)
+    )
+    far_drop = -0.18 * (np.clip((rad - 6.8) / 4.2, 0.0, 1.0) ** 1.5)
+    return (FLOOR_Z - 0.044) + float(t_rim * (0.032 + micro_swells) + far_drop)
+
+# A) 22m x 22m Woodland Clearing Terrain (Cycles-baked canopy AO + live dappled leaf gobo in Three.js!)
+mat_forest_soil = make_gltf_pbr_mat(
+    "Mat_ForestGroundSoil",
+    roughness=0.88,
+    diff_img=img_forest_diff,
+    rough_img=img_forest_rough,
+)
+bm_ter = bmesh.new()
+N_GRID = 68
+TER_SIZE = 22.0
+uv_ter = bm_ter.loops.layers.uv.new("OrigUV")
+grid_verts = [[None] * (N_GRID + 1) for _ in range(N_GRID + 1)]
+for iy in range(N_GRID + 1):
+    vy = -TER_SIZE * 0.45 + (iy / N_GRID) * TER_SIZE
+    for ix in range(N_GRID + 1):
+        vx = -TER_SIZE * 0.50 + (ix / N_GRID) * TER_SIZE
+        vz = forest_terrain_z(vx, vy)
+        grid_verts[iy][ix] = bm_ter.verts.new((vx, vy, vz))
+
+for iy in range(N_GRID):
+    for ix in range(N_GRID):
+        v00 = grid_verts[iy][ix]
+        v10 = grid_verts[iy][ix + 1]
+        v11 = grid_verts[iy + 1][ix + 1]
+        v01 = grid_verts[iy + 1][ix]
+        f = bm_ter.faces.new((v00, v10, v11, v01))
+        f.smooth = True
+        for l in f.loops:
+            co = l.vert.co
+            l[uv_ter].uv = (co.x / 2.2, co.y / 2.2)
+
+bmesh.ops.recalc_face_normals(bm_ter, faces=bm_ter.faces)
+m_ter = bpy.data.meshes.new("Forest_ClearingTerrain")
+bm_ter.to_mesh(m_ter)
+bm_ter.free()
+o_ter = bpy.data.objects.new("Forest_ClearingTerrain", m_ter)
+o_ter.data.materials.append(mat_forest_soil)
+main_col.objects.link(o_ter)
+
+bake_uv_t = o_ter.data.uv_layers.new(name="BakeUV")
+for poly in o_ter.data.polygons:
+    for li in poly.loop_indices:
+        vco = o_ter.data.vertices[o_ter.data.loops[li].vertex_index].co
+        u_b = np.clip((vco.x + TER_SIZE * 0.50) / TER_SIZE, 0.002, 0.998)
+        v_b = np.clip((vco.y + TER_SIZE * 0.45) / TER_SIZE, 0.002, 0.998)
+        bake_uv_t.data[li].uv = (float(u_b), float(v_b))
+atlas_forest_terrain.append(o_ter)
+
+# B) Real Scanned PBR Weathered Cedar Timber Deck + Rustic Lakeside Country Post-and-Rail Fence!
+mat_weathered_cedar = make_gltf_pbr_mat(
+    "PBR_WeatheredCedar",
+    roughness=0.80,
+    diff_img=img_planks_diff,
+    nor_img=img_planks_nor,
+    nor_strength=1.15,
+    rough_img=img_planks_rough,
+)
+cedar_objs = []
+for sx_pos in (-1.28, -0.10, 1.08):
+    add_box(f"Cedar_Sleeper_{sx_pos:.2f}", (0.14, 2.12, 0.055), (sx_pos, -0.33, FLOOR_Z - 0.050), mat_weathered_cedar, bevel_width=0.006, uv_scale_xy=(1.0, 2.0), group=cedar_objs)
+
+n_planks = 11
+plank_y0 = -1.38
+plank_pitch = 2.10 / n_planks
+for pi in range(n_planks):
+    py = plank_y0 + (pi + 0.5) * plank_pitch
+    len_j = 3.02 + float(rng.uniform(-0.05, 0.05))
+    x_j = -0.10 + float(rng.uniform(-0.02, 0.02))
+    z_j = FLOOR_Z - 0.014 + float(rng.uniform(-0.0014, 0.0014))
+    tilt_j = float(rng.uniform(-0.35, 0.35))
+    add_box(
+        f"Cedar_DeckPlank_{pi}",
+        (len_j, plank_pitch - 0.009, 0.028),
+        (x_j, py, z_j),
+        mat_weathered_cedar,
+        rot_deg=(tilt_j, float(rng.uniform(-0.2, 0.2)), 0.0),
+        bevel_width=0.004,
+        uv_scale_xy=(2.2, 0.45),
+        group=cedar_objs,
+    )
+
+# Rustic Lakeside Country Post-and-Rail Fence framing the Left & Right Meadow Overlook above the Lake!
+# (Directly enriches the empty Left & Right Red-Box mid-ground zones with authentic woodland spatial craft!)
+def build_rail_fence_segment(prefix, post_xy_list):
+    for i, (px, py) in enumerate(post_xy_list):
+        pz = forest_terrain_z(px, py)
+        lean_x = float(rng.uniform(-2.4, 2.4))
+        lean_y = float(rng.uniform(-2.2, 2.2))
+        add_box(
+            f"{prefix}_Post_{i}",
+            (0.105, 0.105, 0.78),
+            (px, py, pz + 0.34),
+            mat_weathered_cedar,
+            rot_deg=(lean_x, lean_y, float(rng.uniform(0, 90))),
+            bevel_width=0.008,
+            uv_scale_xy=(0.5, 1.4),
+            group=cedar_objs,
+        )
+        if i > 0:
+            x0, y0 = post_xy_list[i - 1]
+            z0 = forest_terrain_z(x0, y0)
+            mx, my = 0.5 * (x0 + px), 0.5 * (y0 + py)
+            span = sqrt((px - x0) ** 2 + (py - y0) ** 2) + 0.10
+            yaw_deg = np.degrees(np.arctan2(py - y0, px - x0))
+            pitch_deg = -np.degrees(np.arctan2(pz - z0, max(0.1, span)))
+            for r_i, h_off in enumerate((0.28, 0.56)):
+                add_box(
+                    f"{prefix}_Rail_{i}_{r_i}",
+                    (span, 0.042, 0.078),
+                    (mx, my, 0.5 * (z0 + pz) + h_off),
+                    mat_weathered_cedar,
+                    rot_deg=(0.0, pitch_deg, yaw_deg),
+                    bevel_width=0.006,
+                    uv_scale_xy=(1.8, 0.3),
+                    group=cedar_objs,
+                )
+
+build_rail_fence_segment("LeftOverlookFence", [(-4.35, 3.35), (-3.15, 4.15), (-1.92, 4.68), (-0.75, 4.95)])
+build_rail_fence_segment("RightOverlookFence", [(1.25, 4.88), (2.52, 4.42), (3.78, 3.68)])
+
+bpy.ops.object.select_all(action="DESELECT")
+for co in cedar_objs:
+    co.select_set(True)
+bpy.context.view_layer.objects.active = cedar_objs[0]
+bpy.ops.object.join()
+cedar_joined = bpy.context.view_layer.objects.active
+cedar_joined.name = "PBR_WeatheredCedar_DeckAndFence"
+
+# ============================================================================
+# 5. Native Poly Haven Scanned PBR Mossy Logs, Stump & Boulders (NO 60px Bake Blur!)
+# ============================================================================
+# A) Photoscanned Mossy Stump (`tree_stump_01`, left of deck holding Boombox!)
+stump_meshes = import_gltf_meshes(os.path.join(ph_root, r"tree_stump_01\tree_stump_01_1k.gltf"), max_faces_per_mesh=3000)
+downscale_material_textures({ms.material for sm in stump_meshes for ms in sm.material_slots if ms.material}, max_diff=1024, max_aux=512)
+stump_x, stump_y = -1.92, -0.22
+place_grounded(stump_meshes, target_x=stump_x, target_y=stump_y, surface_z=forest_terrain_z(stump_x, stump_y), target_dim=1.08, dim_axis="x", rot_deg=(0, 0, 28), sink=0.045)
+_, _, _, _, _, stump_top_z = world_aabb(stump_meshes)
+join_static_prop_meshes(stump_meshes, "PBR_TreeStump")
+
+# B) Photoscanned Mossy Fallen Log & Ancient Standing Trunks (`dead_tree_trunk_02` — keeps crisp 1K Bark+Moss Normal & Diffuse!)
+log_meshes = import_gltf_meshes(os.path.join(ph_root, r"dead_tree_trunk_02\dead_tree_trunk_02_1k.gltf"), max_faces_per_mesh=3400)
+downscale_material_textures({ms.material for lm in log_meshes for ms in lm.material_slots if ms.material}, max_diff=1024, max_aux=512)
+master_log = log_meshes[0]
+xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([master_log])
+cx_l, cy_l, cz_l = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax), 0.5 * (zmin + zmax)
+max_d_log = max(xmax - xmin, ymax - ymin, zmax - zmin)
+for v in master_log.data.vertices:
+    v.co = (v.co - Vector((cx_l, cy_l, cz_l))) / max_d_log
+master_log.data.update()
+master_log.name = "Master_MossyTrunk"
+master_log.location = (0, 0, -50.0)
+
+# Spawn as linked instances (`Foliage_MossyLog_*` so WildernessStage batches all 4 into 1 single GPU InstancedMesh draw call!)
+log_instances_spec = [
+    # Right-side mossy fallen log nestled among ferns & boulders (`x=2.78, y_bl=1.45`)
+    ("Foliage_MossyLog_0", 2.78, 1.45, forest_terrain_z(2.78, 1.45) + 0.20, 3.05, (4, -5, -52)),
+    # Left meadow mossy nurse-log nestled in ferns & celandine wildflowers
+    ("Foliage_MossyLog_1", -2.85, 2.75, forest_terrain_z(-2.85, 2.75) + 0.17, 2.45, (-3, 4, 38)),
+    # Ancient Mossy Trunks set further back (`y_bl = 2.65..2.85`) so no close-up stretched bark crowds the desk!
+    ("Foliage_MossyLog_2", -3.15, 2.65, forest_terrain_z(-3.15, 2.65) + 1.85, 4.20, (6, 86, 24)),
+    ("Foliage_MossyLog_3", 3.25, 2.78, forest_terrain_z(3.25, 2.78) + 1.90, 4.35, (-5, -85, -38)),
+]
+for nm_l, lx, ly, lz, lsc, lrot in log_instances_spec:
+    spawn_linked_instance(master_log, nm_l, lx, ly, lz, lsc, rot_deg=lrot)
+
+# C) Photoscanned Mossy & Craggy Forest Boulders (`rock_moss_set_01` + `boulder_01` — crisp 1K Moss & Stone Normal + Roughness!)
+rock1_all = import_gltf_meshes(os.path.join(ph_root, r"rock_moss_set_01\rock_moss_set_01_1k.gltf"), max_faces_per_mesh=1600)
+boulder_hero = import_gltf_meshes(os.path.join(ph_root, r"boulder_01\boulder_01_1k.gltf"), max_faces_per_mesh=2800)
+downscale_material_textures({ms.material for rm in (rock1_all + boulder_hero) for ms in rm.material_slots if ms.material}, max_diff=1024, max_aux=512)
+rock_masters = rock1_all[:3] + boulder_hero[:1]
+for extra_r in rock1_all[3:] + boulder_hero[1:]:
+    bpy.data.objects.remove(extra_r, do_unlink=True)
+
+for idx, rm in enumerate(rock_masters):
+    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([rm])
+    cx_r, cy_r = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+    md_r = max(xmax - xmin, ymax - ymin, zmax - zmin)
+    for v in rm.data.vertices:
+        v.co.x = (v.co.x - cx_r) / md_r
+        v.co.y = (v.co.y - cy_r) / md_r
+        v.co.z = (v.co.z - zmin) / md_r
+    rm.data.update()
+    rm.name = f"Master_MossRock_{idx}"
+    rm.location = (0, 0, -50.0)
+
+# 18 Mossy Boulders: around timber deck, flanking left stepping-stone path, framing right fallen log, and lining the lake bank!
+rock_specs = [
+    (0, -1.72, 0.78, 0.86, 18),
+    (1, 1.56, 0.74, 0.84, -34),
+    (2, -1.68, -1.32, 0.62, 42),
+    (3, 1.52, -1.18, 0.58, -18),
+    (0, -1.15, 1.95, 1.02, 64),
+    (1, 1.05, 2.15, 1.08, -45),
+    (2, -2.85, 1.25, 1.22, 12),
+    (3, 2.75, -0.25, 1.00, 85),
+    # Left Red Box stepping-stone boulders & mossy meadow rocks
+    (1, -1.65, 3.10, 0.78, 32),
+    (2, -2.35, 3.85, 0.96, -54),
+    (3, -3.55, 2.45, 1.15, 108),
+    # Right Red Box boulders nestling the fallen mossy log
+    (0, 2.15, 2.65, 0.94, -22),
+    (2, 3.35, 1.95, 1.12, 76),
+    # Lakeside shoreline boulders (`y_bl = 5.6 .. 6.8` -> Three.js `z = -5.6 .. -6.8m`)
+    (0, -3.20, 5.85, 1.35, 44),
+    (1, -1.35, 6.15, 1.18, -28),
+    (2, 0.65, 6.25, 1.26, 95),
+    (3, 2.45, 5.95, 1.32, -62),
+    (1, 4.10, 5.45, 1.40, 18),
+]
+for idx, (m_i, rx, ry, rsc, ryaw) in enumerate(rock_specs):
+    rz = forest_terrain_z(rx, ry) - 0.06 * rsc
+    # Prefix `InstStatic_` so WildernessStage batches them into 4 rock InstancedMeshes WITHOUT wind sway!
+    spawn_linked_instance(rock_masters[m_i], f"InstStatic_MossRock_{idx}", rx, ry, rz, rsc, rot_deg=(0, 0, ryaw))
+
+# Mossy flat stepping stones winding from deck edge toward the left lake overlook!
+stepping_stones = [
+    (-1.55, 1.15, (0.58, 0.44, 0.14), 14),
+    (-1.72, 1.85, (0.64, 0.48, 0.15), -18),
+    (-1.82, 2.58, (0.60, 0.46, 0.14), 8),
+    (-1.75, 3.32, (0.66, 0.50, 0.16), -24),
+    (-1.58, 4.08, (0.62, 0.48, 0.15), 19),
+]
+for idx, (sx, sy, s_xyz, syaw) in enumerate(stepping_stones):
+    sz = forest_terrain_z(sx, sy) - 0.03
+    spawn_linked_instance(rock_masters[idx % 2], f"InstStatic_SteppingStone_{idx}", sx, sy, sz, s_xyz, rot_deg=(0, 0, syaw))
+
+# ============================================================================
+# 6. 100% Photoscanned Poly Haven CC0 Furniture & Nostalgic 2004 Props (ZERO Primitive Box/Cylinder Placeholders!)
+# ============================================================================
+# A) Hero Photoscanned Solid Honey-Oak Country Workbench (`WoodenTable_01` upgraded to 2K scans!)
+wt_diff_2k = load_np_rgba(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_diff_2k.jpg"), (2048, 2048))
+wt_src = np.clip(wt_diff_2k[..., :3], 0.0, 1.0)
+wt_luma = wt_src[..., 0:1] * 0.34 + wt_src[..., 1:2] * 0.48 + wt_src[..., 2:3] * 0.18
+wt_warm = np.power(np.clip(wt_src * 0.58 + wt_luma * 0.42, 0.0, 1.0), 0.78) * np.array([1.08, 0.94, 0.72], dtype=np.float32) + np.array([0.03, 0.02, 0.01], dtype=np.float32)
+oak_base_2k = np.concatenate([np.clip(wt_warm, 0.0, 1.0), np.ones((2048, 2048, 1), dtype=np.float32)], axis=-1)
+img_oak_unshadowed = save_np_image("pbr_woodentable01_unshadowed_2k", oak_base_2k)
+
+img_wt_nor = load_img(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_nor_gl_2k.jpg"), non_color=True, max_res=1024)
+wt_arm_np = load_np_rgba(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_arm_2k.jpg"), (1024, 1024))
+wt_r = np.clip(0.28 + wt_arm_np[..., 1] * 0.34, 0.24, 0.64)
+img_wt_rough = save_np_image("pbr_woodentable01_rough_1k", np.stack([wt_r, wt_r, wt_r, np.ones_like(wt_r)], axis=-1), non_color=True)
+
+mat_hero_oak = make_gltf_pbr_mat(
+    "PBR_HeroHoneyOak",
+    roughness=0.38,
+    metallic=0.0,
+    diff_img=img_oak_unshadowed,
+    nor_img=img_wt_nor,
+    nor_strength=1.0,
+    rough_img=img_wt_rough,
+)
+
+table_meshes = import_gltf_meshes(os.path.join(ph_root, r"WoodenTable_01\WoodenTable_01_1k.gltf"), max_faces_per_mesh=6000)
+tabletop_obj = join_static_prop_meshes(table_meshes, "PBR_Desk_HoneyOakTabletop")
+tabletop_obj.data.materials.clear()
+tabletop_obj.data.materials.append(mat_hero_oak)
+xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([tabletop_obj])
+sx_t = 2.48 / max(1e-4, xmax - xmin)
+sy_t = 1.04 / max(1e-4, ymax - ymin)
+sz_t = (DESK_Z - FLOOR_Z) / max(1e-4, zmax - zmin)
+cx_t, cy_t = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+for v in tabletop_obj.data.vertices:
+    v.co.x = (v.co.x - cx_t) * sx_t
+    v.co.y = (v.co.y - cy_t) * sy_t
+    v.co.z = FLOOR_Z + (v.co.z - zmin) * sz_t
+tabletop_obj.data.update()
+tabletop_obj.location = (-0.24, 0.02, 0.0)
+
+# B) Hero Photoscanned Walnut & Cognac-Leather Lounge Swivel Chair (`mid_century_lounge_chair` -> `Env_chair_seat`)!
+chair_meshes = import_gltf_meshes(os.path.join(ph_root, r"mid_century_lounge_chair\mid_century_lounge_chair_1k.gltf"), max_faces_per_mesh=5200)
+downscale_material_textures({ms.material for cm in chair_meshes for ms in cm.material_slots if ms.material}, max_diff=1024, max_aux=512)
+chair_obj = join_static_prop_meshes(chair_meshes, "Env_chair_seat")
+xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([chair_obj])
+cx_c, cy_c = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+for v in chair_obj.data.vertices:
+    v.co.x -= cx_c
+    v.co.y -= cy_c
+    v.co.z -= zmin
+chair_obj.data.update()
+sc_chair = 0.88 / max(1e-4, zmax - zmin)
+chair_obj.scale = (sc_chair, sc_chair, sc_chair)
+# glTF imports default to `rotation_mode = 'QUATERNION'`; switch to 'XYZ' so `-152 deg` rotates native `-Y` front to `(-0.47, +0.88)` facing the desk & keyboard!
+chair_obj.rotation_mode = "XYZ"
+chair_obj.rotation_euler = (0.0, 0.0, radians(-152.0))
+chair_obj.location = (0.66, -0.92, FLOOR_Z)
+bpy.ops.object.select_all(action="DESELECT")
+chair_obj.select_set(True)
+bpy.context.view_layer.objects.active = chair_obj
+bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+# C) Photoscanned Wicker Basket (`wicker_basket_01`) under Left Wing + Weathered Pine Crate (`wooden_crate_01`) & Retro Shortwave Transceiver (`vintage_radio_transceiver` -> `Comp_computer`) beside Right Leg!
+basket_meshes = import_gltf_meshes(os.path.join(ph_root, r"wicker_basket_01\wicker_basket_01_1k.gltf"), max_faces_per_mesh=3200)
+downscale_material_textures({ms.material for bm_o in basket_meshes for ms in bm_o.material_slots if ms.material}, max_diff=512, max_aux=256)
+place_grounded(basket_meshes, target_x=-1.04, target_y=-0.06, surface_z=FLOOR_Z, target_dim=0.45, dim_axis="max", rot_deg=(0, 0, 18))
+join_static_prop_meshes(basket_meshes, "PBR_WickerBasket")
+
+crate_meshes = import_gltf_meshes(os.path.join(ph_root, r"wooden_crate_01\wooden_crate_01_1k.gltf"), max_faces_per_mesh=2800)
+downscale_material_textures({ms.material for cr in crate_meshes for ms in cr.material_slots if ms.material}, max_diff=512, max_aux=256)
+place_grounded(crate_meshes, target_x=1.14, target_y=0.08, surface_z=FLOOR_Z, target_dim=0.62, dim_axis="max", rot_deg=(0, 0, -16))
+_, _, _, _, _, crate_top_z = world_aabb(crate_meshes)
+join_static_prop_meshes(crate_meshes, "PBR_WoodenCrate")
+
+# Load `vintage_radio_transceiver` preserving node translations so dials, speaker, mic & morse key assemble 1:1!
+def import_gltf_assembled(path, target_total_faces=5600):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new_objs = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new_objs if o.type == "MESH"]
+    empties = [o for o in new_objs if o.type != "MESH"]
+    bpy.context.view_layer.update()
+    saved_mats = {m: m.matrix_world.copy() for m in meshes}
+    for m in meshes:
+        m.parent = None
+        m.matrix_world = saved_mats[m]
+    for e in empties:
+        bpy.data.objects.remove(e, do_unlink=True)
+    for m in meshes:
+        bpy.ops.object.select_all(action="DESELECT")
+        m.select_set(True)
+        bpy.context.view_layer.objects.active = m
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        while len(m.data.color_attributes) > 0:
+            m.data.color_attributes.remove(m.data.color_attributes[0])
+        while len(m.data.uv_layers) > 1:
+            m.data.uv_layers.remove(m.data.uv_layers[-1])
+        if len(m.data.uv_layers) == 1:
+            m.data.uv_layers[0].name = "UVMap"
+    joined = join_static_prop_meshes(meshes, "AssembledTmp")
+    if joined and target_total_faces and len(joined.data.polygons) > target_total_faces:
+        bpy.ops.object.select_all(action="DESELECT")
+        joined.select_set(True)
+        bpy.context.view_layer.objects.active = joined
+        dec = joined.modifiers.new(name="DecAsm", type="DECIMATE")
+        dec.ratio = max(0.08, target_total_faces / float(len(joined.data.polygons)))
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+    return joined
+
+radio_obj = import_gltf_assembled(os.path.join(ph_root, r"vintage_radio_transceiver\vintage_radio_transceiver_1k.gltf"), target_total_faces=5400)
+if radio_obj:
+    downscale_material_textures({ms.material for ms in radio_obj.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded([radio_obj], target_x=1.13, target_y=0.08, surface_z=crate_top_z - 0.002, target_dim=0.44, dim_axis="max", rot_deg=(0, 0, -16))
+    radio_obj.name = "Comp_computer"
+
+# D) Stitched Botanical-Slate Woven Wool Desk Mat (`0.77m x 0.228m x 2.3mm`) framing BOTH 3D Keyboard & Mouse!
+mat_desk_felt = make_gltf_pbr_mat(
+    "PBR_WovenWoolDeskMat",
+    base_rgba=(0.15, 0.20, 0.19, 1.0),
+    roughness=0.86,
+    metallic=0.0,
+    nor_img=img_mat_nor,
+    nor_strength=0.95,
+    rough_img=img_mat_rough,
+)
+desk_mat_obj = add_box("PBR_Desk_WoolMat", (0.77, 0.228, 0.0023), (0.135, -0.205, 0.00115), mat_desk_felt, bevel_width=0.0012, bevel_segs=2, uv_scale_xy=(5.5, 2.2))
+
+mat_charcoal = make_gltf_pbr_mat("PBR_AnodizedAnthracite", base_rgba=(0.11, 0.12, 0.13, 1.0), roughness=0.42, metallic=0.18)
+cables_grp = []
+add_cyl("Desk_CableGrommet", 0.030, 0.008, (0.48, 0.34, 0.003), mat_charcoal, segs=24, group=cables_grp)
+
+# E) Hero 19" HP TCO '03 Brushed-Silver Metallic 4:3 LCD Monitor (TRUE PBR METALLIC + ZERO DUPLICATE COPLANAR GASKET!)
+mat_hp_silver = make_gltf_pbr_mat("PBR_HpBrushedSilver", base_rgba=(0.68, 0.71, 0.74, 1.0), roughness=0.30, metallic=0.46)
+mat_hp_dark_trim = make_gltf_pbr_mat("PBR_HpInnerRim", base_rgba=(0.09, 0.10, 0.11, 1.0), roughness=0.38, metallic=0.12)
+mat_led_green = make_gltf_pbr_mat("PBR_PowerLed", base_rgba=(0.30, 0.96, 0.35, 1.0), roughness=0.2, emission_rgba=(0.30, 1.0, 0.35, 1.0), emission_str=3.8)
+mat_tco_badge = make_gltf_pbr_mat("PBR_TcoBadge", base_rgba=(0.24, 0.44, 0.70, 1.0), roughness=0.28, metallic=0.15)
+
+bezel_side = 0.036
+bezel_top = 0.036
+bezel_chin = 0.050
+mon_parts = []
+mon_parts.append(add_box("Mon_BezelTop", (SCREEN_W + bezel_side * 2, 0.034, bezel_top), (0.0, 0.016, SCREEN_H * 0.5 + bezel_top * 0.5), mat_hp_silver, bevel_width=0.0035))
+mon_parts.append(add_box("Mon_BezelChin", (SCREEN_W + bezel_side * 2, 0.036, bezel_chin), (0.0, 0.016, -SCREEN_H * 0.5 - bezel_chin * 0.5), mat_hp_silver, bevel_width=0.0035))
+mon_parts.append(add_box("Mon_BezelLeft", (bezel_side, 0.034, SCREEN_H), (-SCREEN_W * 0.5 - bezel_side * 0.5, 0.016, 0.0), mat_hp_silver, bevel_width=0.0035))
+mon_parts.append(add_box("Mon_BezelRight", (bezel_side, 0.034, SCREEN_H), (SCREEN_W * 0.5 + bezel_side * 0.5, 0.016, 0.0), mat_hp_silver, bevel_width=0.0035))
+mon_parts.append(add_box("Mon_RearHousing", (SCREEN_W + 0.02, 0.044, SCREEN_H + 0.02), (0.0, 0.056, 0.0), mat_charcoal, bevel_width=0.008))
+mon_parts.append(add_cyl("Mon_HpLogoBadge", 0.011, 0.004, (0.0, -0.002, SCREEN_H * 0.5 + bezel_top * 0.5), mat_hp_dark_trim, segs=24, rot_deg=(90, 0, 0)))
+mon_parts.append(add_box("Mon_TcoSticker", (0.022, 0.003, 0.016), (SCREEN_W * 0.5 + bezel_side * 0.45, -0.002, SCREEN_H * 0.5 + bezel_top * 0.48), mat_tco_badge, bevel_width=0.001))
+for bi in range(4):
+    mon_parts.append(add_box(f"Mon_OsdBtn_{bi}", (0.022, 0.006, 0.009), (0.11 + bi * 0.032, -0.0025, -SCREEN_H * 0.5 - 0.028), mat_hp_silver, bevel_width=0.0015))
+mon_parts.append(add_cyl("Mon_PowerLed", 0.0032, 0.005, (0.26, -0.0025, -SCREEN_H * 0.5 - 0.028), mat_led_green, segs=14, rot_deg=(90, 0, 0)))
+
+tilt_mat = Euler((radians(SCREEN_TILT_DEG), 0.0, 0.0), "XYZ").to_matrix().to_4x4()
+center_vec = Vector((SCREEN_X, SCREEN_Y_BL, SCREEN_Z_BL))
+for mp in mon_parts:
+    M = tilt_mat @ mp.matrix_world
+    M.translation += center_vec
+    mp.matrix_world = M
+    bpy.ops.object.select_all(action="DESELECT")
+    mp.select_set(True)
+    bpy.context.view_layer.objects.active = mp
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+mon_neck = add_box("Mon_StandNeck", (0.082, 0.058, 0.17), (0.0, SCREEN_Y_BL + 0.065, 0.085), mat_charcoal, rot_deg=(-8, 0, 0), bevel_width=0.006)
+oval_base = add_cyl("Mon_OvalBase", 0.165, 0.020, (0.0, SCREEN_Y_BL + 0.03, 0.010), mat_charcoal, segs=40, bevel_width=0.004)
+oval_base.scale = (1.18, 0.74, 1.0)
+bpy.context.view_layer.objects.active = oval_base
+bpy.ops.object.transform_apply(scale=True)
+mon_parts.extend([mon_neck, oval_base])
+
+bpy.ops.object.select_all(action="DESELECT")
+for mp in mon_parts:
+    mp.select_set(True)
+bpy.context.view_layer.objects.active = mon_parts[0]
+bpy.ops.object.join()
+mon_interactive = bpy.context.view_layer.objects.active
+mon_interactive.name = "Mon_Interactive"
+
+# Sleek Pearl-Silver Optical Mouse on Wool Desk Mat + Braided Desk Cables
+comp_meshes = import_gltf_meshes(os.path.join(scratch, "computer_setup.glb"), max_faces_per_mesh=5000, clear_split_normals=True)
+mat_mouse_silver = make_gltf_pbr_mat("PBR_MousePearlSilver", base_rgba=(0.76, 0.78, 0.80, 1.0), roughness=0.30, metallic=0.26)
+for o in list(comp_meshes):
+    if o.name == "mouse":
+        o.data.materials.clear()
+        o.data.materials.append(mat_mouse_silver)
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        sub = o.modifiers.new(name="Sub", type="SUBSURF")
+        sub.levels = 1
+        sub.render_levels = 1
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+        for p in o.data.polygons:
+            p.use_smooth = True
+        place_grounded([o], target_x=0.41, target_y=-0.19, surface_z=DESK_Z + 0.0023, target_dim=0.115, dim_axis="y", rot_deg=(0, 0, 8))
+        o.name = "PBR_Prop_Mouse"
+    else:
+        bpy.data.objects.remove(o, do_unlink=True)
+
+def add_cable(name, pts):
+    cd = bpy.data.curves.new(name, type="CURVE")
+    cd.dimensions = "3D"
+    cd.bevel_depth = 0.0032
+    cd.bevel_resolution = 3
+    sp = cd.splines.new("NURBS")
+    sp.points.add(len(pts) - 1)
+    for idx, (x, y, z) in enumerate(pts):
+        sp.points[idx].co = (x, y, z, 1.0)
+    sp.use_endpoint_u = True
+    co = bpy.data.objects.new(name, cd)
+    co.data.materials.append(mat_charcoal)
+    main_col.objects.link(co)
+    bpy.ops.object.select_all(action="DESELECT")
+    co.select_set(True)
+    bpy.context.view_layer.objects.active = co
+    bpy.ops.object.convert(target="MESH")
+    unwrap_box_clean(co)
+    cables_grp.append(co)
+
+add_cable("Cable_Keyboard", [(-0.02, -0.09, 0.005), (0.14, 0.06, 0.004), (0.34, 0.22, 0.004), (0.47, 0.34, 0.002)])
+add_cable("Cable_Mouse", [(0.42, -0.13, 0.005), (0.49, 0.04, 0.004), (0.51, 0.21, 0.004), (0.49, 0.34, 0.002)])
+add_cable("Cable_Monitor", [(0.04, 0.22, 0.055), (0.25, 0.30, 0.008), (0.48, 0.35, 0.002)])
+join_static_prop_meshes(cables_grp, "PBR_DeskCables")
+
+# F) RIGHT RED-BOX TABLETOP PROPS — 100% Real Photoscanned Poly Haven CC0 (`tea_set_01` + `Lantern_01` + `stationery_supplies`)!
+# 1. Photoscanned Porcelain Teapot (`tea_set_01_teapot_01` + lid) & Steaming Porcelain Teacup on Saucer (`tea_set_01_cup_small_01` + `saucer_circular_04`)!
+before_tea = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"tea_set_01\tea_set_01_1k.gltf"))
+tea_all = [o for o in bpy.data.objects if o not in before_tea]
+tea_meshes = [o for o in tea_all if o.type == "MESH"]
+tea_empties = [o for o in tea_all if o.type != "MESH"]
+bpy.context.view_layer.update()
+tea_mats_w = {m: m.matrix_world.copy() for m in tea_meshes}
+for m in tea_meshes:
+    m.parent = None
+    m.matrix_world = tea_mats_w[m]
+for e in tea_empties:
+    bpy.data.objects.remove(e, do_unlink=True)
+downscale_material_textures({ms.material for m in tea_meshes for ms in m.material_slots if ms.material}, max_diff=512, max_aux=256)
+
+teapot_parts = []
+teacup_obj = None
+saucer_obj = None
+for m in list(tea_meshes):
+    bpy.ops.object.select_all(action="DESELECT")
+    m.select_set(True)
+    bpy.context.view_layer.objects.active = m
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(m.data.color_attributes) > 0:
+        m.data.color_attributes.remove(m.data.color_attributes[0])
+    nm_t = m.name.lower()
+    if "teapot" in nm_t:
+        teapot_parts.append(m)
+    elif "cup_small_01" in nm_t:
+        teacup_obj = m
+    elif "saucer_circular_04" in nm_t:
+        saucer_obj = m
+    else:
+        bpy.data.objects.remove(m, do_unlink=True)
+
+if teapot_parts:
+    tp_joined = join_static_prop_meshes(teapot_parts, "PBR_PorcelainTeapot")
+    place_grounded([tp_joined], target_x=0.77, target_y=0.05, surface_z=DESK_Z, target_dim=0.195, dim_axis="max", rot_deg=(0, 0, -34))
+
+if saucer_obj and teacup_obj:
+    place_grounded([saucer_obj], target_x=0.74, target_y=-0.16, surface_z=DESK_Z, target_dim=0.135, dim_axis="x")
+    _, _, _, _, _, saucer_top = world_aabb([saucer_obj])
+    place_grounded([teacup_obj], target_x=0.74, target_y=-0.16, surface_z=saucer_top - 0.004, target_dim=0.094, dim_axis="x", rot_deg=(0, 0, 28))
+    _, _, _, _, _, cup_top = world_aabb([teacup_obj])
+    join_static_prop_meshes([saucer_obj, teacup_obj], "PBR_PorcelainTeacupAndSaucer")
+    mat_black_tea = make_gltf_pbr_mat("PBR_DarkEspresso", base_rgba=(0.14, 0.055, 0.018, 1.0), roughness=0.05, metallic=0.0)
+    add_cyl("PBR_TeaLiquid", 0.033, 0.003, (0.74, -0.16, cup_top - 0.010), mat_black_tea, segs=28, bevel_width=0.0)
+
+# 2. Photoscanned Vintage Brass Storm Hurricane Lantern (`Lantern_01`) on Right-Rear Desk Corner!
+lan_obj = import_gltf_assembled(os.path.join(ph_root, r"Lantern_01\Lantern_01_1k.gltf"), target_total_faces=4200)
+if lan_obj:
+    downscale_material_textures({ms.material for ms in lan_obj.material_slots if ms.material}, max_diff=512, max_aux=256)
+    for ms in lan_obj.material_slots:
+        if ms.material and "glass" in ms.material.name.lower():
+            ms.material = make_gltf_pbr_mat(
+                "PBR_LanternWarmAmberGlass",
+                base_rgba=(1.0, 0.80, 0.44, 1.0),
+                roughness=0.16,
+                metallic=0.05,
+                emission_rgba=(1.0, 0.68, 0.28, 1.0),
+                emission_str=1.85,
+            )
+    place_grounded([lan_obj], target_x=0.84, target_y=0.29, surface_z=DESK_Z, target_dim=0.285, dim_axis="z", rot_deg=(0, 0, -28))
+    lan_obj.name = "PBR_StormLantern"
+
+# 3. Photoscanned Brushed-Tin Pen Cup & Pens (`stationery_supplies`) tucked neatly beside Right Monitor Bezel!
+before_st = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"stationery_supplies\stationery_supplies_1k.gltf"))
+st_all = [o for o in bpy.data.objects if o not in before_st]
+st_meshes = [o for o in st_all if o.type == "MESH"]
+for e in [o for o in st_all if o.type != "MESH"]:
+    bpy.data.objects.remove(e, do_unlink=True)
+downscale_material_textures({ms.material for m in st_meshes for ms in m.material_slots if ms.material}, max_diff=512, max_aux=256)
+cup_m = None
+pens_keep = []
+for m in list(st_meshes):
+    bpy.ops.object.select_all(action="DESELECT")
+    m.select_set(True)
+    bpy.context.view_layer.objects.active = m
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(m.data.color_attributes) > 0:
+        m.data.color_attributes.remove(m.data.color_attributes[0])
+    nm_s = m.name.lower()
+    if "pencilcup" in nm_s:
+        cup_m = m
+    elif any(k in nm_s for k in ("pen_fancy", "pen_red", "pencil_new_a")):
+        pens_keep.append(m)
+    else:
+        bpy.data.objects.remove(m, do_unlink=True)
+
+if cup_m:
+    place_grounded([cup_m], target_x=0.36, target_y=0.27, surface_z=DESK_Z, target_dim=0.102, dim_axis="z")
+    pen_tilts = [(78, 12, 20), (82, -14, -35), (76, 8, 115)]
+    pen_offs = [(0.008, 0.006), (-0.010, 0.004), (0.002, -0.009)]
+    for idx_p, pm in enumerate(pens_keep):
+        place_grounded([pm], target_x=0.36 + pen_offs[idx_p][0], target_y=0.27 + pen_offs[idx_p][1], surface_z=DESK_Z + 0.012, target_dim=0.145, dim_axis="max", rot_deg=pen_tilts[idx_p])
+    join_static_prop_meshes([cup_m] + pens_keep, "PBR_StationeryCup")
+
+# G) LEFT RED-BOX TABLETOP PROPS — 100% Real Photoscanned Poly Haven CC0 (`Camera_01` + `binder_notebook` + `round_spectacles`)!
+# 1. Photoscanned Vintage Leica Rangefinder Camera & Coiled Leather Strap (`Camera_01`)!
+cam_prop = import_gltf_assembled(os.path.join(ph_root, r"Camera_01\Camera_01_1k.gltf"), target_total_faces=4400)
+if cam_prop:
+    downscale_material_textures({ms.material for ms in cam_prop.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded([cam_prop], target_x=-1.16, target_y=-0.18, surface_z=DESK_Z, target_dim=0.235, dim_axis="max", rot_deg=(0, 0, -28))
+    cam_prop.name = "PBR_VintageLeicaCamera"
+
+# 2. Photoscanned Open Leather Field Notebook & Closed Embossed Journal (`binder_notebook`)!
+before_nb = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"binder_notebook\binder_notebook_1k.gltf"))
+nb_all = [o for o in bpy.data.objects if o not in before_nb]
+nb_meshes = [o for o in nb_all if o.type == "MESH"]
+for e in [o for o in nb_all if o.type != "MESH"]:
+    bpy.data.objects.remove(e, do_unlink=True)
+downscale_material_textures({ms.material for m in nb_meshes for ms in m.material_slots if ms.material}, max_diff=512, max_aux=256)
+for m in list(nb_meshes):
+    bpy.ops.object.select_all(action="DESELECT")
+    m.select_set(True)
+    bpy.context.view_layer.objects.active = m
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(m.data.color_attributes) > 0:
+        m.data.color_attributes.remove(m.data.color_attributes[0])
+    if len(m.data.polygons) > 2200:
+        dec = m.modifiers.new(name="DecNb", type="DECIMATE")
+        dec.ratio = 2200.0 / float(len(m.data.polygons))
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+    if "closed" in m.name.lower():
+        place_grounded([m], target_x=-1.26, target_y=0.06, surface_z=DESK_Z, target_dim=0.23, dim_axis="max", rot_deg=(0, 0, 14))
+        m.name = "PBR_ClosedLeatherJournal"
+    else:
+        place_grounded([m], target_x=-0.79, target_y=-0.23, surface_z=DESK_Z, target_dim=0.285, dim_axis="max", rot_deg=(0, 0, 11))
+        m.name = "PBR_OpenFieldNotebook"
+
+# 3. Photoscanned Silver Wire-Rim Spectacles (`round_spectacles`) resting beside Open Field Notebook!
+spec_obj = import_gltf_assembled(os.path.join(ph_root, r"round_spectacles\round_spectacles_1k.gltf"), target_total_faces=1800)
+if spec_obj:
+    downscale_material_textures({ms.material for ms in spec_obj.material_slots if ms.material}, max_diff=256, max_aux=256)
+    place_grounded([spec_obj], target_x=-0.62, target_y=-0.32, surface_z=DESK_Z, target_dim=0.135, dim_axis="max", rot_deg=(0, 0, -26))
+    spec_obj.name = "PBR_RoundSpectacles"
+
+# 4. Photoscanned Potted Plant (`potted_plant_02`), 19-Volume Encyclopedia Set (`book_encyclopedia_set_01`), Retro Portable Laptop (`classic_laptop`) & Gamepad!
+plant_path = os.path.join(ph_root, r"potted_plant_02\potted_plant_02_1k.gltf")
+if os.path.exists(plant_path):
+    plant_meshes = import_gltf_meshes(plant_path, max_faces_per_mesh=2200)
+    downscale_material_textures({ms.material for pm in plant_meshes for ms in pm.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(plant_meshes, target_x=-0.61, target_y=0.31, surface_z=DESK_Z, target_dim=0.27, dim_axis="z", rot_deg=(0, 0, 35))
+    join_static_prop_meshes(plant_meshes, "PBR_DeskPlant")
+
+ency_path = os.path.join(ph_root, r"book_encyclopedia_set_01\book_encyclopedia_set_01_1k.gltf")
+if os.path.exists(ency_path):
+    ency_meshes = import_gltf_meshes(ency_path, max_faces_per_mesh=1400)
+    downscale_material_textures({ms.material for em in ency_meshes for ms in em.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(ency_meshes, target_x=-0.98, target_y=0.28, surface_z=DESK_Z, target_dim=0.23, dim_axis="z", rot_deg=(0, 0, -10))
+    join_static_prop_meshes(ency_meshes, "PBR_EncyclopediaSet")
+
+gpad_path = os.path.join(ph_root, r"gamepad\gamepad_1k.gltf")
+if os.path.exists(gpad_path):
+    gp_meshes = import_gltf_meshes(gpad_path, max_faces_per_mesh=1400)
+    downscale_material_textures({ms.material for gm in gp_meshes for ms in gm.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(gp_meshes, target_x=-1.04, target_y=-0.02, surface_z=DESK_Z, target_dim=0.145, dim_axis="max", rot_deg=(0, 0, 26))
+    join_static_prop_meshes(gp_meshes, "PBR_Gamepad")
+
+# Native Scanned PBR Interactive Props: Walkman, Photo Frame, Console, Articulated Lamp, Twin-Bell Clock & Boombox!
+walkman_meshes = import_gltf_meshes(os.path.join(ph_root, r"cassette_player\cassette_player_1k.gltf"), max_faces_per_mesh=2400)
+downscale_material_textures({ms.material for wm in walkman_meshes for ms in wm.material_slots if ms.material}, max_diff=512, max_aux=256)
+place_grounded(walkman_meshes, target_x=-0.84, target_y=0.10, surface_z=DESK_Z, target_dim=0.185, dim_axis="max", rot_deg=(0, 0, 18))
+join_static_prop_meshes(walkman_meshes, "PH_Cassette_Walkman")
+
+bb_path = os.path.join(ph_root, r"boombox\boombox_1k.gltf")
+if os.path.exists(bb_path):
+    bb_meshes = import_gltf_meshes(bb_path, max_faces_per_mesh=2400)
+    downscale_material_textures({ms.material for bm_o in bb_meshes for ms in bm_o.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(bb_meshes, target_x=stump_x + 0.04, target_y=stump_y + 0.02, surface_z=stump_top_z - 0.02, target_dim=0.42, dim_axis="max", rot_deg=(0, 0, 58))
+    join_static_prop_meshes(bb_meshes, "PH_Cassette_Boombox")
+
+frame_path = os.path.join(ph_root, r"standing_picture_frame_01\standing_picture_frame_01_1k.gltf")
+if os.path.exists(frame_path):
+    frame_meshes = import_gltf_meshes(frame_path, max_faces_per_mesh=1800)
+    downscale_material_textures({ms.material for fm in frame_meshes for ms in fm.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(frame_meshes, target_x=-0.46, target_y=0.24, surface_z=DESK_Z, target_dim=0.19, dim_axis="z", rot_deg=(0, 0, 22))
+    join_static_prop_meshes(frame_meshes, "PBR_PhotoFrame")
+
+console_path = os.path.join(ph_root, r"gaming_console\gaming_console_1k.gltf")
+if os.path.exists(console_path):
+    gc_meshes = import_gltf_meshes(console_path, max_faces_per_mesh=1800)
+    downscale_material_textures({ms.material for gm in gc_meshes for ms in gm.material_slots if ms.material}, max_diff=512, max_aux=256)
+    place_grounded(gc_meshes, target_x=-1.28, target_y=0.24, surface_z=DESK_Z, target_dim=0.23, dim_axis="max", rot_deg=(0, 0, 16))
+    join_static_prop_meshes(gc_meshes, "PH_GamingConsole_Unit")
+
+lamp_meshes = import_gltf_meshes(os.path.join(ph_root, r"desk_lamp_arm_01\desk_lamp_arm_01_1k.gltf"), max_faces_per_mesh=2600)
+downscale_material_textures({ms.material for lm in lamp_meshes for ms in lm.material_slots if ms.material}, max_diff=512, max_aux=256)
+place_grounded(lamp_meshes, target_x=0.60, target_y=0.24, surface_z=DESK_Z, target_dim=0.52, dim_axis="z", rot_deg=(0, 0, -142))
+join_static_prop_meshes(lamp_meshes, "PH_DeskLamp_Arm")
+
+clock_meshes = import_gltf_meshes(os.path.join(ph_root, r"alarm_clock_01\alarm_clock_01_1k.gltf"), max_faces_per_mesh=2200)
+downscale_material_textures({ms.material for cm in clock_meshes for ms in cm.material_slots if ms.material}, max_diff=512, max_aux=256)
+for cm in clock_meshes:
+    if "glass" in cm.name.lower():
+        bpy.data.objects.remove(cm, do_unlink=True)
+clock_meshes = [cm for cm in clock_meshes if cm.name in bpy.data.objects]
+place_grounded(clock_meshes, target_x=0.44, target_y=0.14, surface_z=DESK_Z, target_dim=0.125, dim_axis="z", rot_deg=(0, 0, -24))
+clock_static = []
+for cm in clock_meshes:
+    if "second" not in cm.name.lower() and "minute" not in cm.name.lower():
+        clock_static.append(cm)
+join_static_prop_meshes(clock_static, "PBR_AlarmClock_Body")
+
+# ============================================================================
+# 7. Lush Multi-Species Woodland Canopy, Fir Saplings & Layered Red-Box Understory!
+# ============================================================================
+def build_optimized_tree_master(gltf_path, obj_name, leaf_mat_keyword, target_bark_faces, target_leaf_faces, keep_bark_normal=True, leaf_scale_cap=2.45, master_prefix="TreeMaster"):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=gltf_path)
+    imported = [o for o in bpy.data.objects if o not in before]
+    src = next(o for o in imported if o.type == "MESH" and o.name == obj_name)
+
+    bpy.context.view_layer.update()
+    mw = src.matrix_world.copy()
+    src.parent = None
+    src.matrix_world = mw
+    for o in imported:
+        if o != src:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    src.select_set(True)
+    bpy.context.view_layer.objects.active = src
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(src.data.color_attributes) > 0:
+        src.data.color_attributes.remove(src.data.color_attributes[0])
+
+    leaf_slot_indices = {
+        i for i, ms in enumerate(src.material_slots)
+        if ms.material and leaf_mat_keyword in ms.material.name
+    }
+    leaf_mats = {ms.material for i, ms in enumerate(src.material_slots) if ms.material and i in leaf_slot_indices}
+    bark_mats = {ms.material for i, ms in enumerate(src.material_slots) if ms.material and i not in leaf_slot_indices}
+    downscale_material_textures(leaf_mats, max_diff=1024, max_aux=512, strip_normals=True)
+    downscale_material_textures(bark_mats, max_diff=1024, max_aux=512, strip_normals=(not keep_bark_normal))
+
+    bm_full = bmesh.new()
+    bm_full.from_mesh(src.data)
+    bm_full.faces.ensure_lookup_table()
+
+    bm_leaf = bm_full.copy()
+    non_leaf = [f for f in bm_leaf.faces if f.material_index not in leaf_slot_indices]
+    bmesh.ops.delete(bm_leaf, geom=non_leaf, context="FACES")
+    bm_leaf.verts.ensure_lookup_table()
+    bm_leaf.faces.ensure_lookup_table()
+    bm_leaf.faces.index_update()
+
+    n_lf = len(bm_leaf.faces)
+    if n_lf > target_leaf_faces:
+        visited_f = bytearray(n_lf)
+        islands = []
+        for fi in range(n_lf):
+            if visited_f[fi]:
+                continue
+            stack = [bm_leaf.faces[fi]]
+            visited_f[fi] = 1
+            isl_faces = []
+            isl_verts = set()
+            while stack:
+                cf = stack.pop()
+                isl_faces.append(cf)
+                for v in cf.verts:
+                    if v not in isl_verts:
+                        isl_verts.add(v)
+                        for lf in v.link_faces:
+                            if not visited_f[lf.index]:
+                                visited_f[lf.index] = 1
+                                stack.append(lf)
+            islands.append((isl_faces, list(isl_verts)))
+
+        keep_prob = min(1.0, target_leaf_faces / max(1.0, float(n_lf)))
+        scale_boost = min(leaf_scale_cap, max(1.0, (1.0 / max(1e-4, keep_prob)) ** 0.30))
+        del_faces = []
+        for isl_f, isl_v in islands:
+            if rng.random() <= keep_prob:
+                if scale_boost > 1.01 and len(isl_v) > 0:
+                    c_vec = Vector((
+                        sum(v.co.x for v in isl_v) / len(isl_v),
+                        sum(v.co.y for v in isl_v) / len(isl_v),
+                        sum(v.co.z for v in isl_v) / len(isl_v),
+                    ))
+                    for v in isl_v:
+                        v.co = c_vec + (v.co - c_vec) * scale_boost
+            else:
+                del_faces.extend(isl_f)
+        if del_faces:
+            bmesh.ops.delete(bm_leaf, geom=del_faces, context="FACES")
+
+    m_leaf = bpy.data.meshes.new(f"{master_prefix}_LeafMesh")
+    bm_leaf.to_mesh(m_leaf)
+    bm_leaf.free()
+    o_leaf = bpy.data.objects.new(f"{master_prefix}_Leaves", m_leaf)
+    for ms in src.material_slots:
+        o_leaf.data.materials.append(ms.material)
+    main_col.objects.link(o_leaf)
+
+    leaf_in_full = [f for f in bm_full.faces if f.material_index in leaf_slot_indices]
+    bmesh.ops.delete(bm_full, geom=leaf_in_full, context="FACES")
+    m_bark = bpy.data.meshes.new(f"{master_prefix}_BarkMesh")
+    bm_full.to_mesh(m_bark)
+    bm_full.free()
+    o_bark = bpy.data.objects.new(f"{master_prefix}_Bark", m_bark)
+    for ms in src.material_slots:
+        o_bark.data.materials.append(ms.material)
+    main_col.objects.link(o_bark)
+    bpy.data.objects.remove(src, do_unlink=True)
+
+    if len(o_bark.data.polygons) > target_bark_faces:
+        bpy.ops.object.select_all(action="DESELECT")
+        o_bark.select_set(True)
+        bpy.context.view_layer.objects.active = o_bark
+        dec = o_bark.modifiers.new(name="DecBark", type="DECIMATE")
+        dec.ratio = max(0.02, target_bark_faces / float(len(o_bark.data.polygons)))
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    o_bark.select_set(True)
+    o_leaf.select_set(True)
+    bpy.context.view_layer.objects.active = o_bark
+    bpy.ops.object.join()
+    master = bpy.context.view_layer.objects.active
+    master.name = master_prefix
+    # Keep only UV0 so glTF doesn't carry dead TEXCOORD_1
+    while len(master.data.uv_layers) > 1:
+        master.data.uv_layers.remove(master.data.uv_layers[-1])
+
+    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([master])
+    cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+    for v in master.data.vertices:
+        v.co.x -= cx
+        v.co.y -= cy
+        v.co.z -= zmin
+    master.data.update()
+    master.location = (0, 0, -50.0)
+    return master
+
+# Keep Bark Normal Map on `island_tree_02` so overarching oak trunks have crisp 3D scanned bark relief!
+master_island_oak = build_optimized_tree_master(
+    os.path.join(ph_root, r"island_tree_02\island_tree_02_1k.gltf"),
+    "island_tree_02_LOD0",
+    leaf_mat_keyword="leaves",
+    target_bark_faces=8500,
+    target_leaf_faces=22000,
+    keep_bark_normal=True,
+    master_prefix="Master_IslandBroadleaf",
+)
+
+master_slender_tree = build_optimized_tree_master(
+    os.path.join(ph_root, r"tree_small_02\tree_small_02_1k.gltf"),
+    "tree_small_02_LOD0",
+    leaf_mat_keyword="leaves",
+    target_bark_faces=6400,
+    target_leaf_faces=15500,
+    keep_bark_normal=True,
+    master_prefix="Master_SlenderBroadleaf",
+)
+
+def load_foliage_masters(rel_gltf, prefix, max_faces=2800, join_into_single=False):
+    objs = import_gltf_meshes(
+        os.path.join(ph_root, rel_gltf),
+        max_faces_per_mesh=(None if join_into_single else max_faces),
+    )
+    mats = {ms.material for o in objs for ms in o.material_slots if ms.material}
+    downscale_material_textures(mats, max_diff=1024, max_aux=512, strip_normals=True)
+    if join_into_single and len(objs) > 1:
+        for o in objs:
+            while len(o.data.uv_layers) > 1:
+                o.data.uv_layers.remove(o.data.uv_layers[-1])
+            if len(o.data.uv_layers) == 1 and o.data.uv_layers[0].name != "UVMap":
+                o.data.uv_layers[0].name = "UVMap"
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        joined = bpy.context.view_layer.objects.active
+        if max_faces is not None and len(joined.data.polygons) > max_faces:
+            dec = joined.modifiers.new(name="DecJoined", type="DECIMATE")
+            dec.ratio = max(0.03, max_faces / float(len(joined.data.polygons)))
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+        objs = [joined]
+    for i, o in enumerate(objs):
+        o.name = f"{prefix}_{i}"
+        while len(o.data.uv_layers) > 1:
+            o.data.uv_layers.remove(o.data.uv_layers[-1])
+        xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([o])
+        cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+        for v in o.data.vertices:
+            v.co.x -= cx
+            v.co.y -= cy
+            v.co.z -= zmin
+        o.data.update()
+        o.location = (0, 0, -50.0)
+    return objs
+
+shrub2_masters = load_foliage_masters(r"shrub_02\shrub_02_1k.gltf", "Master_Shrub2", max_faces=3200)
+shrub1_masters = load_foliage_masters(r"shrub_01\shrub_01_1k.gltf", "Master_Shrub1", max_faces=2600)
+fir_masters = load_foliage_masters(r"fir_sapling_medium\fir_sapling_medium_1k.gltf", "Master_FirSapling", max_faces=3600, join_into_single=True)
+fern_masters = load_foliage_masters(r"fern_02\fern_02_1k.gltf", "Master_Fern", max_faces=1400)
+grass_all = load_foliage_masters(r"grass_medium_01\grass_medium_01_1k.gltf", "Master_Grass", max_faces=900)
+grass_masters = grass_all[:4]
+for extra_g in grass_all[4:]:
+    bpy.data.objects.remove(extra_g, do_unlink=True)
+
+celandine_all = load_foliage_masters(r"celandine_01\celandine_01_1k.gltf", "Master_Celandine", max_faces=1100)
+celandine_masters = celandine_all[:3]
+for extra_c in celandine_all[3:]:
+    bpy.data.objects.remove(extra_c, do_unlink=True)
+
+# 1. Hero & Second-Ring Gnarled Oaks (set cleanly at r >= 3.1m so open sunlit lakeside meadow & firs breathe behind the desk!)
+oak_specs = [
+    (-3.25, 1.85, (1.36, 1.36, 1.50), (0, -4, 28)),
+    (-1.45, 3.85, (1.42, 1.42, 1.55), (2, 2, 118)),
+    (1.65, 3.95, (1.38, 1.38, 1.52), (-2, 3, -68)),
+    (3.35, 1.95, (1.34, 1.34, 1.48), (2, 4, -144)),
+    (-4.45, 4.15, (1.55, 1.55, 1.68), (0, 0, 74)),
+    (0.25, 5.25, (1.60, 1.60, 1.72), (0, 0, -24)),
+    (4.35, 4.15, (1.52, 1.52, 1.65), (0, 0, 152)),
+    (-3.65, -1.55, (1.36, 1.36, 1.48), (0, -3, 62)),
+    (-5.45, 5.95, (1.62, 1.62, 1.76), (0, 2, 18)),
+    (5.35, 5.85, (1.58, 1.58, 1.72), (0, -2, -96)),
+]
+for idx, (tx, ty, ts, trot) in enumerate(oak_specs):
+    tz = forest_terrain_z(tx, ty) - 0.08
+    spawn_linked_instance(master_island_oak, f"Foliage_BroadleafOak_{idx}", tx, ty, tz, ts, rot_deg=trot)
+
+# 2. Slender Woodland Saplings (6 saplings)
+slender_specs = [
+    (-1.75, 2.25, 1.08, (2, -3, 45)),
+    (1.85, 2.35, 1.10, (-2, 3, -115)),
+    (-3.85, 0.45, 1.15, (0, -4, 92)),
+    (3.85, -0.35, 1.14, (2, 2, -88)),
+    (-3.05, 4.85, 1.18, (1, -2, 134)),
+    (2.95, 4.95, 1.16, (-1, 2, -46)),
+]
+for idx, (tx, ty, ts, trot) in enumerate(slender_specs):
+    tz = forest_terrain_z(tx, ty) - 0.06
+    spawn_linked_instance(master_slender_tree, f"Foliage_SlenderTree_{idx}", tx, ty, tz, ts, rot_deg=trot)
+
+# 3. Young Woodland Fir Saplings (`fir_sapling_medium`, 10 saplings adding rich conifer texture in Left & Right Red-Box mid-ground!)
+fir_specs = [
+    (-1.95, 3.55, 1.28, 22),
+    (-3.45, 2.95, 1.45, -68),
+    (-4.55, 4.65, 1.62, 114),
+    (-1.15, 5.35, 1.32, -35),
+    (1.95, 3.65, 1.34, 86),
+    (3.25, 2.85, 1.48, -124),
+    (4.35, 4.55, 1.58, 42),
+    (1.45, 5.45, 1.30, -92),
+    (-2.95, -0.45, 1.25, 55),
+    (3.15, -0.85, 1.22, -48),
+]
+for idx, (fx, fy, fs, fyaw) in enumerate(fir_specs):
+    fm = fir_masters[idx % len(fir_masters)]
+    fz = forest_terrain_z(fx, fy) - 0.05
+    spawn_linked_instance(fm, f"Foliage_FirSapling_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
+
+# 4. Elevated Canopy Boughs (`shrub_02`)
+canopy_bough_specs = [
+    (-2.05, 1.35, 1.48, 1.45, (14, -18, 32)),
+    (-2.35, 1.65, 2.15, 1.65, (-10, 15, 118)),
+    (-1.35, 2.15, 1.85, 1.55, (12, 8, -45)),
+    (2.15, 1.55, 1.52, 1.48, (12, 16, -64)),
+    (2.45, 1.85, 2.20, 1.68, (-12, -14, 86)),
+    (1.45, 2.25, 1.90, 1.52, (10, -10, 142)),
+    (-0.25, 2.65, 2.05, 1.60, (16, 4, 22)),
+    (0.65, 2.75, 2.15, 1.58, (14, -6, -95)),
+]
+for idx, (bx, by, bz, bs, brot) in enumerate(canopy_bough_specs):
+    sm = shrub2_masters[idx % len(shrub2_masters)]
+    spawn_linked_instance(sm, f"Foliage_CanopyBough_{idx}", bx, by, bz, bs, rot_deg=brot)
+
+# 5. Dense Understory Shrubs (`shrub_01` + `shrub_02`, 26 shrubs clustering around Fence, Fallen Logs & Shoreline!)
+shrub_specs = [
+    (-2.05, 1.75, 0.96, 15), (-1.25, 2.18, 0.92, -48), (-0.42, 2.32, 0.88, 104),
+    (0.45, 2.35, 0.90, -26), (1.32, 2.15, 0.94, 72), (2.12, 1.82, 0.98, -118),
+    (2.85, 0.65, 0.92, 134), (2.95, -0.35, 0.86, 42), (-2.85, 0.45, 0.95, -85),
+    (-2.65, -0.75, 0.88, 40), (-2.25, -1.65, 0.84, -32), (-1.55, 3.15, 1.08, 110),
+    (0.05, 3.35, 1.12, -65), (1.65, 3.15, 1.08, -125),
+    # Extra lush clusters inside Left & Right Red-Box corridors & along rail fence!
+    (-2.45, 3.45, 1.12, 28), (-3.25, 4.05, 1.18, -74), (-1.85, 4.55, 1.05, 62),
+    (-0.85, 4.85, 0.96, -18), (1.35, 4.75, 1.02, 48), (2.45, 4.25, 1.14, -92),
+    (3.55, 3.45, 1.16, 128), (2.85, 2.25, 1.04, -36), (-3.75, 1.85, 1.08, 84),
+    (-2.95, 5.55, 1.18, -52), (2.75, 5.65, 1.15, 76), (0.15, 5.85, 1.04, -110),
+]
+for idx, (sx, sy, ss, syaw) in enumerate(shrub_specs):
+    pool = shrub1_masters if (idx % 2 == 1 and len(shrub1_masters) > 0) else shrub2_masters
+    sm = pool[idx % len(pool)]
+    sz = forest_terrain_z(sx, sy) - 0.06
+    spawn_linked_instance(sm, f"Foliage_Shrub_{idx}", sx, sy, sz, ss, rot_deg=(0, 0, syaw))
+
+# 6. Lush Woodland Ferns (`fern_02`, 34 ferns hugging Timber Deck, Mossy Logs, Stepping Stones & Boulders!)
+fern_specs = [
+    (-1.56, 0.62, 0.95, 24), (-1.12, 0.84, 0.88, -35), (-0.42, 0.86, 0.82, 62),
+    (0.22, 0.85, 0.80, -52), (0.78, 0.84, 0.86, -18), (1.38, 0.68, 0.94, 112),
+    (1.58, 0.12, 0.88, -74), (1.54, -0.78, 0.84, 46), (-1.62, -0.86, 0.92, -118),
+    (-1.35, -1.42, 0.82, 15), (-2.22, -0.52, 1.08, 84), (-2.10, 0.35, 1.02, -42),
+    (-1.52, 1.32, 1.12, 54), (-0.82, 1.55, 1.10, 30), (-0.12, 1.68, 1.06, -82),
+    (0.68, 1.65, 1.08, -66), (1.42, 1.45, 1.10, 18), (1.98, 1.15, 1.15, 128),
+    (2.35, 1.62, 1.12, -15), (2.22, 0.38, 1.02, 74), (-2.45, 1.05, 1.08, -105),
+    (1.88, -1.15, 0.92, 38),
+    # Extra ferns along left nurse log, stepping stones & right fallen log!
+    (-2.15, 2.35, 1.14, 44), (-2.75, 2.85, 1.18, -62), (-1.45, 2.85, 1.04, 92),
+    (-1.95, 3.95, 1.10, -28), (2.75, 1.45, 1.18, 66), (2.25, 2.25, 1.12, -84),
+    (3.15, 1.75, 1.16, 18), (1.75, 2.75, 1.08, -46), (-3.15, 2.15, 1.12, 118),
+    (-2.55, 4.45, 1.08, -72), (2.35, 4.55, 1.06, 52), (0.85, 4.95, 1.02, -34),
+]
+for idx, (fx, fy, fs, fyaw) in enumerate(fern_specs):
+    fm = fern_masters[idx % len(fern_masters)]
+    fz = forest_terrain_z(fx, fy) - 0.025
+    spawn_linked_instance(fm, f"Foliage_Fern_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
+
+# 7. Woodland Grass Clumps (`grass_medium_01`, 36 clumps)
+grass_specs = [
+    (-1.48, 0.80, 1.18), (-0.82, 0.82, 1.10), (-0.05, 0.83, 1.12), (0.88, 0.81, 1.14), (1.48, 0.52, 1.20),
+    (1.52, -0.32, 1.10), (1.46, -1.28, 1.12), (0.85, -1.44, 1.05), (-0.75, -1.44, 1.08), (-1.58, -1.22, 1.16),
+    (-1.76, -0.58, 1.24), (-1.75, 0.25, 1.20), (-0.52, 1.28, 1.34), (0.28, 1.35, 1.32), (1.18, 1.32, 1.28),
+    (-1.25, 1.42, 1.35), (1.82, 0.68, 1.28), (-2.25, 0.58, 1.32), (2.10, -0.52, 1.26), (-2.05, -1.25, 1.26),
+    (-0.88, 1.95, 1.38), (0.12, 2.02, 1.36), (0.95, 1.92, 1.35), (-1.78, 1.12, 1.30), (1.72, 1.18, 1.30),
+    (-0.35, -1.58, 1.12), (0.38, -1.56, 1.12), (2.35, 0.12, 1.32),
+    (-2.15, 3.05, 1.38), (-2.95, 3.55, 1.40), (-1.35, 3.85, 1.34), (-2.25, 4.75, 1.36),
+    (2.15, 3.15, 1.38), (2.95, 3.55, 1.40), (1.55, 4.15, 1.34), (2.65, 4.85, 1.36),
+]
+for idx, (gx, gy, gs) in enumerate(grass_specs):
+    gm = grass_masters[idx % len(grass_masters)]
+    gz = forest_terrain_z(gx, gy) - 0.02
+    spawn_linked_instance(gm, f"Foliage_Grass_{idx}", gx, gy, gz, gs, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+
+# 8. Photoscanned 3D Yellow Flowering Celandine Bushes (`celandine_01`, 18 clumps brightening Deck Rim, Logs & Stepping Stones!)
+celandine_specs = [
+    (-1.64, 0.92, 1.15), (-1.92, 1.65, 1.25), (-2.12, 2.45, 1.22), (-1.52, 3.45, 1.28),
+    (-2.65, 3.25, 1.30), (-1.15, 2.35, 1.18), (1.58, 0.88, 1.16), (2.15, 1.35, 1.26),
+    (2.65, 1.95, 1.32), (1.85, 2.65, 1.22), (2.95, 2.95, 1.28), (1.15, 2.35, 1.15),
+    (-1.72, -0.95, 1.12), (1.68, -0.92, 1.12), (-0.55, 4.45, 1.25), (0.95, 4.55, 1.25),
+    (-2.35, 0.15, 1.18), (2.35, 0.25, 1.18),
+]
+for idx, (cx_f, cy_f, cs_f) in enumerate(celandine_specs):
+    cm_f = celandine_masters[idx % len(celandine_masters)]
+    cz_f = forest_terrain_z(cx_f, cy_f) - 0.015
+    spawn_linked_instance(cm_f, f"Foliage_ShrubCelandine_{idx}", cx_f, cy_f, cz_f, cs_f, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+
+temp_gobo = spawn_linked_instance(shrub2_masters[0], "Temp_OverheadCanopyGobo", -1.5, 1.0, 2.2, 2.1, rot_deg=(24, 18, -32))
+
+for m_hold in (
+    [master_island_oak, master_slender_tree, master_log]
+    + rock_masters
+    + shrub2_masters
+    + shrub1_masters
+    + fir_masters
+    + fern_masters
+    + grass_masters
+    + celandine_masters
+):
+    if m_hold.name in bpy.data.objects:
+        bpy.data.objects.remove(m_hold, do_unlink=True)
+
+# ============================================================================
+# 8. Woodland HDRI + Sun Rig + Dedicated 2K Honey-Oak Contact-Shadow Bake!
+# ============================================================================
+world = bpy.data.worlds.new("WoodlandWorld")
+scene.world = world
+wnt = world.node_tree
+wnt.nodes.clear()
+w_out = wnt.nodes.new("ShaderNodeOutputWorld")
+w_bg = wnt.nodes.new("ShaderNodeBackground")
+w_env = wnt.nodes.new("ShaderNodeTexEnvironment")
+w_env.image = bpy.data.images.load(os.path.join(ph_root, r"hdris\epping_forest_01_2k.hdr"))
+w_map = wnt.nodes.new("ShaderNodeMapping")
+w_tc = wnt.nodes.new("ShaderNodeTexCoord")
+w_map.inputs["Rotation"].default_value = (0.0, 0.0, radians(-38.0))
+w_mix = wnt.nodes.new("ShaderNodeMixRGB")
+w_mix.blend_type = "MIX"
+w_mix.inputs["Fac"].default_value = 0.42
+w_mix.inputs["Color2"].default_value = (0.48, 0.72, 0.98, 1.0)
+w_bg.inputs["Strength"].default_value = 1.35
+wnt.links.new(w_tc.outputs["Generated"], w_map.inputs["Vector"])
+wnt.links.new(w_map.outputs["Vector"], w_env.inputs["Vector"])
+wnt.links.new(w_env.outputs["Color"], w_mix.inputs["Color1"])
+wnt.links.new(w_mix.outputs["Color"], w_bg.inputs["Color"])
+wnt.links.new(w_bg.outputs["Background"], w_out.inputs["Surface"])
+
+sun_data = bpy.data.lights.new("ForestCanopySun", type="SUN")
+sun_data.energy = 6.8
+sun_data.color = (1.0, 0.95, 0.82)
+sun_data.angle = radians(2.5)
+sun = bpy.data.objects.new("ForestCanopySun", sun_data)
+main_col.objects.link(sun)
+sun_dir = Vector((0.56, -0.52, -0.64)).normalized()
+sun.rotation_euler = (-sun_dir).to_track_quat("Z", "Y").to_euler()
+
+lamp_spot_d = bpy.data.lights.new("DeskLampWarmPool", type="SPOT")
+lamp_spot_d.energy = 10.0
+lamp_spot_d.color = (1.0, 0.76, 0.48)
+lamp_spot_d.spot_size = radians(64)
+lamp_spot_d.spot_blend = 0.65
+lamp_spot_d.shadow_soft_size = 0.05
+lamp_spot = bpy.data.objects.new("DeskLampWarmPool", lamp_spot_d)
+main_col.objects.link(lamp_spot)
+lamp_spot.location = (0.56, 0.14, 0.42)
+lamp_spot.rotation_euler = (Vector((0.62, -0.14, 0.0)) - lamp_spot.location).to_track_quat("-Z", "Y").to_euler()
+
+scr_area_d = bpy.data.lights.new("XpScreenCoolGlow", type="AREA")
+scr_area_d.shape = "RECTANGLE"
+scr_area_d.size = SCREEN_W * 0.94
+scr_area_d.size_y = SCREEN_H * 0.94
+scr_area_d.energy = 6.0
+scr_area_d.color = (0.48, 0.80, 1.0)
+scr_area = bpy.data.objects.new("XpScreenCoolGlow", scr_area_d)
+main_col.objects.link(scr_area)
+scr_area.location = (0.0, SCREEN_Y_BL - 0.015, SCREEN_Z_BL)
+scr_area.rotation_euler = (radians(-93), 0, 0)
+
+mat_temp_xp = make_gltf_pbr_mat("Mat_TempXp", base_rgba=(0.22, 0.56, 0.90, 1.0), roughness=0.25, emission_rgba=(0.25, 0.60, 0.94, 1.0), emission_str=1.15)
+temp_xp = add_box("Temp_XpScreen", (SCREEN_W, 0.005, SCREEN_H), (0.0, SCREEN_Y_BL + 0.004, SCREEN_Z_BL), mat_temp_xp, rot_deg=(SCREEN_TILT_DEG, 0, 0), bevel_width=0.0)
+temp_gobo.location = Vector((-0.15, 0.0, -0.6)) - sun_dir * 3.4
+
+# A) Bake Cycles OptiX Ambient Occlusion & Prop Contact Shadows straight onto our 2048x2048 Photoscanned `WoodenTable_01` UV Map!
+ao_bake_img = bpy.data.images.new(name="TabletopAO", width=1024, height=1024, alpha=False)
+nt_oak = mat_hero_oak.node_tree
+ao_tx = nt_oak.nodes.new("ShaderNodeTexImage")
+ao_tx.image = ao_bake_img
+for n in nt_oak.nodes:
+    n.select = False
+ao_tx.select = True
+nt_oak.nodes.active = ao_tx
+
+bpy.ops.object.select_all(action="DESELECT")
+tabletop_obj.select_set(True)
+bpy.context.view_layer.objects.active = tabletop_obj
+scene.cycles.samples = 36
+scene.render.bake.margin = 6
+bpy.ops.object.bake(type="AO")
+nt_oak.nodes.remove(ao_tx)
+
+ao_arr = np.array(ao_bake_img.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
+bpy.data.images.remove(ao_bake_img)
+ao_up = tile_bilinear(ao_arr, 1.0, 1.0, 2048, 2048)[..., 0:1]
+shadow_mul = np.clip(0.48 + 0.54 * np.power(np.clip(ao_up, 0.0, 1.0), 0.82), 0.46, 1.02)
+oak_shadowed_rgb = np.clip(oak_base_2k[..., :3] * (shadow_mul * np.array([1.02, 0.99, 0.95], dtype=np.float32)), 0.0, 1.0)
+img_oak_final = save_np_image("pbr_woodentable01_shadowed_2k", np.concatenate([oak_shadowed_rgb, np.ones((2048, 2048, 1), dtype=np.float32)], axis=-1))
+
+for n in nt_oak.nodes:
+    if n.type == "TEX_IMAGE" and n.image == img_oak_unshadowed:
+        n.image = img_oak_final
+print(f"[{time.time()-t0:.1f}s] Baked Cycles OptiX prop contact-shadows into 2048x2048 scanned WoodenTable_01 PBR!", flush=True)
+
+# Render 2 Verification Previews (Desk Workstation View & Wide Clearing View)
+cam_d = bpy.data.cameras.new("PreviewCam")
+cam_d.sensor_fit = "VERTICAL"
+cam_d.lens_unit = "FOV"
+cam = bpy.data.objects.new("PreviewCam", cam_d)
+main_col.objects.link(cam)
+scene.camera = cam
+scene.render.resolution_x = 1440
+scene.render.resolution_y = 720
+scene.cycles.samples = 40
+
+cam_d.angle = radians(43.0)
+cam.location = (0.10, -1.52, 0.65)
+cam.rotation_euler = (Vector((-0.01, -0.02, 0.29)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = preview_desk
+bpy.ops.render.render(write_still=True)
+
+cam_d.angle = radians(42.0)
+cam.location = (1.85, -3.82, 1.42)
+cam.rotation_euler = (Vector((-0.18, 0.12, 0.26)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = preview_clearing
+bpy.ops.render.render(write_still=True)
+print(f"[{time.time()-t0:.1f}s] Rendered Cycles OptiX V2 previews!", flush=True)
+
+# ============================================================================
+# 9. Bake ONLY Terrain & Secondary Under-Desk Props (Keep All Hero Desk & Moss/Bark Props True PBR!)
+# ============================================================================
+def treemap_rects(items, x0=0.0, y0=0.0, x1=1.0, y1=1.0):
+    if len(items) == 1:
+        return [(items[0][0], x0, y0, x1, y1)]
+    total = sum(w for _, w in items)
+    acc = 0.0
+    split_idx = 1
+    best_diff = 1e9
+    for i in range(1, len(items)):
+        acc += items[i - 1][1]
+        d = abs(acc - total * 0.5)
+        if d < best_diff:
+            best_diff = d
+            split_idx = i
+    left = items[:split_idx]
+    right = items[split_idx:]
+    w_left = sum(w for _, w in left) / max(1e-6, total)
+    if (x1 - x0) >= (y1 - y0):
+        xm = x0 + (x1 - x0) * w_left
+        return treemap_rects(left, x0, y0, xm, y1) + treemap_rects(right, xm, y0, x1, y1)
+    else:
+        ym = y0 + (y1 - y0) * w_left
+        return treemap_rects(left, x0, y0, x1, ym) + treemap_rects(right, x0, ym, x1, y1)
+
+def join_mesh_bucket(bucket_objs, target_name):
+    valid = [o for o in bucket_objs if o in bpy.data.objects.values() and o.type == "MESH"]
+    if not valid:
+        return None
+    if len(valid) == 1:
+        valid[0].name = target_name
+        return valid[0]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in valid:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = valid[0]
+    bpy.ops.object.join()
+    joined = bpy.context.view_layer.objects.active
+    joined.name = target_name
+    joined.data.uv_layers["OrigUV"].active_render = True
+    joined.data.uv_layers.active = joined.data.uv_layers["BakeUV"]
+    return joined
+
+def bake_atlas_group(objs, atlas_name, res=1024):
+    mesh_objs = [o for o in objs if o in bpy.data.objects.values() and o.type == "MESH" and len(o.data.loops) > 0]
+    if not mesh_objs:
+        return None
+
+    weighted = []
+    for o in mesh_objs:
+        uvs = o.data.uv_layers
+        if not uvs:
+            unwrap_box_clean(o)
+        uvs[0].name = "OrigUV"
+        for extra in list(uvs):
+            if extra.name not in ("OrigUV", "BakeUV"):
+                uvs.remove(extra)
+        area = sum(p.area for p in o.data.polygons)
+        w = 15.0 if o.name == "Forest_ClearingTerrain" else max(0.04, (max(1e-4, area)) ** 0.62)
+        weighted.append((o, w))
+
+    weighted.sort(key=lambda pair: -pair[1])
+    rects = treemap_rects(weighted, 0.004, 0.004, 0.996, 0.996)
+    pad = 0.0030
+
+    for o, x0, y0, x1, y1 in rects:
+        uvs = o.data.uv_layers
+        src_uv = uvs["BakeUV"] if "BakeUV" in uvs else uvs["OrigUV"]
+        coords = np.empty(len(o.data.loops) * 2, dtype=np.float32)
+        src_uv.data.foreach_get("uv", coords)
+        c2 = coords.reshape(-1, 2)
+        mn = c2.min(axis=0)
+        mx = np.maximum(c2.max(axis=0), mn + 1e-4)
+        normed = (c2 - mn) / (mx - mn)
+
+        rx0 = min(x0 + pad, 0.5 * (x0 + x1) - 0.001)
+        rx1 = max(x1 - pad, 0.5 * (x0 + x1) + 0.001)
+        ry0 = min(y0 + pad, 0.5 * (y0 + y1) - 0.001)
+        ry1 = max(y1 - pad, 0.5 * (y0 + y1) + 0.001)
+
+        packed_uv = np.empty_like(normed)
+        packed_uv[:, 0] = rx0 + normed[:, 0] * (rx1 - rx0)
+        packed_uv[:, 1] = ry0 + normed[:, 1] * (ry1 - ry0)
+
+        bake_uv = uvs.get("BakeUV") or uvs.new(name="BakeUV")
+        bake_uv.data.foreach_set("uv", packed_uv.ravel())
+        uvs["OrigUV"].active_render = True
+        uvs.active = bake_uv
+
+    buckets = {}
+    for o in mesh_objs:
+        nm = o.name
+        if nm == "Comp_computer":
+            key = "Comp_computer"
+        elif nm.startswith("Env_chair_seat"):
+            key = "Env_chair_seat"
+        elif nm == "Forest_ClearingTerrain":
+            key = "Static_Atlas_ForestGround_2K"
+        else:
+            key = f"Static_{atlas_name}"
+        buckets.setdefault(key, []).append(o)
+
+    merged = []
+    for key, grp in buckets.items():
+        j = join_mesh_bucket(grp, key)
+        if j is not None:
+            merged.append(j)
+    mesh_objs = merged
+
+    bake_img = bpy.data.images.new(name=atlas_name, width=res, height=res, alpha=False, float_buffer=False)
+    used_mats = {m for o in mesh_objs for m in o.data.materials if m}
+    injected = []
+    for m in used_mats:
+        nt = m.node_tree
+        orig_uv_n = nt.nodes.new("ShaderNodeUVMap")
+        orig_uv_n.uv_map = "OrigUV"
+        for existing in list(nt.nodes):
+            if existing.type == "TEX_IMAGE" and not existing.inputs["Vector"].is_linked:
+                nt.links.new(orig_uv_n.outputs["UV"], existing.inputs["Vector"])
+        uv_n = nt.nodes.new("ShaderNodeUVMap")
+        uv_n.uv_map = "BakeUV"
+        tx_n = nt.nodes.new("ShaderNodeTexImage")
+        tx_n.image = bake_img
+        nt.links.new(uv_n.outputs["UV"], tx_n.inputs["Vector"])
+        for n in nt.nodes:
+            n.select = False
+        tx_n.select = True
+        nt.nodes.active = tx_n
+        injected.append((nt, orig_uv_n, uv_n, tx_n))
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in mesh_objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = mesh_objs[0]
+
+    scene.cycles.samples = 44
+    scene.cycles.bake_type = "COMBINED"
+    scene.render.bake.use_pass_direct = True
+    scene.render.bake.use_pass_indirect = True
+    scene.render.bake.use_pass_diffuse = True
+    scene.render.bake.use_pass_glossy = True
+    scene.render.bake.use_pass_emit = True
+    scene.render.bake.margin = 8
+    bpy.ops.object.bake(type="COMBINED")
+
+    for nt, orig_uv_n, uv_n, tx_n in injected:
+        nt.nodes.remove(tx_n)
+        nt.nodes.remove(uv_n)
+        nt.nodes.remove(orig_uv_n)
+
+    out_png = os.path.join(scratch, f"{atlas_name}_v2.png")
+    bake_img.filepath_raw = out_png
+    bake_img.file_format = "PNG"
+    bake_img.save()
+    bpy.data.images.remove(bake_img)
+    packed_img = bpy.data.images.load(out_png)
+    packed_img.pack()
+    return mesh_objs, packed_img
+
+b1 = bake_atlas_group(atlas_forest_terrain, "Atlas_ForestGround_2K", 1024)
+b2 = bake_atlas_group(atlas_secondary_workstation, "Atlas_WorkstationProps_1K", 1024)
+
+for grp_name, res_pair in [("ForestGround", b1), ("WorkstationProps", b2)]:
+    if not res_pair:
+        continue
+    mesh_objs, packed_img = res_pair
+    unlit = bpy.data.materials.new(f"Baked_Unlit_{grp_name}")
+    nt = unlit.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bg_sh = nt.nodes.new("ShaderNodeBackground")
+    bg_sh.inputs["Strength"].default_value = 1.0
+    tx = nt.nodes.new("ShaderNodeTexImage")
+    tx.image = packed_img
+    nt.links.new(tx.outputs["Color"], bg_sh.inputs["Color"])
+    nt.links.new(bg_sh.outputs["Background"], out.inputs["Surface"])
+
+    for o in mesh_objs:
+        uvs = o.data.uv_layers
+        for lay in list(uvs):
+            if lay.name != "BakeUV":
+                uvs.remove(lay)
+        uvs[0].name = "UVMap"
+        uvs[0].active = True
+        uvs[0].active_render = True
+        o.data.materials.clear()
+        o.data.materials.append(unlit)
+
+for o in list(bpy.data.objects):
+    if o.name in ("Temp_XpScreen", "Temp_OverheadCanopyGobo") or o.type in ("LIGHT", "CAMERA"):
+        bpy.data.objects.remove(o, do_unlink=True)
+    elif o.type == "MESH":
+        while len(o.data.color_attributes) > 0:
+            o.data.color_attributes.remove(o.data.color_attributes[0])
+
+os.makedirs(os.path.dirname(out_glb), exist_ok=True)
+bpy.ops.export_scene.gltf(
+    filepath=out_glb,
+    export_format="GLB",
+    export_yup=True,
+    export_apply=False,
+    export_image_format="WEBP",
+    export_image_quality=84,
+)
+print(f"[{time.time()-t0:.1f}s] SUCCESS! Exported {out_glb} ({os.path.getsize(out_glb)/1048576:.2f} MB)", flush=True)

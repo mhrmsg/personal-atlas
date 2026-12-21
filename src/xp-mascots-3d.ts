@@ -53,10 +53,12 @@ export interface MascotSpeechEvent {
   textEn: string;
   screenX: number;
   screenY: number;
+  behindCamera?: boolean;
 }
 
 export interface MascotStageCallbacks {
   onSpeech: (ev: MascotSpeechEvent) => void;
+  onSpeechMove?: (screenX: number, screenY: number, behindCamera: boolean) => void;
   onPokeSfx: (id: MascotId, kind: "poke" | "summon" | "land") => void;
 }
 
@@ -549,6 +551,7 @@ export class XpMascotStage3D {
 
             const mesh = obj as THREE.Mesh;
             if (mesh.isMesh) {
+              mesh.castShadow = true;
               const mats = Array.isArray(mesh.material)
                 ? mesh.material
                 : [mesh.material];
@@ -718,13 +721,22 @@ export class XpMascotStage3D {
     return FIGURINE_BASE_SCALE * mult;
   }
 
-  private _projectHeadToScreen(a: MascotActor): { x: number; y: number } {
+  private _projectHeadToScreen(a: MascotActor): {
+    x: number;
+    y: number;
+    behind: boolean;
+  } {
     const sc = this._actorScale(a) * a.scalePop;
     const headY = DESK_SURFACE_Y + a.jumpY + sc * FIGURINE_RAW_HEIGHT * 1.05;
     this.projTmp.set(a.deskX, headY, a.deskZ).project(this.camera);
+    const behind =
+      this.projTmp.z > 1.0 ||
+      !Number.isFinite(this.projTmp.x) ||
+      !Number.isFinite(this.projTmp.y);
     return {
       x: (this.projTmp.x * 0.5 + 0.5) * this.width,
       y: (-this.projTmp.y * 0.5 + 0.5) * this.height,
+      behind,
     };
   }
 
@@ -735,7 +747,7 @@ export class XpMascotStage3D {
   ): void {
     a.talkTimer = Math.max(a.talkTimer, 2.4);
     this.activeSpeaker = a;
-    this.activeBubbleHideAt = performance.now() + 4100;
+    this.activeBubbleHideAt = performance.now() + 4400;
     const pt = this._projectHeadToScreen(a);
     this.cb.onSpeech({
       id: a.id,
@@ -745,7 +757,8 @@ export class XpMascotStage3D {
       textZh,
       textEn,
       screenX: pt.x,
-      screenY: Math.max(58, pt.y),
+      screenY: pt.y,
+      behindCamera: pt.behind,
     });
   }
 
@@ -1332,23 +1345,14 @@ export class XpMascotStage3D {
       b.mesh.visible = fade > 0.04;
     }
 
-    // Keep active speech bubble tracking its walking 3D doll smoothly across the desk!
+    // Keep active speech bubble tracking its walking 3D doll smoothly across the desk (with screen-avoidance)!
     if (
       this.activeSpeaker &&
       this.activeSpeaker.root.visible &&
       performance.now() < this.activeBubbleHideAt
     ) {
-      const bubbleEl =
-        typeof document !== "undefined"
-          ? document.querySelector<HTMLElement>(".xp-mascot-bubble[data-visible='true']")
-          : null;
-      if (bubbleEl) {
-        const pt = this._projectHeadToScreen(this.activeSpeaker);
-        const cx = Math.max(138, Math.min(this.width - 138, pt.x));
-        const cy = Math.max(58, Math.min(this.height - 40, pt.y));
-        bubbleEl.style.left = `${cx.toFixed(1)}px`;
-        bubbleEl.style.top = `${cy.toFixed(1)}px`;
-      }
+      const pt = this._projectHeadToScreen(this.activeSpeaker);
+      this.cb.onSpeechMove?.(pt.x, pt.y, pt.behind);
     }
   }
 

@@ -132,13 +132,13 @@ for (const mesh of gltf.meshes || []) {
   }
 }
 
-// 2. Offline strip the 432 coplanar Z-fighting inner-gasket triangles from `Mon_Interactive`
+// 2. Offline strip the 432 coplanar Z-fighting inner-gasket triangles from legacy single-primitive `Mon_Interactive`
 let strippedMonitorTris = 0;
 const monNodeIdx = gltf.nodes.findIndex((n) => n.name && n.name.startsWith("Mon_"));
 if (monNodeIdx >= 0 && gltf.nodes[monNodeIdx].mesh !== undefined) {
   const mw = worldMatrixOf(monNodeIdx);
   const monMesh = gltf.meshes[gltf.nodes[monNodeIdx].mesh];
-  const prim = monMesh.primitives[0];
+  const prim = monMesh.primitives.length === 1 ? monMesh.primitives[0] : null;
   if (prim && prim.indices !== undefined && prim.attributes.POSITION !== undefined) {
     const indices = readIndices(prim.indices);
     const triCount = Math.floor(indices.length / 3);
