@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { MillenniumScreenProjection } from "./wilderness";
 
 /**
@@ -499,8 +500,9 @@ export class XpMascotStage3D {
   private _loadVroidAnimeGirlsGlb(): void {
     if (typeof window === "undefined") return;
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(
-      "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls",
+      "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls2",
       (gltf) => {
         for (const actor of this.actors) {
           const girlNode = gltf.scene.getObjectByName(actor.glbNodeName);

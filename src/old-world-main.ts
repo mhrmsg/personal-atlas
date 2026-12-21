@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 /**
  * Old World // 旧世界 — Dedicated Wallpaper-Grade Three.js Living Illustration Study
@@ -2527,9 +2528,10 @@ class OldWorldIllustrationApp {
 
   private _loadBlenderSculptedAssets(): void {
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
 
-    // 1. Load `old_world_living_assets.glb?v=ow10` (3-Variant Streamlined Nishikigoi + Outward-Wound Fan Pectoral & Clean Bezel Moss!)
-    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow10", (gltf) => {
+    // 1. Load `old_world_living_assets.glb?v=ow11` (RGBA WebP + Deduped 3-Variant Nishikigoi + Exact 32-Bit Float `TEXCOORD_1` Fin Rig!)
+    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow11", (gltf) => {
       const koiProtoGeos = new Map<string, THREE.BufferGeometry>();
       let sharedKoiTex: THREE.Texture | null = null;
 
@@ -2647,7 +2649,7 @@ class OldWorldIllustrationApp {
     this.scene.add(this.anglerHitMesh);
     this.hitMeshes.push(this.anglerHitMesh);
 
-    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow10", (gltf) => {
+    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow11", (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         obj.frustumCulled = false;
