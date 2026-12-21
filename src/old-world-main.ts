@@ -2528,8 +2528,8 @@ class OldWorldIllustrationApp {
   private _loadBlenderSculptedAssets(): void {
     const loader = new GLTFLoader();
 
-    // 1. Load `old_world_living_assets.glb?v=ow9` (3-Variant Streamlined Nishikigoi + Outward-Wound Fan Pectoral & Butterfly Veil-Fins!)
-    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow9", (gltf) => {
+    // 1. Load `old_world_living_assets.glb?v=ow10` (3-Variant Streamlined Nishikigoi + Outward-Wound Fan Pectoral & Clean Bezel Moss!)
+    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow10", (gltf) => {
       const koiProtoGeos = new Map<string, THREE.BufferGeometry>();
       let sharedKoiTex: THREE.Texture | null = null;
 
@@ -2633,8 +2633,8 @@ class OldWorldIllustrationApp {
     this.anglerHolder.scale.setScalar(0.154);
     this.scene.add(this.anglerHolder);
 
-    // Exact Blender-exported rod tip & toe anchors in model space (`old_world_deepseek_angler.glb?v=ow5`):
-    this.rodTipAnchor.position.set(0.242, 0.5734, 1.4637);
+    // Exact Blender-exported rod tip & toe anchors in model space (`old_world_deepseek_angler.glb?v=ow10`):
+    this.rodTipAnchor.position.set(0.2399, 0.6046, 1.4528);
     this.toeAnchorL.position.set(0.0947, -0.2238, 0.2791);
     this.toeAnchorR.position.set(-0.1026, -0.2364, 0.2698);
     this.anglerHolder.add(this.rodTipAnchor, this.toeAnchorL, this.toeAnchorR);
@@ -2647,7 +2647,7 @@ class OldWorldIllustrationApp {
     this.scene.add(this.anglerHitMesh);
     this.hitMeshes.push(this.anglerHitMesh);
 
-    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow5", (gltf) => {
+    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow10", (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         obj.frustumCulled = false;
