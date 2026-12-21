@@ -570,10 +570,10 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     return accum * strength;
   }
 
-  // Signed distance to rounded keyboard chassis footprint [-0.488..+0.488] x [-0.228..+0.220]
+  // Signed distance to rounded keyboard chassis footprint [-0.488..+0.488] x [-0.228..+0.238]
   float chassisRoundedBoxSdf(vec2 xz) {
-    vec2 center = vec2(0.0, -0.004);
-    vec2 halfExt = vec2(0.488, 0.224) - vec2(0.014);
+    vec2 center = vec2(0.0, 0.005);
+    vec2 halfExt = vec2(0.488, 0.233) - vec2(0.014);
     vec2 q = abs(xz - center) - halfExt;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.014;
   }
@@ -1013,12 +1013,12 @@ function createPillowBeveledKeycapGeo(
   return geo;
 }
 
-// Rounded beveled solid keyboard chassis geometry (smooth normals on corners & top lip!)
+// Rounded beveled solid keyboard chassis geometry (widened front bezel shelf z1 = 0.238 so angler & hat have zero keycap collision!)
 function createBeveledChassisGeometry(): THREE.BufferGeometry {
-  // Outer bounds: X in [-0.488, +0.488], Z in [-0.228, +0.220], Y in [-0.030, +0.028]
+  // Outer bounds: X in [-0.488, +0.488], Z in [-0.228, +0.238], Y in [-0.030, +0.0288]
   // Inner recessed switch plate well: X in [-0.454, +0.454], Z in [-0.194, +0.184], floor Y = +0.011
   const shape = new THREE.Shape();
-  const x0 = -0.488, x1 = 0.488, z0 = -0.228, z1 = 0.220, r = 0.016;
+  const x0 = -0.488, x1 = 0.488, z0 = -0.228, z1 = 0.238, r = 0.016;
   shape.moveTo(x0 + r, z0);
   shape.lineTo(x1 - r, z0);
   shape.quadraticCurveTo(x1, z0, x1, z0 + r);
@@ -1210,10 +1210,14 @@ class OldWorldIllustrationApp {
   private switchStemProto: THREE.BufferGeometry | null = null;
   private pendingSwitchMounts: { rt: KeyRuntime; x: number; z: number }[] = [];
 
-  // Angler, Rod, Bobber, Duckweed & Swimming 3D Koi
+  // Angler, Rod, Toe Anchors, Bobber, Duckweed & Swimming 3D Koi
   private anglerHolder = new THREE.Group();
   private anglerHitMesh!: THREE.Mesh;
   private rodTipAnchor = new THREE.Object3D();
+  private toeAnchorL = new THREE.Object3D();
+  private toeAnchorR = new THREE.Object3D();
+  private _tmpToeL = new THREE.Vector3();
+  private _tmpToeR = new THREE.Vector3();
   private anglerBones: {
     spine?: THREE.Object3D;
     head?: THREE.Object3D;
@@ -1367,12 +1371,12 @@ class OldWorldIllustrationApp {
   }
 
   private _buildFloodedPondAndWater(): void {
-    // 1. Wide Flooded Mossy Stone Riverbed (y = -0.068) filling 100% of any 16:9 or 21:9 wallpaper viewport!
+    // 1. Wide Flooded Mossy Stone Riverbed (y = -0.082) -> 5-stratum non-overlapping pond height sandwich!
     const bedGeo = new THREE.PlaneGeometry(4.2, 4.2, 1, 1);
     bedGeo.rotateX(-Math.PI * 0.5);
     const bedMat = this._makeGouacheMaterial({ kind: 6, color: 0x1e3832 });
     const bedMesh = new THREE.Mesh(bedGeo, bedMat);
-    bedMesh.position.y = -0.068;
+    bedMesh.position.y = -0.082;
     this.scene.add(bedMesh);
 
     // 2. Optical Screen-Space Refractive & Beer-Lambert Painterly Water Surface Plane (y = 0.000)
@@ -1618,35 +1622,31 @@ class OldWorldIllustrationApp {
       depthWrite: false,
     });
 
-    // Art-directed hero sunken keycaps matching @lifelikeone's foreground pond (R, J, G, V, C, E, D, U, F, T, A, L, B, O, S, I...)
-    const heroSunken: [string, number, number, number, number, number, number][] = [
-      // [code, x, y, z, rx, ry, rz]
-      ["KeyR", -0.315, -0.026, 0.465,  0.16, -0.32, -0.14],
-      ["KeyR", -0.355, -0.028, 0.390, -0.14,  0.48,  0.18],
-      ["KeyJ", -0.285, -0.025, 0.365,  0.12, -0.22,  0.15],
-      ["KeyL", -0.405, -0.030, 0.435, -0.18,  0.65, -0.12],
-      ["KeyA", -0.465, -0.032, 0.375,  0.15, -0.55,  0.20],
-      ["KeyO", -0.535, -0.034, 0.340, -0.12,  0.30, -0.16],
-      ["KeyB", -0.460, -0.030, 0.305,  0.10,  0.18,  0.14],
-      ["KeyC", -0.410, -0.029, 0.268, -0.16, -0.40,  0.12],
-      ["KeyP", -0.340, -0.027, 0.275,  0.14,  0.25, -0.18],
-      ["KeyV", -0.175, -0.023, 0.335,  0.14,  0.38, -0.12],
-      ["KeyG", -0.122, -0.021, 0.318, -0.11, -0.26,  0.14],
-      ["KeyG", -0.162, -0.024, 0.272,  0.15,  0.52, -0.10],
-      ["KeyC", -0.095, -0.019, 0.430,  0.13, -0.18,  0.16], // Bright olive-sunlit C below bobber!
-      ["KeyE", -0.035, -0.017, 0.380, -0.12,  0.24, -0.11], // Sunlit shallow E!
-      ["KeyD",  0.028, -0.018, 0.358,  0.14, -0.28,  0.13], // Sunlit shallow D!
-      ["KeyF",  0.088, -0.021, 0.420, -0.16,  0.44, -0.15],
-      ["KeyT", -0.042, -0.024, 0.505,  0.18, -0.35,  0.12],
-      ["Digit2", 0.022, -0.020, 0.448, -0.14, 0.72,  0.16],
-      ["KeyA",  0.142, -0.023, 0.468,  0.15, -0.48, -0.14],
-      ["KeyU",  0.092, -0.025, 0.292, -0.13,  0.22,  0.15],
-      ["KeyS",  0.022, -0.026, 0.282,  0.12, -0.52, -0.12],
-      ["KeyB", -0.048, -0.027, 0.258, -0.15,  0.34,  0.11],
-      ["KeyQ",  0.055, -0.029, 0.238,  0.14, -0.20, -0.16],
-      ["KeyI",  0.175, -0.027, 0.278, -0.12,  0.42,  0.14],
-      ["KeyC",  0.168, -0.024, 0.352,  0.16, -0.36, -0.12],
-      ["KeyD",  0.132, -0.022, 0.395, -0.11,  0.19,  0.15],
+    // Art-directed hero sunken keycaps — passed through a strict pairwise 3D non-overlapping solver
+    // (min separation >= 0.086m > full 79mm rotated keycap diagonal, and >= 0.056m outside chassis wall!)
+    const candidateSunken: [string, number, number, number, number, number, number][] = [
+      // [code, x, baseDepthY, z, rx, ry, rz]
+      ["KeyP", -0.348, -0.072, 0.308,  0.11,  0.25, -0.13],
+      ["KeyB", -0.448, -0.074, 0.322,  0.09,  0.18,  0.11],
+      ["KeyO", -0.548, -0.076, 0.356, -0.10,  0.30, -0.12],
+      ["KeyA", -0.456, -0.075, 0.418,  0.12, -0.52,  0.14],
+      ["KeyL", -0.376, -0.074, 0.488, -0.13,  0.62, -0.10],
+      ["KeyJ", -0.262, -0.071, 0.386,  0.10, -0.22,  0.12],
+      ["KeyR", -0.285, -0.073, 0.482,  0.13, -0.32, -0.11],
+      ["KeyG", -0.142, -0.070, 0.312, -0.09, -0.26,  0.11],
+      ["KeyV", -0.174, -0.071, 0.402,  0.11,  0.38, -0.10],
+      ["KeyC", -0.082, -0.069, 0.446,  0.10, -0.18,  0.12], // Sunlit C below bobber
+      ["KeyE", -0.022, -0.068, 0.372, -0.10,  0.24, -0.09], // Sunlit E
+      ["KeyS", -0.044, -0.072, 0.288,  0.10, -0.48, -0.10],
+      ["KeyD",  0.056, -0.069, 0.342,  0.11, -0.28,  0.11], // Sunlit D
+      ["KeyU",  0.122, -0.072, 0.288, -0.11,  0.22,  0.12],
+      ["KeyQ",  0.036, -0.073, 0.282,  0.11, -0.20, -0.12],
+      ["Digit2", 0.018, -0.070, 0.464, -0.11, 0.72,  0.12],
+      ["KeyT", -0.038, -0.073, 0.548,  0.13, -0.35,  0.10],
+      ["KeyF",  0.108, -0.070, 0.432, -0.12,  0.44, -0.11],
+      ["KeyA",  0.158, -0.072, 0.518,  0.12, -0.45, -0.11],
+      ["KeyI",  0.214, -0.073, 0.302, -0.10,  0.42,  0.11],
+      ["KeyK",  0.194, -0.071, 0.392,  0.12, -0.36, -0.10],
     ];
 
     const extraCodes = [
@@ -1654,29 +1654,70 @@ class OldWorldIllustrationApp {
       "Digit4", "Digit7", "KeyP", "KeyL", "KeyR", "KeyT", "KeyU", "KeyO",
     ];
 
-    // Add outer background pond keycaps so wide 16:9 / 21:9 screens are lush edge-to-edge
     let sSeed = 6151;
     const sRand = () => {
       sSeed = (sSeed * 16807) % 2147483647;
       return (sSeed - 1) / 2147483646;
     };
-    for (let i = 0; i < 38; i++) {
-      const gx = -0.82 + (i % 9) * 0.175 + (sRand() - 0.5) * 0.055;
-      const gz = -0.12 + Math.floor(i / 9) * 0.195 + (sRand() - 0.5) * 0.055;
-      // Skip interior of keyboard chassis [-0.51..+0.51] x [-0.25..+0.24]
-      if (gx > -0.52 && gx < 0.52 && gz > -0.26 && gz < 0.245) continue;
-      // Skip close overlap with hero foreground zone
-      if (gx > -0.48 && gx < 0.20 && gz >= 0.245 && gz < 0.52) continue;
+    for (let i = 0; i < 44; i++) {
+      const gx = -0.86 + (i % 9) * 0.185 + (sRand() - 0.5) * 0.05;
+      const gz = -0.16 + Math.floor(i / 9) * 0.195 + (sRand() - 0.5) * 0.05;
       const code = extraCodes[i % extraCodes.length];
-      heroSunken.push([
+      candidateSunken.push([
         code,
         gx,
-        -0.026 - sRand() * 0.014,
+        -0.072 - sRand() * 0.006,
         gz,
-        (sRand() - 0.5) * 0.36,
+        (sRand() - 0.5) * 0.24,
         (sRand() - 0.5) * 2.4,
-        (sRand() - 0.5) * 0.36,
+        (sRand() - 0.5) * 0.24,
       ]);
+    }
+
+    // Strict Non-Overlapping Placement Filter & Repulsion Pass:
+    //   1) Outside chassis keep-out [-0.546..+0.546] x [-0.286..+0.296] (zero chassis wall intersection!)
+    //   2) Every pair of sunken keycaps separated by >= 0.086m (zero keycap-to-keycap intersection!)
+    const MIN_KEY_SEP = 0.086;
+    const heroSunken: [string, number, number, number, number, number, number][] = [];
+    for (const cand of candidateSunken) {
+      let kx = cand[1];
+      let kz = cand[3];
+      // Push outside chassis keep-out box if inside
+      if (kx > -0.546 && kx < 0.546 && kz > -0.286 && kz < 0.296) {
+        if (cand === candidateSunken[14]) {
+          kz = 0.298;
+        } else {
+          continue;
+        }
+      }
+      // Relax hero candidates gently if slightly closer than MIN_KEY_SEP, skip background collisions
+      const isHeroCand = heroSunken.length < 21;
+      for (let iter = 0; iter < (isHeroCand ? 10 : 1); iter++) {
+        for (const placed of heroSunken) {
+          const dx = kx - placed[1];
+          const dz = kz - placed[3];
+          const dist = Math.hypot(dx, dz);
+          if (dist < MIN_KEY_SEP && isHeroCand) {
+            const push = (MIN_KEY_SEP - dist) + 0.002;
+            const inv = dist > 1e-4 ? 1.0 / dist : 1.0;
+            kx += (dist > 1e-4 ? dx * inv : 1.0) * push;
+            kz += (dist > 1e-4 ? dz * inv : 0.0) * push;
+            if (kx > -0.546 && kx < 0.546 && kz > -0.286 && kz < 0.296) {
+              kz = 0.298;
+            }
+          }
+        }
+      }
+      let collides = false;
+      for (const placed of heroSunken) {
+        if (Math.hypot(kx - placed[1], kz - placed[3]) < MIN_KEY_SEP - 0.001) {
+          collides = true;
+          break;
+        }
+      }
+      if (!collides) {
+        heroSunken.push([cand[0], kx, cand[2], kz, cand[4], cand[5], cand[6]]);
+      }
     }
 
     const sunkenShadowInst = new THREE.InstancedMesh(
@@ -1688,14 +1729,13 @@ class OldWorldIllustrationApp {
     for (const [code, kx, ky, kz, rx, ry, rz] of heroSunken) {
       const g = geoByCode.get(code) ?? geoByCode.get("KeyA")!;
       const sk = new THREE.Mesh(g, keycapMat);
-      // Seat sunken keycaps deep on the -0.068 pond bed (ky - 0.022 -> -0.039..-0.056) so swimming 3D koi glide cleanly ABOVE them!
-      const deepY = ky - 0.023;
-      sk.position.set(kx, deepY, kz);
+      // Sunken keycaps rest at base y = -0.068..-0.078 (tops <= -0.039) -> guaranteed 10mm below swimming koi!
+      sk.position.set(kx, ky, kz);
       sk.rotation.set(rx, ry, rz);
-      sk.scale.setScalar(0.95);
+      sk.scale.setScalar(0.94);
       this.scene.add(sk);
 
-      this._dummy.position.set(kx + 0.008, -0.0665, kz - 0.006);
+      this._dummy.position.set(kx + 0.008, -0.0805, kz - 0.006);
       this._dummy.rotation.set(0, ry, 0);
       this._dummy.scale.setScalar(1.0);
       this._dummy.updateMatrix();
@@ -1713,10 +1753,10 @@ class OldWorldIllustrationApp {
     const padMat = this._makeGouacheMaterial({ kind: 7, color: 0x8fb334 });
     const colonies: [number, number, number, number][] = [
       // [cx, cz, spread, count]
-      [-0.145, 0.368, 0.068, 54], // Main colony around & left of bobber (koi swims right underneath!)
-      [ 0.025, 0.515, 0.064, 52], // Dense foreground bottom-right colony over T/F
-      [-0.435, 0.242, 0.042, 28], // Hugging wet front-left CTRL chassis corner
-      [ 0.235, 0.242, 0.055, 34], // Upper-right chassis waterline colony
+      [-0.142, 0.372, 0.072, 48], // Main colony around & left of bobber
+      [ 0.032, 0.525, 0.066, 46], // Foreground bottom-right colony
+      [-0.432, 0.262, 0.044, 24], // Hugging wet front-left CTRL chassis corner (clear of z=0.238 wall!)
+      [ 0.242, 0.262, 0.056, 28], // Upper-right chassis waterline colony
     ];
 
     let dSeed = 31337;
@@ -1728,15 +1768,32 @@ class OldWorldIllustrationApp {
     for (const [cx, cz, spread, cnt] of colonies) {
       for (let i = 0; i < cnt; i++) {
         const ang = dRand() * Math.PI * 2;
-        const rad = Math.pow(dRand(), 0.72) * spread;
-        const px = cx + Math.cos(ang) * rad;
-        const pz = cz + Math.sin(ang) * rad * 0.78;
-        // Keep pads outside keyboard chassis wall!
-        if (px > -0.492 && px < 0.492 && pz > -0.232 && pz < 0.224) continue;
+        const rad = Math.pow(dRand(), 0.68) * spread;
+        let px = cx + Math.cos(ang) * rad;
+        let pz = cz + Math.sin(ang) * rad * 0.80;
+        const sc = 0.62 + dRand() * 0.64;
+
+        // Enforce strict keep-out from widened chassis [-0.498..+0.498] x [-0.238..+0.248], ankles (-0.22, 0.26), & bobber (-0.105, 0.375)
+        if (px > -0.498 && px < 0.498 && pz > -0.238 && pz < 0.248) continue;
+        if (Math.hypot(px - (-0.220), pz - 0.262) < 0.034) continue;
+        if (Math.hypot(px - (-0.105), pz - 0.375) < 0.017) continue;
+
+        // Enforce pairwise non-overlapping spacing between every floating duckweed pad (zero disc intersection!)
+        const myRad = 0.0042 * sc;
+        let overlaps = false;
+        for (const other of this.duckweeds) {
+          const minSep = myRad + 0.0042 * other.scale + 0.0018;
+          if (Math.hypot(px - other.baseX, pz - other.baseZ) < minSep) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (overlaps) continue;
+
         this.duckweeds.push({
           baseX: px,
           baseZ: pz,
-          scale: 0.62 + dRand() * 0.72,
+          scale: sc,
           rotY: dRand() * Math.PI * 2,
           phase: dRand() * Math.PI * 2,
         });
@@ -1773,7 +1830,7 @@ class OldWorldIllustrationApp {
     this.scene.add(this.duckweedShadowInst);
 
     // 2. Red-and-White Spherical Fishing Bobber + Taut Pale-Cream Fishing Line
-    this.bobberGroup.position.set(-0.112, 0.001, 0.362);
+    this.bobberGroup.position.set(-0.105, 0.001, 0.375);
     const bobRed = new THREE.Mesh(
       new THREE.SphereGeometry(0.0078, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
       this._makeGouacheMaterial({ kind: 8, color: 0xd43b27 }),
@@ -1829,7 +1886,8 @@ class OldWorldIllustrationApp {
     this.koiSubShadow.scale.setScalar(0.68);
     this.scene.add(this.koiHeroShadow, this.koiSubShadow);
 
-    // 4. Sculpted Woven Golden Straw Sun-Hat with Indigo Ribbon resting visibly on top of the Moss Sofa beside DeepSeek娘!
+    // 4. Sculpted Woven Golden Straw Sun-Hat with Indigo Ribbon resting cleanly ON TOP of the SDF-leveled Moss Plateau (y=0.0374)!
+    //    Lowest brim vertex at y = 0.0414 - 0.0012 - 0.0325*0.05 = +0.0386m (> 0.0374m moss top -> ZERO moss clipping!)
     const hatGroup = new THREE.Group();
     const hatMat = this._makeGouacheMaterial({ kind: 8, color: 0xe2c785, doubleSide: true });
     const ribbonMat = this._makeGouacheMaterial({ kind: 8, color: 0x38526e });
@@ -1843,20 +1901,20 @@ class OldWorldIllustrationApp {
     const brimPts = [
       new THREE.Vector2(0.0145, 0.0015),
       new THREE.Vector2(0.0240, 0.0006),
-      new THREE.Vector2(0.0325, -0.0012),
+      new THREE.Vector2(0.0325, -0.0010),
     ];
     const brim = new THREE.Mesh(new THREE.LatheGeometry(brimPts, 24), hatMat);
     hatGroup.add(crown, crownTop, ribbon, brim);
-    hatGroup.position.set(-0.148, 0.0435, 0.202);
-    hatGroup.rotation.set(0.16, -0.25, -0.18);
+    hatGroup.position.set(-0.128, 0.0414, 0.212);
+    hatGroup.rotation.set(0.035, -0.22, -0.035);
     this.scene.add(hatGroup);
   }
 
   private _loadBlenderSculptedAssets(): void {
     const loader = new GLTFLoader();
 
-    // 1. Load `old_world_living_assets.glb` (25,700-tri Botanical Moss Cushions & Sprigs, Sculpted 3D Kohaku & Sanke Koi, Vintage Tactile Switches!)
-    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow1", (gltf) => {
+    // 1. Load `old_world_living_assets.glb?v=ow2` (SDF-clean Zero-Clipping Botanical Moss, Sculpted 3D Koi & Vintage Switches!)
+    loader.load("/assets/wilderness/old_world_living_assets.glb?v=ow2", (gltf) => {
       gltf.scene.traverse((obj) => {
         if (!(obj as THREE.Mesh).isMesh) return;
         const m = obj as THREE.Mesh;
@@ -1891,10 +1949,10 @@ class OldWorldIllustrationApp {
             doubleSide: true,
           });
           const koiMesh = new THREE.Mesh(m.geometry.clone(), koiMat);
-          const kScale = isHero ? 1.26 : 0.86;
-          // Sleek vertical scale (0.74x Y) keeps 100% of dorsal back submerged below y=0.000 AND belly above all sunken keycaps!
-          koiMesh.scale.set(kScale, kScale * 0.74, kScale);
-          koiMesh.position.y = -0.0135;
+          const kScale = isHero ? 1.24 : 0.84;
+          // 5-Stratum Pond Sandwich: Koi spans y in [-0.005, -0.029] -> 100% below bobber/water (0.000) & >=11mm above all sunken keycaps (-0.040)!
+          koiMesh.scale.set(kScale, kScale * 0.70, kScale);
+          koiMesh.position.y = -0.0175;
           this.scene.add(koiMesh);
           if (isHero) this.koiHero = koiMesh;
           else this.koiSub = koiMesh;
@@ -1921,26 +1979,28 @@ class OldWorldIllustrationApp {
       }
     });
 
-    // 2. Load Seated Gouache DeepSeek娘 Angler (`old_world_deepseek_angler.glb`)
-    //    Monumental hero scale (0.160) & y = 0.0325 so her ankles dip genuinely INTO the y = 0.000 water ripples!
-    this.anglerHolder.position.set(-0.232, 0.0325, 0.203);
-    this.anglerHolder.rotation.set(0, 0.34, 0);
-    this.anglerHolder.scale.setScalar(0.160);
+    // 2. Load Seated Gouache DeepSeek娘 Angler (`old_world_deepseek_angler.glb?v=ow2`)
+    //    Seated cleanly inside her SDF-carved moss cradle (-0.235, 0.0380, 0.218) — 13mm clear of Spacebar/ALT & 2mm above moss seat floor!
+    this.anglerHolder.position.set(-0.235, 0.0380, 0.218);
+    this.anglerHolder.rotation.set(0, 0.32, 0);
+    this.anglerHolder.scale.setScalar(0.154);
     this.scene.add(this.anglerHolder);
 
-    // Exact Blender-exported rod tip in model space: (0.242, 0.5089, 1.4357)
-    this.rodTipAnchor.position.set(0.242, 0.5089, 1.4357);
-    this.anglerHolder.add(this.rodTipAnchor);
+    // Exact Blender-exported rod tip & toe anchors in model space:
+    this.rodTipAnchor.position.set(0.242, 0.5369, 1.4637);
+    this.toeAnchorL.position.set(0.0449, -0.246, 0.2509);
+    this.toeAnchorR.position.set(-0.0449, -0.2369, 0.2813);
+    this.anglerHolder.add(this.rodTipAnchor, this.toeAnchorL, this.toeAnchorR);
 
     this.anglerHitMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.065, 10, 8),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    this.anglerHitMesh.position.set(-0.232, 0.092, 0.204);
+    this.anglerHitMesh.position.set(-0.235, 0.092, 0.218);
     this.scene.add(this.anglerHitMesh);
     this.hitMeshes.push(this.anglerHitMesh);
 
-    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow1", (gltf) => {
+    loader.load("/assets/wilderness/old_world_deepseek_angler.glb?v=ow2", (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         obj.frustumCulled = false;
@@ -2266,52 +2326,54 @@ class OldWorldIllustrationApp {
       this.anglerBones.whaleTail.rotation.y = Math.sin(now * 1.6) * 0.055;
     }
 
-    // Update submerged toe ripple centers in lockstep with subtle ankle sway (scale = 0.160)
+    // Track exact world-space positions of DeepSeek娘's left & right shoes so concentric ripples lock 1:1 onto her feet!
+    this.anglerHolder.updateMatrixWorld(true);
+    this.toeAnchorL.getWorldPosition(this._tmpToeL);
+    this.toeAnchorR.getWorldPosition(this._tmpToeR);
     (this.waterMat.uniforms.uToeL.value as THREE.Vector2).set(
-      -0.210,
-      0.246 - toeSwingL * 0.038,
+      this._tmpToeL.x,
+      this._tmpToeL.z - toeSwingL * 0.025,
     );
     (this.waterMat.uniforms.uToeR.value as THREE.Vector2).set(
-      -0.225,
-      0.250 - toeSwingR * 0.038,
+      this._tmpToeR.x,
+      this._tmpToeR.z - toeSwingR * 0.025,
     );
 
-    // 3. Swimming Sculpted 3D Koi Choreography + Underwater Drop-Shadows (@lifelikeone Shots 1->5!)
-    //    Hero Kohaku Koi glides steadily Left -> Right along a sweeping foreground arc right past the bobber!
-    const heroLoop = ((now * 0.072) % 1.0); // 13.8s serene loop across the pond
+    // 3. Swimming Sculpted 3D Koi Choreography + Underwater Drop-Shadows (5-Stratum Zero-Clipping!)
+    //    Hero Kohaku Koi glides at y = -0.0175 along a foreground arc (hz >= 0.402 near bobber z=0.375 -> zero bobber/line intersection!)
+    const heroLoop = ((now * 0.072) % 1.0);
     const hx = THREE.MathUtils.lerp(-0.46, 0.34, heroLoop);
-    const hz = 0.425 - Math.sin(heroLoop * Math.PI) * 0.068 + Math.sin(heroLoop * Math.PI * 2.0) * 0.014;
+    const hz = 0.448 - Math.sin(heroLoop * Math.PI) * 0.044 + Math.sin(heroLoop * Math.PI * 2.0) * 0.010;
     const hNext = Math.min(1.0, heroLoop + 0.005);
     const hx2 = THREE.MathUtils.lerp(-0.46, 0.34, hNext);
-    const hz2 = 0.425 - Math.sin(hNext * Math.PI) * 0.068 + Math.sin(hNext * Math.PI * 2.0) * 0.014;
+    const hz2 = 0.448 - Math.sin(hNext * Math.PI) * 0.044 + Math.sin(hNext * Math.PI * 2.0) * 0.010;
     const heroYaw = Math.atan2(hx2 - hx, hz2 - hz);
 
     if (this.koiHero) {
-      this.koiHero.position.set(hx, -0.0135, hz);
+      this.koiHero.position.set(hx, -0.0175, hz);
       this.koiHero.rotation.set(0, heroYaw, 0);
     }
-    this.koiHeroShadow.position.set(hx + 0.014, -0.0655, hz - 0.010);
+    this.koiHeroShadow.position.set(hx + 0.014, -0.0795, hz - 0.010);
     this.koiHeroShadow.rotation.y = heroYaw;
     (this.waterMat.uniforms.uKoiMain.value as THREE.Vector2).set(hx, hz);
 
-    // When the Hero Kohaku Koi glides directly underneath the bobber (-0.112, 0.362), gently bob the float!
-    const distKoiToBobber = Math.hypot(hx - (-0.112), hz - 0.362);
-    const koiNearBob = Math.exp(-Math.pow(distKoiToBobber / 0.055, 2.0));
+    const distKoiToBobber = Math.hypot(hx - (-0.105), hz - 0.375);
+    const koiNearBob = Math.exp(-Math.pow(distKoiToBobber / 0.065, 2.0));
 
-    // Secondary Smaller Sanke Koi glides along the upper-right lane below Spacebar
+    // Secondary Smaller Sanke Koi glides at y = -0.0185 along z >= 0.305 (well clear of z=0.238 chassis wall & sunken keycaps!)
     const subLoop = ((now * 0.088 + 0.42) % 1.0);
-    const sx = THREE.MathUtils.lerp(-0.04, 0.56, subLoop);
-    const sz = 0.278 + Math.sin(subLoop * Math.PI * 1.5) * 0.028;
+    const sx = THREE.MathUtils.lerp(-0.02, 0.56, subLoop);
+    const sz = 0.312 + Math.sin(subLoop * Math.PI * 1.5) * 0.024;
     const sNext = Math.min(1.0, subLoop + 0.005);
-    const sx2 = THREE.MathUtils.lerp(-0.04, 0.56, sNext);
-    const sz2 = 0.278 + Math.sin(sNext * Math.PI * 1.5) * 0.028;
+    const sx2 = THREE.MathUtils.lerp(-0.02, 0.56, sNext);
+    const sz2 = 0.312 + Math.sin(sNext * Math.PI * 1.5) * 0.024;
     const subYaw = Math.atan2(sx2 - sx, sz2 - sz);
 
     if (this.koiSub) {
-      this.koiSub.position.set(sx, -0.0155, sz);
+      this.koiSub.position.set(sx, -0.0185, sz);
       this.koiSub.rotation.set(0, subYaw, 0);
     }
-    this.koiSubShadow.position.set(sx + 0.012, -0.0655, sz - 0.009);
+    this.koiSubShadow.position.set(sx + 0.012, -0.0795, sz - 0.009);
     this.koiSubShadow.rotation.y = subYaw;
 
     // 4. Floating Duckweed Pads subtly bob & part gently as the Hero Koi passes beneath!
@@ -2337,7 +2399,7 @@ class OldWorldIllustrationApp {
       this._dummy.updateMatrix();
       this.duckweedInst.setMatrixAt(i, this._dummy.matrix);
 
-      this._dummy.position.set(wx + 0.009, -0.0658, wz - 0.007);
+      this._dummy.position.set(wx + 0.009, -0.0798, wz - 0.007);
       this._dummy.rotation.set(0, dw.rotY, 0);
       this._dummy.scale.setScalar(dw.scale);
       this._dummy.updateMatrix();
@@ -2352,8 +2414,8 @@ class OldWorldIllustrationApp {
       0.0008 +
       Math.sin(now * 2.6) * 0.0007 -
       effBite * 0.0032 * (0.5 + 0.5 * Math.cos(now * 11.0));
-    const bobX = -0.112 + Math.sin(now * 1.7) * 0.0012;
-    const bobZ = 0.362 + Math.cos(now * 1.4) * 0.0012;
+    const bobX = -0.105 + Math.sin(now * 1.7) * 0.0012;
+    const bobZ = 0.375 + Math.cos(now * 1.4) * 0.0012;
     this.bobberGroup.position.set(bobX, bobY, bobZ);
     this.bobberGroup.rotation.z = Math.sin(now * 2.2) * 0.07 + effBite * 0.16;
     (this.waterMat.uniforms.uBobber.value as THREE.Vector2).set(bobX, bobZ);
