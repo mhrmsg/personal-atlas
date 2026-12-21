@@ -33,7 +33,8 @@ export default defineConfig({
           const normalized = id.replace(/\\/g, "/");
           if (
             normalized.includes("/node_modules/three/") &&
-            !normalized.includes("GLTFLoader")
+            !normalized.includes("GLTFLoader") &&
+            !normalized.includes("meshopt_decoder")
           ) {
             return "three";
           }

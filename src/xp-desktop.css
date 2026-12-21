@@ -167,7 +167,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: url("/assets/wilderness/monitor/smudges.jpg") center / cover no-repeat;
+  background: url("/assets/wilderness/monitor/smudges.webp") center / cover no-repeat;
   mix-blend-mode: screen;
   opacity: 0.11;
 }

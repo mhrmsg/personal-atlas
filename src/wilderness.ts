@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { smooth } from "./motion";
 import type { XpMascotStage3D } from "./xp-mascots-3d";
 
@@ -23,6 +25,8 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
  */
 
 const DESK_RADIUS = 14.2;
+export const MILLENNIUM_SCENE_GLB_URL =
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively3";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4194;
@@ -609,7 +613,15 @@ const FOREST_GROUND_VERT = /* glsl */ `
     vUv = uv;
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWorldPos = wp.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
+    // Exact inverse-transpose world normal under KHR_mesh_quantization non-uniform scale!
+    vec3 mc0 = modelMatrix[0].xyz;
+    vec3 mc1 = modelMatrix[1].xyz;
+    vec3 mc2 = modelMatrix[2].xyz;
+    vNormalW = normalize(
+      mc0 * (normal.x / max(1e-8, dot(mc0, mc0))) +
+      mc1 * (normal.y / max(1e-8, dot(mc1, mc1))) +
+      mc2 * (normal.z / max(1e-8, dot(mc2, mc2)))
+    );
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -898,6 +910,44 @@ const COFFEE_STEAM_FRAG = /* glsl */ `
   }
 `;
 
+// GPU-Driven Woodland Pollen & Moonlit Bioluminescent Firefly Shader (Zero Per-Frame CPU Buffer Uploads!)
+const POLLEN_VERT = /* glsl */ `
+  attribute float aSeed;
+  uniform float uTime;
+  uniform float uNight;
+  uniform float uPointScale;
+  varying float vTwinkle;
+
+  void main() {
+    vec3 p = position;
+    float phase = aSeed * 62.8318;
+    float riseRate = mix(0.018, 0.008, uNight);
+    p.y = -0.58 + mod((p.y + 0.58) + uTime * riseRate + sin(uTime * 1.2 + phase) * 0.025 * uNight, 2.53);
+    p.x += sin(uTime * 0.55 + phase) * 0.042;
+    p.z += cos(uTime * 0.48 + phase * 0.7) * 0.038;
+
+    vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+    float worldSize = mix(0.017, 0.032, uNight) * (0.76 + 0.48 * fract(aSeed * 17.3));
+    gl_PointSize = clamp(worldSize * uPointScale / max(0.25, -mvPos.z), 1.5, 28.0);
+    vTwinkle = mix(0.88, 0.52 + 0.48 * sin(uTime * 2.4 + phase), uNight);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const POLLEN_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying float vTwinkle;
+
+  void main() {
+    vec2 d = gl_PointCoord - vec2(0.5);
+    float r = length(d);
+    if (r > 0.5) discard;
+    float soft = smoothstep(0.5, 0.08, r);
+    gl_FragColor = vec4(uColor, soft * uOpacity * vTwinkle);
+  }
+`;
+
 // ============================================================================
 // SwitchLab × Clicks 82-Key 75% Custom CNC 3D Mechanical Keyboard Subsystem
 // ============================================================================
@@ -1077,7 +1127,8 @@ const TYPING_VERSES = [
 
 interface KeyRuntime {
   def: KeyDef;
-  mesh: THREE.Mesh;
+  cx: number;
+  rowZ: number;
   restY: number;
   travel: number;
   vel: number;
@@ -1089,7 +1140,7 @@ interface KeyRuntime {
 class SwitchLabKeyboard3D {
   root = new THREE.Group();
   deckTiltGroup = new THREE.Group();
-  keyMeshes: THREE.Mesh[] = [];
+  keycapsBatchMesh!: THREE.Mesh;
 
   switchProfile: MechSwitchProfile = "oilking";
   colorwayIdx = 0;
@@ -1098,7 +1149,7 @@ class SwitchLabKeyboard3D {
   private keys: KeyRuntime[] = [];
   private keyByCode = new Map<string, KeyRuntime>();
   private keyByChar = new Map<string, KeyRuntime>();
-  private keyByMesh = new Map<THREE.Object3D, KeyRuntime>();
+  private keyTravels = new Float32Array(84);
 
   private caseTopMat!: THREE.MeshStandardMaterial;
   private caseBotMat!: THREE.MeshStandardMaterial;
@@ -1183,35 +1234,29 @@ class SwitchLabKeyboard3D {
     botMesh.position.set(0, -0.006, 0);
     this.deckTiltGroup.add(botMesh);
 
-    // Upper CNC frame bezel (4 thick sculpted walls framing the recessed brushed aluminum plate!)
+    // Upper CNC frame bezel (4 thick sculpted walls merged into 1 draw call!)
     const rimT = 0.014;
     const frameH = 0.013;
     const innerW = boardW - rimT * 2;
     const innerD = boardD - rimT * 2;
 
-    const topBar = new THREE.Mesh(
-      this._regGeo(new THREE.BoxGeometry(boardW, frameH, rimT)),
-      this.caseTopMat,
-    );
-    topBar.position.set(0, 0.006, -boardD * 0.5 + rimT * 0.5);
+    const topBarGeo = new THREE.BoxGeometry(boardW, frameH, rimT);
+    topBarGeo.translate(0, 0.006, -boardD * 0.5 + rimT * 0.5);
+    const botBarGeo = new THREE.BoxGeometry(boardW, frameH, rimT);
+    botBarGeo.translate(0, 0.006, boardD * 0.5 - rimT * 0.5);
+    const leftBarGeo = new THREE.BoxGeometry(rimT, frameH, innerD);
+    leftBarGeo.translate(-boardW * 0.5 + rimT * 0.5, 0.006, 0);
+    const rightBarGeo = new THREE.BoxGeometry(rimT, frameH, innerD);
+    rightBarGeo.translate(boardW * 0.5 - rimT * 0.5, 0.006, 0);
 
-    const botBar = new THREE.Mesh(
-      this._regGeo(new THREE.BoxGeometry(boardW, frameH, rimT)),
-      this.caseTopMat,
+    const frameMergedGeo = this._regGeo(
+      mergeGeometries([topBarGeo, botBarGeo, leftBarGeo, rightBarGeo], false)!,
     );
-    botBar.position.set(0, 0.006, boardD * 0.5 - rimT * 0.5);
-
-    const leftBar = new THREE.Mesh(
-      this._regGeo(new THREE.BoxGeometry(rimT, frameH, innerD)),
-      this.caseTopMat,
-    );
-    leftBar.position.set(-boardW * 0.5 + rimT * 0.5, 0.006, 0);
-
-    const rightBar = new THREE.Mesh(
-      this._regGeo(new THREE.BoxGeometry(rimT, frameH, innerD)),
-      this.caseTopMat,
-    );
-    rightBar.position.set(boardW * 0.5 - rimT * 0.5, 0.006, 0);
+    topBarGeo.dispose();
+    botBarGeo.dispose();
+    leftBarGeo.dispose();
+    rightBarGeo.dispose();
+    const frameBezelMesh = new THREE.Mesh(frameMergedGeo, this.caseTopMat);
 
     // Recessed Brushed Aluminum Switch Plate
     const plateMesh = new THREE.Mesh(
@@ -1238,9 +1283,9 @@ class SwitchLabKeyboard3D {
     this.activeGlowMesh.rotation.x = -Math.PI * 0.5;
     this.activeGlowMesh.position.set(0, 0.0046, 0);
 
-    this.deckTiltGroup.add(topBar, botBar, leftBar, rightBar, plateMesh, this.activeGlowMesh);
+    this.deckTiltGroup.add(frameBezelMesh, plateMesh, this.activeGlowMesh);
 
-    // Custom Coiled USB + Chrome GX16 Aviator Connector on the Oak Desk behind the keyboard!
+    // Custom Coiled USB + Chrome GX16 Aviator Connector on the Oak Desk behind the keyboard (16 rings merged into 1 draw call!)
     const coilMat = this._regMat(
       new THREE.MeshStandardMaterial({ color: 0xd8d2c5, roughness: 0.52 }),
     );
@@ -1249,15 +1294,19 @@ class SwitchLabKeyboard3D {
     );
     const coilGroup = new THREE.Group();
     coilGroup.position.set(-0.08, 0.009, -boardD * 0.5 - 0.028);
+    const baseRingGeo = new THREE.TorusGeometry(0.0075, 0.0022, 8, 16);
+    baseRingGeo.rotateY(Math.PI * 0.5);
+    const ringParts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 16; i++) {
-      const ring = new THREE.Mesh(
-        this._regGeo(new THREE.TorusGeometry(0.0075, 0.0022, 8, 16)),
-        coilMat,
-      );
-      ring.rotation.y = Math.PI * 0.5;
-      ring.position.x = i * 0.0046;
-      coilGroup.add(ring);
+      const part = baseRingGeo.clone();
+      part.translate(i * 0.0046, 0, 0);
+      ringParts.push(part);
     }
+    baseRingGeo.dispose();
+    const mergedCoilGeo = this._regGeo(mergeGeometries(ringParts, false)!);
+    ringParts.forEach((g) => g.dispose());
+    coilGroup.add(new THREE.Mesh(mergedCoilGeo, coilMat));
+
     const gx16 = new THREE.Mesh(
       this._regGeo(new THREE.CylinderGeometry(0.0052, 0.0052, 0.028, 14)),
       chromeMat,
@@ -1357,8 +1406,10 @@ class SwitchLabKeyboard3D {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    const keyIdxArr = new Float32Array(pos.length / 3).fill(cellIdx);
+    geo.setAttribute("aKeyIdx", new THREE.Float32BufferAttribute(keyIdxArr, 1));
     geo.computeVertexNormals();
-    return this._regGeo(geo);
+    return geo;
   }
 
   private _buildSculptedKeysAndSwitches(): void {
@@ -1384,6 +1435,20 @@ class SwitchLabKeyboard3D {
         metalness: 0.04,
       }),
     );
+    // Batch all 82 sculpted Cherry keycaps into 1 single draw call with GPU per-key 3.8mm spring depression (`uKeyTravel[84]`)!
+    this.keycapMat.customProgramCacheKey = () => "switchlab-batched-keycaps-v1";
+    this.keycapMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uKeyTravel = { value: this.keyTravels };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute float aKeyIdx;\nuniform float uKeyTravel[84];",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nint kIdx = int(aKeyIdx + 0.5);\ntransformed.y -= uKeyTravel[kIdx];",
+        );
+    };
 
     // Count total keys for 1-draw-call InstancedMesh MX Switch Housings underneath!
     const totalKeys = KEYBOARD_ROWS.reduce((acc, r) => acc + r.length, 0);
@@ -1393,6 +1458,7 @@ class SwitchLabKeyboard3D {
     );
     const swInst = new THREE.InstancedMesh(swHousingGeo, swMat, totalKeys);
     const dummy = new THREE.Object3D();
+    const keyParts: THREE.BufferGeometry[] = [];
 
     let cellIdx = 0;
     KEYBOARD_ROWS.forEach((row, rIdx) => {
@@ -1410,6 +1476,7 @@ class SwitchLabKeyboard3D {
         dummy.updateMatrix();
         swInst.setMatrixAt(cellIdx, dummy.matrix);
 
+        const restY = 0.0068;
         const geo = this._createSculptedKeycapGeo(
           kw,
           kd,
@@ -1418,12 +1485,8 @@ class SwitchLabKeyboard3D {
           kDef.kind === "space",
           cellIdx,
         );
-        const mesh = new THREE.Mesh(geo, this.keycapMat);
-        const restY = 0.0068;
-        mesh.position.set(cx, restY, rowZ);
-        mesh.name = `MechKey_${kDef.code}`;
-        this.deckTiltGroup.add(mesh);
-        this.keyMeshes.push(mesh);
+        geo.translate(cx, restY, rowZ);
+        keyParts.push(geo);
 
         const pitchSeed = Math.max(
           0,
@@ -1431,7 +1494,8 @@ class SwitchLabKeyboard3D {
         );
         const rt: KeyRuntime = {
           def: kDef,
-          mesh,
+          cx,
+          rowZ,
           restY,
           travel: 0,
           vel: 0,
@@ -1444,12 +1508,19 @@ class SwitchLabKeyboard3D {
         if (kDef.char) {
           this.keyByChar.set(kDef.char, rt);
         }
-        this.keyByMesh.set(mesh, rt);
 
         curU += kDef.u + (kDef.gapAfter ?? 0);
         cellIdx++;
       });
     });
+
+    const mergedKeysGeo = this._regGeo(mergeGeometries(keyParts, false)!);
+    keyParts.forEach((g) => g.dispose());
+    mergedKeysGeo.computeBoundingBox();
+    mergedKeysGeo.computeBoundingSphere();
+    this.keycapsBatchMesh = new THREE.Mesh(mergedKeysGeo, this.keycapMat);
+    this.keycapsBatchMesh.name = "MechKeycaps_Batch82";
+    this.deckTiltGroup.add(this.keycapsBatchMesh);
 
     swInst.instanceMatrix.needsUpdate = true;
     this.deckTiltGroup.add(swInst);
@@ -1536,7 +1607,7 @@ class SwitchLabKeyboard3D {
   }
 
   private _flashKeyGlow(k: KeyRuntime): void {
-    this.activeGlowMesh.position.set(k.mesh.position.x, 0.0048, k.mesh.position.z);
+    this.activeGlowMesh.position.set(k.cx, 0.0048, k.rowZ);
     this.activeGlowMesh.scale.set(k.def.u, 1, 1);
     this.activeGlowMat.color.setHex(
       this.switchProfile === "mxblue"
@@ -1638,8 +1709,12 @@ class SwitchLabKeyboard3D {
     });
   }
 
-  clickKeyMesh(obj: THREE.Object3D): boolean {
-    const k = this.keyByMesh.get(obj);
+  hasKeyAtIndex(keyIdx: number): boolean {
+    return keyIdx >= 0 && keyIdx < this.keys.length;
+  }
+
+  clickKeyByIndex(keyIdx: number): boolean {
+    const k = this.keys[keyIdx];
     if (!k) return false;
 
     if (this.autoTyping) {
@@ -1790,15 +1865,20 @@ class SwitchLabKeyboard3D {
       }
     }
 
-    // 144Hz Per-Key MX Spring Physics (3.8mm max travel, crisp rebound!)
+    // 144Hz Per-Key MX Spring Physics (3.8mm max travel, crisp rebound; zero work on sleeping keys!)
     const MAX_TRAVEL = 0.0038;
     for (let i = 0; i < this.keys.length; i++) {
       const k = this.keys[i];
+      if (!k.held && k.travel === 0 && k.vel === 0) continue;
       const target = k.held ? MAX_TRAVEL : 0.0;
       const force = (target - k.travel) * 460.0 - k.vel * 30.0;
       k.vel += force * dt;
       k.travel = THREE.MathUtils.clamp(k.travel + k.vel * dt, 0.0, MAX_TRAVEL);
-      k.mesh.position.y = k.restY - k.travel;
+      if (!k.held && k.travel < 1e-5 && Math.abs(k.vel) < 1e-4) {
+        k.travel = 0;
+        k.vel = 0;
+      }
+      this.keyTravels[i] = k.travel;
     }
 
     if (this.activeGlowAlpha > 0) {
@@ -1867,8 +1947,10 @@ export class WildernessStage {
 
   private onReady?: () => void;
   private onInteract?: (notice: WildernessInteractionNotice) => void;
+  private onProgress?: (fraction: number) => void;
   private composer: WoodlandPostComposer;
   private mechKeyboard!: SwitchLabKeyboard3D;
+  private needsShaderWarmup = false;
 
   private width = 1280;
   private height = 720;
@@ -1887,7 +1969,7 @@ export class WildernessStage {
   private pointerDirty = false;
   private hotspots: InteractiveHotspot[] = [];
   private hoveredHotspot: InteractiveHotspot | null = null;
-  private hoveredKeyMesh: THREE.Object3D | null = null;
+  private hoveredKeyIdx = -1;
 
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
@@ -1908,6 +1990,8 @@ export class WildernessStage {
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
   private foliageSwayNodes: FoliageSwayItem[] = [];
+  private foliageInstMeshes: THREE.InstancedMesh[] = [];
+  private foliageWindTimeUniform = { value: 0 };
   private butterflies: ButterflyActor[] = [];
   private herons: HeronActor[] = [];
   private chairSeatObj: THREE.Object3D | null = null;
@@ -1916,13 +2000,15 @@ export class WildernessStage {
 
   private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
-  private dustMat!: THREE.PointsMaterial;
-  private dustPositions!: Float32Array;
+  private dustMat!: THREE.ShaderMaterial;
 
   // Akella #6F9BE4 luminous summer sky-mist haze by day -> serene moonlit indigo at night!
   private readonly dayFogLinear = new THREE.Color().setRGB(0.32, 0.56, 0.84);
   private readonly nightFogLinear = new THREE.Color().setRGB(0.018, 0.044, 0.085);
   private readonly curFogLinear = new THREE.Color().setRGB(0.32, 0.56, 0.84);
+  private readonly nightSunColor = new THREE.Color(0x6e9bc4);
+  private readonly nightFireflyColor = new THREE.Color(0xc8ff68);
+  private readonly workColor = new THREE.Color();
 
   private _onKeyDownBound?: (e: KeyboardEvent) => void;
   private _onKeyUpBound?: (e: KeyboardEvent) => void;
@@ -1962,9 +2048,11 @@ export class WildernessStage {
     maxSamples = 4,
     onReady?: () => void,
     onInteract?: (notice: WildernessInteractionNotice) => void,
+    onProgress?: (fraction: number) => void,
   ) {
     this.onReady = onReady;
     this.onInteract = onInteract;
+    this.onProgress = onProgress;
     this.composer = new WoodlandPostComposer(maxSamples);
 
     this.scene.background = this.curFogLinear.clone();
@@ -2326,7 +2414,8 @@ export class WildernessStage {
 
     const indexAttr = geo.getIndex();
     const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(pos.count / 3);
-    if (triCount <= 0) return;
+    // Fast 0ms exit when already stripped offline by `scripts/clean-millennium-glb.mjs` (`2544 -> 2112` tris)
+    if (triCount <= 2120) return;
 
     const parent = new Int32Array(triCount);
     for (let i = 0; i < triCount; i++) parent[i] = i;
@@ -2506,13 +2595,16 @@ export class WildernessStage {
   private _loadWoodlandClearingSceneGlb(): void {
     if (typeof window === "undefined") return;
     this.assetLoaded = false;
+    this.onProgress?.(0.04);
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(
-      "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively2",
+      MILLENNIUM_SCENE_GLB_URL,
       (gltf) => {
         const root = gltf.scene;
         let swayIdx = 0;
         const sharedBakedShaders = new Map<string, THREE.ShaderMaterial>();
+        const foliageTopRoots = new Set<THREE.Object3D>();
 
         root.traverse((obj) => {
           const nm = obj.name;
@@ -2521,6 +2613,13 @@ export class WildernessStage {
           if (nm.includes("Prop_Keyboard")) {
             obj.visible = false;
             return;
+          }
+
+          if (nm.startsWith("Foliage_BroadleafOak_")) {
+            obj.position.y -= 0.30;
+          }
+          if (nm.startsWith("Foliage_")) {
+            foliageTopRoots.add(obj);
           }
 
           if ((obj as THREE.Mesh).isMesh) {
@@ -2604,25 +2703,6 @@ export class WildernessStage {
             }
           }
 
-          if (nm.startsWith("Foliage_BroadleafOak_")) {
-            obj.position.y -= 0.30;
-          }
-
-          if (nm.startsWith("Foliage_")) {
-            const isSmall =
-              nm.includes("Fern") || nm.includes("Grass") || nm.includes("Shrub");
-            this.foliageSwayNodes.push({
-              obj,
-              rx: obj.rotation.x,
-              ry: obj.rotation.y,
-              rz: obj.rotation.z,
-              amp: isSmall ? 0.025 : 0.010,
-              freq: isSmall ? 1.25 : 0.68,
-              phase: swayIdx * 1.37,
-            });
-            swayIdx++;
-          }
-
           if (nm.includes("Env_chair_seat")) {
             this.chairSeatObj = obj;
           } else if (nm.includes("second_hand")) {
@@ -2683,15 +2763,146 @@ export class WildernessStage {
           }
         });
 
+        // Batch all 80 repeated `Foliage_*` oak trees, shrubs, ferns & grass clumps (108 meshes)
+        // into 18 GPU-wind-animated `THREE.InstancedMesh` draw calls (-90 draw calls/frame & 0 CPU sway loop!)
+        root.updateMatrixWorld(true);
+        interface FoliageBatchBucket {
+          geo: THREE.BufferGeometry;
+          mat: THREE.Material;
+          isSmall: boolean;
+          matrices: THREE.Matrix4[];
+          sourceMeshes: THREE.Mesh[];
+          ownerRoots: Set<THREE.Object3D>;
+        }
+        const buckets = new Map<string, FoliageBatchBucket>();
+        for (const fRoot of foliageTopRoots) {
+          const rName = fRoot.name;
+          const isSmall =
+            rName.includes("Fern") || rName.includes("Grass") || rName.includes("Shrub");
+          fRoot.traverse((child) => {
+            if (!(child as THREE.Mesh).isMesh || Array.isArray((child as THREE.Mesh).material)) {
+              return;
+            }
+            const m = child as THREE.Mesh;
+            const mat = m.material as THREE.Material;
+            const key = `${m.geometry.uuid}::${mat.uuid}::${isSmall ? "s" : "t"}`;
+            let bucket = buckets.get(key);
+            if (!bucket) {
+              bucket = {
+                geo: m.geometry,
+                mat,
+                isSmall,
+                matrices: [],
+                sourceMeshes: [],
+                ownerRoots: new Set(),
+              };
+              buckets.set(key, bucket);
+            }
+            bucket.matrices.push(m.matrixWorld.clone());
+            bucket.sourceMeshes.push(m);
+            bucket.ownerRoots.add(fRoot);
+          });
+        }
+
+        const instancedRoots = new Set<THREE.Object3D>();
+        const windMatCache = new Map<string, THREE.Material>();
+        for (const [, bucket] of buckets) {
+          if (bucket.matrices.length < 2) {
+            for (const fRoot of bucket.ownerRoots) {
+              this.foliageSwayNodes.push({
+                obj: fRoot,
+                rx: fRoot.rotation.x,
+                ry: fRoot.rotation.y,
+                rz: fRoot.rotation.z,
+                amp: bucket.isSmall ? 0.025 : 0.010,
+                freq: bucket.isSmall ? 1.25 : 0.68,
+                phase: swayIdx * 1.37,
+              });
+              swayIdx++;
+            }
+            continue;
+          }
+
+          const matKey = `${bucket.mat.uuid}::${bucket.isSmall ? "small" : "tree"}`;
+          let swayMat = windMatCache.get(matKey);
+          if (!swayMat) {
+            const cloned = this._regMat(bucket.mat.clone());
+            const amp = bucket.isSmall ? 0.024 : 0.015;
+            const freq = bucket.isSmall ? 1.32 : 0.68;
+            const heightScale = bucket.isSmall ? 1.15 : 0.32;
+            const timeUni = this.foliageWindTimeUniform;
+            cloned.customProgramCacheKey = () =>
+              `woodland-inst-wind-${bucket.isSmall ? "sm" : "tr"}-${cloned.type}`;
+            cloned.onBeforeCompile = (shader) => {
+              shader.uniforms.uFoliageTime = timeUni;
+              shader.vertexShader =
+                "uniform float uFoliageTime;\n" +
+                shader.vertexShader.replace(
+                  "#include <project_vertex>",
+                  `
+                  vec4 mvPosition = vec4( transformed, 1.0 );
+                  #ifdef USE_BATCHING
+                    mvPosition = batchingMatrix * mvPosition;
+                  #endif
+                  #ifdef USE_INSTANCING
+                    mvPosition = instanceMatrix * mvPosition;
+                    float fPhase = instanceMatrix[3].x * 1.9 + instanceMatrix[3].z * 2.3;
+                    float swayH = clamp((mvPosition.y + 0.76) * ${heightScale.toFixed(2)}, 0.0, 1.65);
+                    mvPosition.x += sin(uFoliageTime * ${freq.toFixed(2)} + fPhase) * ${amp.toFixed(4)} * swayH;
+                    mvPosition.z += cos(uFoliageTime * ${(freq * 0.78).toFixed(2)} + fPhase * 1.3) * ${(amp * 0.65).toFixed(4)} * swayH;
+                  #endif
+                  mvPosition = modelViewMatrix * mvPosition;
+                  gl_Position = projectionMatrix * mvPosition;
+                  `,
+                );
+            };
+            swayMat = cloned;
+            windMatCache.set(matKey, swayMat);
+          }
+
+          const inst = new THREE.InstancedMesh(
+            bucket.geo,
+            swayMat,
+            bucket.matrices.length,
+          );
+          for (let i = 0; i < bucket.matrices.length; i++) {
+            inst.setMatrixAt(i, bucket.matrices[i]);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          inst.frustumCulled = false;
+          this.scene.add(inst);
+          this.foliageInstMeshes.push(inst);
+
+          for (const sm of bucket.sourceMeshes) sm.visible = false;
+          for (const r of bucket.ownerRoots) instancedRoots.add(r);
+        }
+
+        for (const r of instancedRoots) {
+          let allHidden = true;
+          r.traverse((ch) => {
+            if ((ch as THREE.Mesh).isMesh && ch.visible) allHidden = false;
+          });
+          if (allHidden && r.parent) {
+            r.parent.remove(r);
+          }
+        }
+
         this.scene.add(root);
         this.assetLoaded = true;
+        this.needsShaderWarmup = true;
         this._applyMoodToEnvironment();
+        this.onProgress?.(1.0);
         this.onReady?.();
       },
-      undefined,
+      (ev) => {
+        const expectedBytes = ev.total > 0 ? ev.total : 3_365_000;
+        const frac = THREE.MathUtils.clamp(ev.loaded / expectedBytes, 0.04, 0.96);
+        this.onProgress?.(frac);
+      },
       (err) => {
         console.warn("Failed to load millennium_dreamcore_scene.glb", err);
         this.assetLoaded = true;
+        this.onProgress?.(1.0);
         this.onReady?.();
       },
     );
@@ -2735,23 +2946,32 @@ export class WildernessStage {
     }
 
     const count = 96;
-    this.dustPositions = new Float32Array(count * 3);
+    const dustPositions = new Float32Array(count * 3);
+    const dustSeeds = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      this.dustPositions[i * 3] = -3.4 + Math.random() * 6.8;
-      this.dustPositions[i * 3 + 1] = -0.58 + Math.random() * 2.55;
-      this.dustPositions[i * 3 + 2] = -2.8 + Math.random() * 4.8;
+      dustPositions[i * 3] = -3.4 + Math.random() * 6.8;
+      dustPositions[i * 3 + 1] = -0.58 + Math.random() * 2.53;
+      dustPositions[i * 3 + 2] = -2.8 + Math.random() * 4.8;
+      dustSeeds[i] = Math.random();
     }
     const dustGeo = this._regGeo(new THREE.BufferGeometry());
     dustGeo.setAttribute(
       "position",
-      new THREE.BufferAttribute(this.dustPositions, 3),
+      new THREE.BufferAttribute(dustPositions, 3),
     );
+    dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeeds, 1));
     this.dustMat = this._regMat(
-      new THREE.PointsMaterial({
-        color: 0xfff6c8,
-        size: 0.018,
+      new THREE.ShaderMaterial({
+        vertexShader: POLLEN_VERT,
+        fragmentShader: POLLEN_FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uNight: { value: 0 },
+          uPointScale: { value: 360 },
+          uColor: { value: new THREE.Color(0xfff6c8) },
+          uOpacity: { value: 0.54 },
+        },
         transparent: true,
-        opacity: 0.52,
         depthWrite: false,
         blending: THREE.CustomBlending,
         blendEquation: THREE.AddEquation,
@@ -2762,6 +2982,7 @@ export class WildernessStage {
       }),
     );
     this.dustPoints = new THREE.Points(dustGeo, this.dustMat);
+    this.dustPoints.frustumCulled = false;
     this.scene.add(this.dustPoints);
   }
 
@@ -2803,11 +3024,14 @@ export class WildernessStage {
     for (const hr of this.herons) hr.root.visible = dayVis;
 
     if (this.dustMat) {
-      this.dustMat.color
-        .setHex(0xfff6c8)
-        .lerp(new THREE.Color(0xc8ff68), this.nightBlend);
-      this.dustMat.size = THREE.MathUtils.lerp(0.017, 0.032, this.nightBlend);
-      this.dustMat.opacity = THREE.MathUtils.lerp(0.50, 0.86, this.nightBlend);
+      this.workColor.setHex(0xfff6c8).lerp(this.nightFireflyColor, this.nightBlend);
+      (this.dustMat.uniforms.uColor.value as THREE.Color).copy(this.workColor);
+      this.dustMat.uniforms.uNight.value = this.nightBlend;
+      this.dustMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+        0.52,
+        0.88,
+        this.nightBlend,
+      );
     }
   }
 
@@ -2860,6 +3084,11 @@ export class WildernessStage {
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.composer.resize(this.width, this.height, dpr);
+    if (this.dustMat) {
+      this.dustMat.uniforms.uPointScale.value =
+        (this.height * this.dpr * 0.5) /
+        Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    }
   }
 
   toggleMood(): boolean {
@@ -2927,7 +3156,7 @@ export class WildernessStage {
 
   onPointerLeave(): void {
     this.hoveredHotspot = null;
-    this.hoveredKeyMesh = null;
+    this.hoveredKeyIdx = -1;
     this.hoveredInteractive = false;
   }
 
@@ -2936,8 +3165,8 @@ export class WildernessStage {
     this._raycastProps();
 
     // 1. Direct click on any of the 82 3D mechanical keycaps -> depresses keycap, plays switch sound & types live on the XP screen!
-    if (this.hoveredKeyMesh) {
-      if (this.mechKeyboard.clickKeyMesh(this.hoveredKeyMesh)) {
+    if (this.hoveredKeyIdx >= 0) {
+      if (this.mechKeyboard.clickKeyByIndex(this.hoveredKeyIdx)) {
         if (this.targetWalk < 0.36) {
           this.targetWalk = 0.52; // Bring both monitor screen & 3D keyboard into clear linkage view!
         }
@@ -3021,18 +3250,21 @@ export class WildernessStage {
     if (typeof window === "undefined") return;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // Priority 1: Check 82 individual 3D sculpted keycaps
-    const keyHits = this.raycaster.intersectObjects(
-      this.mechKeyboard.keyMeshes,
+    // Priority 1: O(1) faceIndex hit-test against single 82-keycap batched mesh (10 triangles per keycap)
+    const keyHits = this.raycaster.intersectObject(
+      this.mechKeyboard.keycapsBatchMesh,
       false,
     );
-    if (keyHits.length > 0) {
-      this.hoveredKeyMesh = keyHits[0].object;
-      this.hoveredHotspot = null;
-      this.hoveredInteractive = true;
-      return;
+    if (keyHits.length > 0 && keyHits[0].faceIndex != null) {
+      const kIdx = Math.floor(keyHits[0].faceIndex / 10);
+      if (this.mechKeyboard.hasKeyAtIndex(kIdx)) {
+        this.hoveredKeyIdx = kIdx;
+        this.hoveredHotspot = null;
+        this.hoveredInteractive = true;
+        return;
+      }
     }
-    this.hoveredKeyMesh = null;
+    this.hoveredKeyIdx = -1;
 
     if (this.hotspots.length === 0) return;
     const objs = this.hotspots.map((h) => h.mesh);
@@ -3243,7 +3475,7 @@ export class WildernessStage {
     this.sunLight.intensity = THREE.MathUtils.lerp(2.95, 0.35, this.nightBlend);
     this.sunLight.color
       .setHex(0xfff5dc)
-      .lerp(new THREE.Color(0x6e9bc4), this.nightBlend);
+      .lerp(this.nightSunColor, this.nightBlend);
     this.hemiLight.intensity = THREE.MathUtils.lerp(1.85, 0.52, this.nightBlend);
     this.fillDirLight.intensity = THREE.MathUtils.lerp(1.35, 0.28, this.nightBlend);
     this.deskLampLight.intensity = THREE.MathUtils.lerp(
@@ -3256,6 +3488,10 @@ export class WildernessStage {
       : 0.02;
 
     if (motion && !this.paused) {
+      this.foliageWindTimeUniform.value = time;
+      if (this.dustMat) {
+        this.dustMat.uniforms.uTime.value = time;
+      }
       for (let i = 0; i < this.foliageSwayNodes.length; i++) {
         const fn = this.foliageSwayNodes[i];
         const w1 = Math.sin(time * fn.freq + fn.phase) * fn.amp;
@@ -3305,22 +3541,14 @@ export class WildernessStage {
       if (this.clockMinuteHand) {
         this.clockMinuteHand.rotation.z = -time * (Math.PI / 1800);
       }
-
-      const posAttr = this.dustPoints.geometry.getAttribute(
-        "position",
-      ) as THREE.BufferAttribute;
-      for (let i = 0; i < this.dustPositions.length; i += 3) {
-        this.dustPositions[i + 1] +=
-          dt * THREE.MathUtils.lerp(0.018, 0.008, this.nightBlend) +
-          Math.sin(time * 1.2 + i) * dt * 0.012 * this.nightBlend;
-        this.dustPositions[i] += Math.sin(time * 0.55 + i) * dt * 0.016;
-        this.dustPositions[i + 2] += Math.cos(time * 0.48 + i * 0.7) * dt * 0.014;
-        if (this.dustPositions[i + 1] > 1.95) this.dustPositions[i + 1] = -0.58;
-      }
-      posAttr.needsUpdate = true;
     }
 
     this._updateCamera(time, softPointer, orbit, tilt);
+    if (this.dustMat) {
+      this.dustMat.uniforms.uPointScale.value =
+        (this.height * this.dpr * 0.5) /
+        Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    }
     this._computeScreenProjection();
 
     if (this.lcdHolePunchMat) {
@@ -3337,6 +3565,10 @@ export class WildernessStage {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (this.needsShaderWarmup) {
+      this.needsShaderWarmup = false;
+      renderer.compile(this.scene, this.camera);
+    }
     this.composer.render(
       renderer,
       this.scene,
@@ -3395,6 +3627,7 @@ export class WildernessStage {
     }
     this.mechKeyboard.dispose();
     this.composer.dispose();
+    this.foliageInstMeshes.forEach((im) => im.dispose());
     this.disposables.geos.forEach((g) => g.dispose());
     this.disposables.mats.forEach((m) => m.dispose());
     this.disposables.texs.forEach((t) => t.dispose());

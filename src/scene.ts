@@ -23,6 +23,7 @@ export interface WorldOptions {
   onCamera: (x: number, z: number, progress: number) => void;
   onAction: (chapter: number, playing: boolean) => void;
   onWildernessReady?: (loaded: boolean) => void;
+  onWildernessProgress?: (fraction: number) => void;
   onWildernessWalk?: (walk: number) => void;
   onWildernessInteract?: (notice: { zh: string; en: string }) => void;
   onSwordMenu?: () => void;
@@ -65,11 +66,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     pigments = new PigmentParticles(composer.data.texture);
 
   // =========================================================================
-  // Volume I: Hand-Drawn Miniature City ("人间城廓")
+  // Volume I: Hand-Drawn Miniature City ("人间城廓") — built immediately on
+  // Volume I, or deferred off the critical path when booting directly into
+  // `#wilderness` so Volume II reaches its first 3D frame without delay.
   // =========================================================================
-  const city = createCity(mats);
-  scene.add(city.root);
-
   function groundedPlane(
     x: number,
     z: number,
@@ -84,58 +84,77 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     return mesh;
   }
 
-  const stages = createLandmarks(mats);
-  const landmarks = stages.groups;
   const director = new ChapterDirector(options.onAction);
-  const cityLamplight = new Lamplight(
-    composer.data.texture,
-    stages.lightPools.flatMap((pools, index) =>
-      pools.map((pool) => ({
-        position: [
-          pool.position[0] + locations[index].x,
-          pool.position[1] + 0.16,
-          pool.position[2] + locations[index].z,
-        ] as [number, number, number],
-        size: pool.size,
-        coneHeight: pool.coneHeight,
-        color: pool.color,
-      })),
-    ),
-  );
-  landmarks.forEach((g, index) => {
-    const l = locations[index];
-    g.position.set(l.x, elevation(l.x, l.z) + 0.16, l.z);
-    scene.add(g);
-  });
+  let cityBuilt = false;
+  let city!: ReturnType<typeof createCity>;
+  let stages!: ReturnType<typeof createLandmarks>;
+  let cityLamplight!: Lamplight;
+  let hitMeshes: THREE.Mesh[] = [];
+  let highlights: THREE.Mesh[] = [];
+  let birdGeo: THREE.BufferGeometry | undefined;
+  let birdVertices!: Float32Array;
+  let cityIdleTimer = 0;
 
-  const hitMeshes = locations.map((l, index) => {
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(7.8, 12, 8),
-      new THREE.MeshBasicMaterial({ visible: false }),
+  function ensureCityBuilt() {
+    if (cityBuilt || disposed) return;
+    cityBuilt = true;
+    city = createCity(mats);
+    scene.add(city.root);
+
+    stages = createLandmarks(mats);
+    const landmarks = stages.groups;
+    cityLamplight = new Lamplight(
+      composer.data.texture,
+      stages.lightPools.flatMap((pools, index) =>
+        pools.map((pool) => ({
+          position: [
+            pool.position[0] + locations[index].x,
+            pool.position[1] + 0.16,
+            pool.position[2] + locations[index].z,
+          ] as [number, number, number],
+          size: pool.size,
+          coneHeight: pool.coneHeight,
+          color: pool.color,
+        })),
+      ),
     );
-    m.position.set(l.x, elevation(l.x, l.z) + 2.5, l.z);
-    m.userData.index = index;
-    scene.add(m);
-    return m;
-  });
-  const highlights = locations.map((l) => {
-    const highMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0,
+    landmarks.forEach((g, index) => {
+      const l = locations[index];
+      g.position.set(l.x, elevation(l.x, l.z) + 0.16, l.z);
+      scene.add(g);
     });
-    const m = groundedPlane(l.x, l.z, 17, 15, highMaterial);
-    highlightScene.add(m);
-    return m;
-  });
 
-  const birdGeo = new THREE.BufferGeometry(),
+    hitMeshes = locations.map((l, index) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(7.8, 12, 8),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      m.position.set(l.x, elevation(l.x, l.z) + 2.5, l.z);
+      m.userData.index = index;
+      scene.add(m);
+      return m;
+    });
+    highlights = locations.map((l) => {
+      const highMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+      });
+      const m = groundedPlane(l.x, l.z, 17, 15, highMaterial);
+      highlightScene.add(m);
+      return m;
+    });
+
+    birdGeo = new THREE.BufferGeometry();
     birdVertices = new Float32Array(9 * 18);
-  birdGeo.setAttribute("position", new THREE.BufferAttribute(birdVertices, 3));
-  const birds = new THREE.Mesh(birdGeo, mats[6]);
-  birds.frustumCulled = false;
-  scene.add(birds);
+    birdGeo.setAttribute("position", new THREE.BufferAttribute(birdVertices, 3));
+    const birds = new THREE.Mesh(birdGeo, mats[6]);
+    birds.frustumCulled = false;
+    scene.add(birds);
+
+    cityLamplight.resize(width, height, cityDpr);
+  }
 
   // =========================================================================
   // Volume II: defer combat geometry until the portal is approached.
@@ -228,12 +247,22 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
           renderer.capabilities.maxSamples,
           () => {
             if (disposed) return;
+            options.onWildernessProgress?.(1);
             options.onWildernessReady?.(true);
             request();
+            if (!cityBuilt && !cityIdleTimer) {
+              cityIdleTimer = window.setTimeout(() => {
+                if (!disposed) ensureCityBuilt();
+              }, 2400);
+            }
           },
           (notice) => {
             if (disposed) return;
             options.onWildernessInteract?.(notice);
+          },
+          (fraction) => {
+            if (disposed) return;
+            options.onWildernessProgress?.(fraction);
           },
         );
         stage.onSfx = (cue) => {
@@ -437,7 +466,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     renderer.setSize(width, height, false);
     composer.resize(width, height, cityDpr);
     pigments?.resize(width, height, cityDpr);
-    cityLamplight.resize(width, height, cityDpr);
+    if (cityBuilt) cityLamplight.resize(width, height, cityDpr);
     wilderness?.resize(width, height, wildernessDpr);
     saoRaid?.resize(width, height, wildernessDpr);
     if (realm === "city") setDestination();
@@ -489,6 +518,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       flightCurve.v2.copy(toPos);
       cameraProgress = 0;
     } else {
+      ensureCityBuilt();
       chapter = Math.max(-1, Math.min(3, targetIndex));
       director.visit(chapter, motion);
       setDestination(0.65);
@@ -586,6 +616,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       );
       return;
     }
+    ensureCityBuilt();
     updateCursorWorld();
     raycaster.setFromCamera(pointer, camera);
     const intersections = raycaster.intersectObjects(hitMeshes);
@@ -956,6 +987,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       // =====================================================================
       // Render Hand-Drawn Miniature Urban City
       // =====================================================================
+      ensureCityBuilt();
       pinsHiddenInCelestial = false;
       cameraProgress = Math.min(1, cameraProgress + (motion ? raw / 2.7 : 1));
       const t = cameraProgress,
@@ -1069,7 +1101,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
           off,
         );
       }
-      birdGeo.attributes.position.needsUpdate = true;
+      birdGeo!.attributes.position.needsUpdate = true;
 
       const twilightVal = composer.material.uniforms.uTwilight.value;
       const blueprintVal = composer.material.uniforms.uBlueprint.value;
@@ -1229,6 +1261,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   hostEl?.addEventListener("wheel", onHostWheel, { passive: false });
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", visibility);
+  if (options.realm !== "celestial") {
+    ensureCityBuilt();
+  }
   if (options.realm === "celestial" || options.initialChapter >= 3) {
     void ensureWilderness();
   } else {
@@ -1433,6 +1468,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     dispose() {
       disposed = true;
       clearTimeout(prewarmTimer);
+      clearTimeout(cityIdleTimer);
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onGlobalPointerMove);
@@ -1466,7 +1502,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       ms.forEach((m) => m.dispose());
       composer.dispose();
       pigments?.dispose();
-      cityLamplight.dispose();
+      if (cityBuilt) cityLamplight.dispose();
       wilderness?.dispose();
       saoRaid?.dispose();
       renderer.dispose();

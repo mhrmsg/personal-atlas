@@ -3637,3 +3637,71 @@ html:not([data-sao-raid="true"]) .sao-raid-only {
 html[data-sao-raid="true"] .xp-desk-only {
   display: none !important;
 }
+
+/* Architectural Warm-Xuan & Celadon Stream Veil for Volume II (#wilderness) */
+.wilderness-stream-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(246, 243, 238, 0.86) 0%,
+    rgba(235, 229, 218, 0.94) 100%
+  );
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.42s ease;
+}
+.wilderness-stream-veil[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+}
+.wsv-inner {
+  width: min(360px, 82vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wsv-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--sao-ui-sans);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: rgba(21, 21, 20, 0.58);
+}
+.wsv-pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 300;
+  color: #3e6b6e;
+}
+.wsv-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: #151514;
+}
+.wsv-track {
+  width: 100%;
+  height: 1px;
+  background: rgba(21, 21, 20, 0.12);
+  overflow: hidden;
+}
+.wsv-fill {
+  width: 100%;
+  height: 100%;
+  background: #3e6b6e;
+  transform-origin: left center;
+  transform: scaleX(0.04);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -144,6 +144,8 @@ interface BubbleParticle {
 }
 
 const DESK_SURFACE_Y = 0.0026;
+export const XP_ANIME_GIRLS_GLB_URL =
+  "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3";
 // Raw VRoid/Tripo height is ~1.52m -> 0.088 scale yields an adorable 13.4 cm desktop figurine!
 const FIGURINE_BASE_SCALE = 0.088;
 const FIGURINE_RAW_HEIGHT = 1.52;
@@ -502,7 +504,7 @@ export class XpMascotStage3D {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(
-      "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls2",
+      XP_ANIME_GIRLS_GLB_URL,
       (gltf) => {
         for (const actor of this.actors) {
           const girlNode = gltf.scene.getObjectByName(actor.glbNodeName);

@@ -33,6 +33,26 @@ let saoIntro: SAOLinkStartInstance | null = null;
 let xpSystem: MillenniumXpSystem | null = null;
 let hasPlayedInitialDive = false;
 let diveActive = false;
+let wildernessAssetReady = false;
+let wildernessStreamPct = 0;
+let wildernessPreloadInjected = false;
+
+function preloadWildernessAssets() {
+  if (wildernessPreloadInjected || typeof document === "undefined") return;
+  wildernessPreloadInjected = true;
+  for (const href of [
+    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively3",
+    "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3",
+  ]) {
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "fetch";
+    link.crossOrigin = "anonymous";
+    link.href = href;
+    document.head.appendChild(link);
+  }
+  void import("./wilderness").catch(() => {});
+}
 let bgmWantedPlaying = true;
 let bgmTrackIndex = 0;
 let bgmVolume = 0.78;
@@ -72,6 +92,9 @@ interface MillenniumHudRefs {
   cameraToggleBtn: HTMLButtonElement;
   vistaToggleBtn: HTMLButtonElement;
   moodBtn: HTMLButtonElement;
+  streamVeil: HTMLElement;
+  streamFill: HTMLElement;
+  streamPct: HTMLElement;
 }
 let millHud: MillenniumHudRefs | null = null;
 
@@ -424,9 +447,28 @@ function syncSaoAudioControls() {
   saoIntro?.syncAudioButtonUI();
 }
 
+function syncWildernessStreamVeil() {
+  if (!millHud) return;
+  const showVeil =
+    realm === "celestial" &&
+    !diveActive &&
+    !saoRaidActive &&
+    !wildernessAssetReady;
+  millHud.streamVeil.dataset.visible = String(showVeil);
+  const pct = Math.max(4, Math.min(100, Math.round(wildernessStreamPct)));
+  millHud.streamFill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+  millHud.streamPct.textContent = `${pct}%`;
+}
+
 function syncXpVisibility() {
+  syncWildernessStreamVeil();
   if (!xpSystem) return;
-  xpSystem.setVisible(realm === "celestial" && !diveActive && !saoRaidActive);
+  xpSystem.setVisible(
+    realm === "celestial" &&
+      !diveActive &&
+      !saoRaidActive &&
+      wildernessAssetReady,
+  );
 }
 
 async function enterSaoHiddenGame() {
@@ -493,6 +535,7 @@ function launchSaoLinkStartDive() {
 
   const onDiveFinished = () => {
     diveActive = false;
+    ensureXpSystem();
     world?.setSwordMenu(false);
     // Default Workstation Linkage Mode (0.52): frames BOTH the 19" HP Windows XP monitor AND the 82-key 3D custom mechanical keyboard together!
     world?.setWildernessWalk(0.52);
@@ -500,7 +543,9 @@ function launchSaoLinkStartDive() {
     syncXpVisibility();
     if (realm === "celestial") {
       sharedSaoAudio.playXpStartupChord();
-      xpSystem?.notifyBootComplete();
+      if (wildernessAssetReady) {
+        xpSystem?.notifyBootComplete();
+      }
       if (bgmWantedPlaying && sharedSaoAudio.enabled) {
         sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
       }
@@ -992,6 +1037,8 @@ function render() {
   xpSystem = null;
   world?.dispose();
   world = undefined;
+  wildernessAssetReady = false;
+  wildernessStreamPct = 0;
   ready = false;
   failed = false;
   document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
@@ -1158,6 +1205,18 @@ function render() {
         </div>
 
         <p class="palace-toast" role="status" data-visible="false"></p>
+
+        <!-- Architectural Stream Progress Veil (only visible if LINK START is skipped before the 3.2MB Woodland GLB finishes streaming) -->
+        <div class="wilderness-stream-veil xp-desk-only" data-visible="false" role="status" aria-live="polite">
+          <div class="wsv-inner">
+            <div class="wsv-meta">
+              <span class="wsv-kicker">WOODLAND 2004 // STREAMING CLEARING</span>
+              <span class="wsv-pct">4%</span>
+            </div>
+            <div class="wsv-title">${t("林间微风与千禧桌面正在显影", "Unveiling the Sunlit Woodland Desk")}</div>
+            <div class="wsv-track"><div class="wsv-fill"></div></div>
+          </div>
+        </div>
 
         <!-- Hidden SAO Raid Only: Bottom-Center 8-Slot Dual-Blades Sword Skill Deck -->
         <div class="sao-bottom-deck sao-raid-only">
@@ -1379,62 +1438,34 @@ function render() {
     cameraToggleBtn: q<HTMLButtonElement>(".xp-camera-toggle"),
     vistaToggleBtn: q<HTMLButtonElement>(".xp-keyboard-focus"),
     moodBtn: q<HTMLButtonElement>(".palace-mood"),
+    streamVeil: q(".wilderness-stream-veil"),
+    streamFill: q(".wsv-fill"),
+    streamPct: q(".wsv-pct"),
   };
   cacheSaoHudRefs();
   syncMoodButtonLabel();
   syncSaoAudioControls();
 
-  xpSystem = new MillenniumXpSystem(q(".experience"), locale, {
-    onToggleCrtShader: () => {
-      world?.triggerSaoAction("dodge");
-    },
-    onReplayLinkStart: () => {
-      launchSaoLinkStartDive();
-    },
-    onReturnToCity: () => {
-      switchRealm("city", 3);
-    },
-    onEnterSaoHiddenGame: () => {
-      void enterSaoHiddenGame();
-    },
-    onZoomToMonitor: () => {
-      world?.setWildernessWalk(0.52);
-      showWildernessToast({
-        zh: "已回到「屏幕与键盘」联动视角 · 可直接敲击键盘或点按 3D 键帽在屏幕上打字",
-        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON SCREEN",
-      });
-    },
-    onConfigureKeyboard: (cmd) => {
-      void sharedSaoAudio.unlock();
-      world?.configureWildernessKeyboard(cmd);
-    },
-    onAudioToggle: () => {
-      q<HTMLButtonElement>(".sao-audio-toggle").click();
-    },
-    isAudioEnabled: () => sharedSaoAudio.enabled,
-    onPlaySfx: (kind) => {
-      sharedSaoAudio.playXpSfx(kind);
-    },
-    onMusicStateChange: (playing, trackIdx, vol) => {
-      bgmWantedPlaying = playing;
-      bgmTrackIndex = trackIdx;
-      bgmVolume = vol;
-      if (!saoRaidActive) {
-        sharedSaoAudio.setDreamcoreBgm(playing, trackIdx, vol);
-      }
-    },
-  });
-
   bind();
   updateUI();
+
+  if (realm === "celestial") {
+    preloadWildernessAssets();
+    ensureXpSystem();
+  }
 
   if (realm === "celestial" && !hasPlayedInitialDive) {
     hasPlayedInitialDive = true;
     launchSaoLinkStartDive();
   } else {
     syncXpVisibility();
-    if (realm === "celestial" && !diveActive && !saoRaidActive) {
-      xpSystem.notifyBootComplete();
+    if (
+      realm === "celestial" &&
+      !diveActive &&
+      !saoRaidActive &&
+      wildernessAssetReady
+    ) {
+      ensureXpSystem()?.notifyBootComplete();
     }
   }
 
@@ -1493,6 +1524,24 @@ function render() {
           q(".experience").dataset.hover = String(index);
         },
         onFailure: fallback,
+        onWildernessProgress: (fraction) => {
+          if (token !== version) return;
+          wildernessStreamPct = Math.max(wildernessStreamPct, fraction * 100);
+          syncWildernessStreamVeil();
+        },
+        onWildernessReady: (loaded) => {
+          if (token !== version) return;
+          wildernessAssetReady = loaded;
+          if (loaded) {
+            wildernessStreamPct = 100;
+            syncXpVisibility();
+            if (realm === "celestial" && !diveActive && !saoRaidActive) {
+              xpSystem?.notifyBootComplete();
+            }
+          } else {
+            syncWildernessStreamVeil();
+          }
+        },
         onWildernessInteract: (notice) => {
           if (token !== version) return;
           showWildernessToast(notice);
@@ -1587,9 +1636,62 @@ function updateHash() {
   }
 }
 
+function ensureXpSystem() {
+  if (xpSystem) return xpSystem;
+  const host = document.querySelector<HTMLElement>(".experience");
+  if (!host) return null;
+  xpSystem = new MillenniumXpSystem(host, locale, {
+    onToggleCrtShader: () => {
+      world?.triggerSaoAction("dodge");
+    },
+    onReplayLinkStart: () => {
+      launchSaoLinkStartDive();
+    },
+    onReturnToCity: () => {
+      switchRealm("city", 3);
+    },
+    onEnterSaoHiddenGame: () => {
+      void enterSaoHiddenGame();
+    },
+    onZoomToMonitor: () => {
+      world?.setWildernessWalk(0.52);
+      showWildernessToast({
+        zh: "已回到「屏幕与键盘」联动视角 · 可直接敲击键盘或点按 3D 键帽在屏幕上打字",
+        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON SCREEN",
+      });
+    },
+    onConfigureKeyboard: (cmd) => {
+      void sharedSaoAudio.unlock();
+      world?.configureWildernessKeyboard(cmd);
+    },
+    onAudioToggle: () => {
+      q<HTMLButtonElement>(".sao-audio-toggle").click();
+    },
+    isAudioEnabled: () => sharedSaoAudio.enabled,
+    onPlaySfx: (kind) => {
+      sharedSaoAudio.playXpSfx(kind);
+    },
+    onMusicStateChange: (playing, trackIdx, vol) => {
+      bgmWantedPlaying = playing;
+      bgmTrackIndex = trackIdx;
+      bgmVolume = vol;
+      if (!saoRaidActive) {
+        sharedSaoAudio.setDreamcoreBgm(playing, trackIdx, vol);
+      }
+    },
+  });
+  world?.attachDeskMascots(xpSystem.mascots3D);
+  syncXpVisibility();
+  return xpSystem;
+}
+
 function choose(index: number) {
   restoreStoryFocus = false;
   chapter = Math.max(-1, Math.min(3, index));
+  if (chapter >= 3) {
+    preloadWildernessAssets();
+    ensureXpSystem();
+  }
   mapMode = false;
   closePanel(false, false);
   world?.select(chapter);
@@ -1620,6 +1722,8 @@ function switchRealm(nextRealm: RealmMode, targetIndex = 0) {
       saoIntro.dismissOverlay(true);
     }
   } else if (changing) {
+    preloadWildernessAssets();
+    ensureXpSystem();
     hasPlayedInitialDive = true;
     launchSaoLinkStartDive();
   }
@@ -1852,7 +1956,11 @@ function bind() {
       b.addEventListener("blur", () => world?.highlight(-1));
     });
   q("[data-home]").addEventListener("click", () => choose(-1));
-  const prewarmWilderness = () => world?.preloadWilderness();
+  const prewarmWilderness = () => {
+    preloadWildernessAssets();
+    ensureXpSystem();
+    world?.preloadWilderness();
+  };
   q(".enter-palace-top").addEventListener("pointerenter", prewarmWilderness);
   q(".enter-palace-top").addEventListener("focus", prewarmWilderness);
   q(".enter-palace-top").addEventListener("click", () =>
@@ -1884,7 +1992,7 @@ function bind() {
 
   q(".xp-summon-mascots").addEventListener("click", () => {
     void sharedSaoAudio.unlock();
-    xpSystem?.mascots3D.summonOrCelebrateAll();
+    ensureXpSystem()?.mascots3D.summonOrCelebrateAll();
   });
 
   q(".xp-keyboard-focus").addEventListener("click", () => {
@@ -2192,6 +2300,9 @@ window.addEventListener("hashchange", onHashChange);
 const initialRoute = parseHashRoute(location.hash);
 realm = initialRoute.nextRealm;
 chapter = initialRoute.nextChapter;
+if (realm === "celestial" || chapter >= 3) {
+  preloadWildernessAssets();
+}
 render();
 if (import.meta.hot)
   import.meta.hot.dispose(() => {

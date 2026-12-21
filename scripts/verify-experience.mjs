@@ -134,6 +134,10 @@ const wildernessSource = read("wilderness.ts")
     `from "${import.meta.resolve("three/addons/loaders/GLTFLoader.js")}"`,
   )
   .replace(
+    'from "three/addons/libs/meshopt_decoder.module.js"',
+    `from "${import.meta.resolve("three/addons/libs/meshopt_decoder.module.js")}"`,
+  )
+  .replace(
     'from "three/addons/utils/BufferGeometryUtils.js"',
     `from "${import.meta.resolve("three/addons/utils/BufferGeometryUtils.js")}"`,
   )
