@@ -1118,6 +1118,8 @@ function render() {
         <div class="palace-top-right">
           <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("贴近屏幕", "FOCUS SCREEN")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
+          <button class="sao-top-link xp-angler-diorama xp-desk-only" type="button" aria-pressed="false">${t("键盘垂钓", "ANGLER")}</button>
+          <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("远眺林间", "FOREST VISTA")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
           <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
@@ -1878,6 +1880,11 @@ function bind() {
   q(".xp-summon-mascots").addEventListener("click", () => {
     void sharedSaoAudio.unlock();
     xpSystem?.mascots3D.summonOrCelebrateAll();
+  });
+
+  q(".xp-angler-diorama").addEventListener("click", () => {
+    void sharedSaoAudio.unlock();
+    world?.configureWildernessKeyboard({ diorama: "toggle" });
   });
 
   q(".xp-keyboard-focus").addEventListener("click", () => {
