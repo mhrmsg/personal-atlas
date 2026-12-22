@@ -41,7 +41,7 @@ function preloadWildernessAssets() {
   if (wildernessPreloadInjected || typeof document === "undefined") return;
   wildernessPreloadInjected = true;
   for (const href of [
-    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively6",
+    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively7",
     "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3",
   ]) {
     const link = document.createElement("link");
@@ -1507,6 +1507,7 @@ function render() {
         palette,
         realm,
         initialChapter: realm === "celestial" ? 0 : chapter,
+        initialPaused: diveActive,
         onAction: (index, playing) => {
           if (realm !== "city" || index !== chapter || index < 0) return;
           q(".action-status").textContent = playing

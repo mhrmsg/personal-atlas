@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively6";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively7";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4194;
@@ -1966,6 +1966,7 @@ export class WildernessStage {
   hoveredInteractive = false;
   skillOrder: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
   onSfx?: (cue: SaoSfxCue) => void;
+  onWarmupStep?: () => void;
 
   private onReady?: () => void;
   private onInteract?: (notice: WildernessInteractionNotice) => void;
@@ -1973,6 +1974,14 @@ export class WildernessStage {
   private composer: WoodlandPostComposer;
   private mechKeyboard!: SwitchLabKeyboard3D;
   private needsShaderWarmup = false;
+  private deferHeavyWorkUntil = 0;
+  private _pendingGlbBuffer: ArrayBuffer | null = null;
+  private _glbParseTimer = 0;
+  private _glbDisposed = false;
+  private _warmupTexQueue: THREE.Texture[] = [];
+  private _texturesCollected = false;
+  private _compileInFlight = false;
+  private _warmFrameRendered = false;
 
   private width = 1280;
   private height = 720;
@@ -2072,10 +2081,15 @@ export class WildernessStage {
     onReady?: () => void,
     onInteract?: (notice: WildernessInteractionNotice) => void,
     onProgress?: (fraction: number) => void,
+    initialPaused = false,
   ) {
     this.onReady = onReady;
     this.onInteract = onInteract;
     this.onProgress = onProgress;
+    this.paused = initialPaused;
+    if (initialPaused && typeof performance !== "undefined") {
+      this.deferHeavyWorkUntil = performance.now() + 2080;
+    }
     this.composer = new WoodlandPostComposer(maxSamples);
 
     this.scene.background = this.curFogLinear.clone();
@@ -2104,6 +2118,22 @@ export class WildernessStage {
       Math.abs(this.nightBlend - (this.nightMode ? 1 : 0)) > 0.002 ||
       this.bloomPulse > 0.005
     );
+  }
+
+  get isBackgroundWarmReady(): boolean {
+    return (
+      this.assetLoaded &&
+      this.envMapRT !== null &&
+      this._texturesCollected &&
+      this._warmupTexQueue.length === 0 &&
+      !this.needsShaderWarmup &&
+      !this._compileInFlight &&
+      this._warmFrameRendered
+    );
+  }
+
+  get isWaitingAsyncWarmup(): boolean {
+    return this._compileInFlight;
   }
 
   private _regGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -2687,11 +2717,56 @@ export class WildernessStage {
     if (typeof window === "undefined") return;
     this.assetLoaded = false;
     this.onProgress?.(0.04);
+    const fileLoader = new THREE.FileLoader();
+    fileLoader.setResponseType("arraybuffer");
+    fileLoader.load(
+      MILLENNIUM_SCENE_GLB_URL,
+      (data) => {
+        if (this._glbDisposed) return;
+        this._pendingGlbBuffer = data as ArrayBuffer;
+        this._scheduleOrRunGlbParse();
+      },
+      (ev) => {
+        const expectedBytes = ev.total > 0 ? ev.total : 10_500_000;
+        const frac = THREE.MathUtils.clamp(ev.loaded / expectedBytes, 0.04, 0.94);
+        this.onProgress?.(frac);
+      },
+      (err) => {
+        console.warn("Failed to load millennium_dreamcore_scene.glb", err);
+        this.assetLoaded = true;
+        this.onProgress?.(1.0);
+        this.onReady?.();
+      },
+    );
+  }
+
+  private _scheduleOrRunGlbParse(): void {
+    if (this._glbDisposed || !this._pendingGlbBuffer) return;
+    const now = typeof performance !== "undefined" ? performance.now() : 99999;
+    if (this.paused && !this.inspecting && now < this.deferHeavyWorkUntil) {
+      clearTimeout(this._glbParseTimer);
+      this._glbParseTimer = window.setTimeout(
+        () => this._scheduleOrRunGlbParse(),
+        Math.max(16, Math.ceil(this.deferHeavyWorkUntil - now)),
+      );
+      return;
+    }
+    const buf = this._pendingGlbBuffer;
+    this._pendingGlbBuffer = null;
+    clearTimeout(this._glbParseTimer);
+    this._glbParseTimer = 0;
+
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      MILLENNIUM_SCENE_GLB_URL,
+    const basePath = MILLENNIUM_SCENE_GLB_URL.slice(
+      0,
+      MILLENNIUM_SCENE_GLB_URL.lastIndexOf("/") + 1,
+    );
+    loader.parse(
+      buf,
+      basePath,
       (gltf) => {
+        if (this._glbDisposed) return;
         const root = gltf.scene;
         let swayIdx = 0;
         const sharedBakedShaders = new Map<string, THREE.ShaderMaterial>();
@@ -2786,24 +2861,48 @@ export class WildernessStage {
                     sm.emissiveIntensity = 1.0;
                     sm.envMapIntensity = 0.45;
                   } else {
-                    // Preserve authored Poly Haven scanned PBR roughness, metalness, normalMap & roughnessMap!
-                    sm.transparent = false;
-                    sm.depthWrite = true;
-                    if (mLow.includes("honeyoak")) {
-                      sm.envMapIntensity = 1.15;
-                      sm.aoMapIntensity = 0.88;
-                      if (sm.map) sm.map.anisotropy = 16;
-                      if (sm.normalMap) sm.normalMap.anisotropy = 16;
-                      if (sm.roughnessMap) sm.roughnessMap.anisotropy = 16;
-                    } else if (mLow.includes("hpbrushed") || mLow.includes("cdirid") || mLow.includes("ceramic") || mLow.includes("espresso")) {
-                      sm.envMapIntensity = 1.25;
-                      if (sm.map) sm.map.anisotropy = 8;
-                      if (sm.normalMap) sm.normalMap.anisotropy = 8;
+                    const isClearGlass =
+                      !mLow.includes("amberglass") &&
+                      !mLow.includes("lantern") &&
+                      (mLow.includes("glass") ||
+                        mLow.includes("window") ||
+                        mLow.includes("acrylic") ||
+                        (sm.transparent && sm.opacity < 0.92));
+                    if (isClearGlass) {
+                      sm.transparent = true;
+                      sm.opacity = Math.min(
+                        sm.opacity < 0.95 ? sm.opacity : 0.34,
+                        0.38,
+                      );
+                      sm.depthWrite = false;
+                      sm.roughness = Math.min(sm.roughness, 0.14);
+                      sm.metalness = Math.min(sm.metalness, 0.15);
+                      sm.envMapIntensity = 1.45;
                     } else {
-                      sm.envMapIntensity = 0.94;
-                      if (sm.map) sm.map.anisotropy = 8;
-                      if (sm.normalMap) sm.normalMap.anisotropy = 8;
-                      if (sm.roughnessMap) sm.roughnessMap.anisotropy = 8;
+                      // Preserve authored Poly Haven scanned PBR roughness, metalness, normalMap & roughnessMap!
+                      sm.transparent = false;
+                      sm.depthWrite = true;
+                      if (mLow.includes("honeyoak")) {
+                        sm.envMapIntensity = 1.15;
+                        sm.aoMapIntensity = 0.88;
+                        if (sm.map) sm.map.anisotropy = 16;
+                        if (sm.normalMap) sm.normalMap.anisotropy = 16;
+                        if (sm.roughnessMap) sm.roughnessMap.anisotropy = 16;
+                      } else if (
+                        mLow.includes("hpbrushed") ||
+                        mLow.includes("cdirid") ||
+                        mLow.includes("ceramic") ||
+                        mLow.includes("espresso")
+                      ) {
+                        sm.envMapIntensity = 1.25;
+                        if (sm.map) sm.map.anisotropy = 8;
+                        if (sm.normalMap) sm.normalMap.anisotropy = 8;
+                      } else {
+                        sm.envMapIntensity = 0.94;
+                        if (sm.map) sm.map.anisotropy = 8;
+                        if (sm.normalMap) sm.normalMap.anisotropy = 8;
+                        if (sm.roughnessMap) sm.roughnessMap.anisotropy = 8;
+                      }
                     }
                   }
                   sm.fog = true;
@@ -3015,17 +3114,15 @@ export class WildernessStage {
         this.scene.add(root);
         this.assetLoaded = true;
         this.needsShaderWarmup = true;
+        this._texturesCollected = false;
+        this._warmupTexQueue.length = 0;
+        this._warmFrameRendered = false;
         this._applyMoodToEnvironment();
         this.onProgress?.(1.0);
         this.onReady?.();
       },
-      (ev) => {
-        const expectedBytes = ev.total > 0 ? ev.total : 13_800_000;
-        const frac = THREE.MathUtils.clamp(ev.loaded / expectedBytes, 0.04, 0.96);
-        this.onProgress?.(frac);
-      },
       (err) => {
-        console.warn("Failed to load millennium_dreamcore_scene.glb", err);
+        console.warn("Failed to parse millennium_dreamcore_scene.glb", err);
         this.assetLoaded = true;
         this.onProgress?.(1.0);
         this.onReady?.();
@@ -3249,6 +3346,15 @@ export class WildernessStage {
   suspendCombat(paused: boolean, preview = false): void {
     this.paused = paused;
     this.inspecting = preview;
+    if (paused && !preview && typeof performance !== "undefined") {
+      this.deferHeavyWorkUntil = Math.max(
+        this.deferHeavyWorkUntil,
+        performance.now() + 2080,
+      );
+    } else {
+      this.deferHeavyWorkUntil = 0;
+      this._scheduleOrRunGlbParse();
+    }
   }
 
   setSwordHand(_reversed: boolean): void {}
@@ -3696,28 +3802,63 @@ export class WildernessStage {
     }
   }
 
-  render(renderer: THREE.WebGLRenderer): void {
-    if (!this.envMapRT) {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      pmrem.compileCubemapShader();
-      const envScene = new THREE.Scene();
-      const envGeo = new THREE.SphereGeometry(20, 24, 16);
-      const envDome = new THREE.Mesh(envGeo, this.skyMat);
-      envScene.add(envDome);
-      this.envMapRT = pmrem.fromScene(envScene, 0.025);
-      envGeo.dispose();
-      pmrem.dispose();
-      this.scene.environment = this.envMapRT.texture;
-      this.scene.environmentIntensity = THREE.MathUtils.lerp(
-        0.82,
-        0.24,
-        this.nightBlend,
-      );
-    }
-    if (this.needsShaderWarmup) {
-      this.needsShaderWarmup = false;
-      renderer.compile(this.scene, this.camera);
-    }
+  private _ensureEnvMap(renderer: THREE.WebGLRenderer): void {
+    if (this.envMapRT) return;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileCubemapShader();
+    const envScene = new THREE.Scene();
+    const envGeo = new THREE.SphereGeometry(20, 24, 16);
+    const envDome = new THREE.Mesh(envGeo, this.skyMat);
+    envScene.add(envDome);
+    this.envMapRT = pmrem.fromScene(envScene, 0.025);
+    envGeo.dispose();
+    pmrem.dispose();
+    this.scene.environment = this.envMapRT.texture;
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(
+      0.82,
+      0.24,
+      this.nightBlend,
+    );
+  }
+
+  private _collectSceneTextures(): void {
+    this._texturesCollected = true;
+    const seen = new Set<THREE.Texture>();
+    const pushTex = (t: unknown) => {
+      if (
+        t &&
+        (t as THREE.Texture).isTexture &&
+        (t as THREE.Texture).image &&
+        !seen.has(t as THREE.Texture)
+      ) {
+        seen.add(t as THREE.Texture);
+      }
+    };
+    this.scene.traverse((obj) => {
+      if (!(obj as THREE.Mesh).isMesh && !(obj as THREE.Points).isPoints) return;
+      const rawMat = (obj as THREE.Mesh).material;
+      const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+      for (const m of mats) {
+        if (!m) continue;
+        const rec = m as unknown as Record<string, unknown>;
+        pushTex(rec.map);
+        pushTex(rec.normalMap);
+        pushTex(rec.roughnessMap);
+        pushTex(rec.metalnessMap);
+        pushTex(rec.aoMap);
+        pushTex(rec.emissiveMap);
+        pushTex(rec.alphaMap);
+        if ((m as THREE.ShaderMaterial).uniforms) {
+          for (const u of Object.values((m as THREE.ShaderMaterial).uniforms)) {
+            if (u) pushTex(u.value);
+          }
+        }
+      }
+    });
+    this._warmupTexQueue = [...seen];
+  }
+
+  private _renderSceneNow(renderer: THREE.WebGLRenderer): void {
     const prevShadowEnabled = renderer.shadowMap.enabled;
     const prevShadowType = renderer.shadowMap.type;
     renderer.shadowMap.enabled = !this.nightMode;
@@ -3734,6 +3875,76 @@ export class WildernessStage {
     );
     renderer.shadowMap.enabled = prevShadowEnabled;
     renderer.shadowMap.type = prevShadowType;
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    // Progressive time-sliced GPU warmup while covered by the opaque LINK START overlay:
+    // spreads PMREM, ~120 WebP texture uploads (6/frame), and KHR_parallel_shader_compile
+    // across frames so neither the 00:02->00:01->00:00 countdown nor warp tunnel ever drops a frame.
+    if (this.paused && !this.inspecting) {
+      if (!this.assetLoaded) return;
+      if (!this.envMapRT) {
+        this._ensureEnvMap(renderer);
+        return;
+      }
+      if (!this._texturesCollected) {
+        this._collectSceneTextures();
+      }
+      if (this._warmupTexQueue.length > 0) {
+        const batch = Math.min(6, this._warmupTexQueue.length);
+        for (let i = 0; i < batch; i++) {
+          const tex = this._warmupTexQueue.pop()!;
+          renderer.initTexture(tex);
+        }
+        return;
+      }
+      if (this.needsShaderWarmup) {
+        if (!this._compileInFlight) {
+          const asyncCompiler = (
+            renderer as unknown as {
+              compileAsync?: (
+                s: THREE.Object3D,
+                c: THREE.Camera,
+              ) => Promise<unknown>;
+            }
+          ).compileAsync;
+          if (typeof asyncCompiler === "function") {
+            this._compileInFlight = true;
+            asyncCompiler
+              .call(renderer, this.scene, this.camera)
+              .then(() => {
+                this._compileInFlight = false;
+                this.needsShaderWarmup = false;
+                if (!this._glbDisposed) this.onWarmupStep?.();
+              })
+              .catch(() => {
+                this._compileInFlight = false;
+                this.needsShaderWarmup = false;
+                if (!this._glbDisposed) this.onWarmupStep?.();
+              });
+          } else {
+            this.needsShaderWarmup = false;
+            renderer.compile(this.scene, this.camera);
+          }
+        }
+        return;
+      }
+      if (!this._warmFrameRendered) {
+        this._renderSceneNow(renderer);
+        this._warmFrameRendered = true;
+      }
+      return;
+    }
+
+    this._ensureEnvMap(renderer);
+    this._texturesCollected = true;
+    this._warmupTexQueue.length = 0;
+    if (this.needsShaderWarmup && !this._compileInFlight) {
+      this.needsShaderWarmup = false;
+      renderer.compile(this.scene, this.camera);
+    }
+    this._renderSceneNow(renderer);
+    this._warmFrameRendered = true;
   }
 
   getGameSnapshot(): SaoGameSnapshot {
@@ -3772,6 +3983,9 @@ export class WildernessStage {
   }
 
   dispose(): void {
+    this._glbDisposed = true;
+    this._pendingGlbBuffer = null;
+    clearTimeout(this._glbParseTimer);
     if (typeof window !== "undefined") {
       if (this._onKeyDownBound) {
         window.removeEventListener("keydown", this._onKeyDownBound);

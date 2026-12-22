@@ -1003,26 +1003,277 @@ bpy.ops.object.join()
 mon_interactive = bpy.context.view_layer.objects.active
 mon_interactive.name = "Mon_Interactive"
 
-# Sleek Pearl-Silver Optical Mouse on Wool Desk Mat + Braided Desk Cables
-comp_meshes = import_gltf_meshes(os.path.join(scratch, "computer_setup.glb"), max_faces_per_mesh=5000, clear_split_normals=True)
-mat_mouse_silver = make_gltf_pbr_mat("PBR_MousePearlSilver", base_rgba=(0.76, 0.78, 0.80, 1.0), roughness=0.30, metallic=0.26)
-for o in list(comp_meshes):
-    if o.name == "mouse":
-        o.data.materials.clear()
-        o.data.materials.append(mat_mouse_silver)
-        bpy.ops.object.select_all(action="DESELECT")
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
-        sub = o.modifiers.new(name="Sub", type="SUBSURF")
-        sub.levels = 1
-        sub.render_levels = 1
-        bpy.ops.object.modifier_apply(modifier=sub.name)
-        for p in o.data.polygons:
+# Sleek Two-Tone 2004 Ergonomic Optical Wheel Mouse ("IO1.1 / IntelliEye") on Wool Desk Mat + Braided Desk Cables
+def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
+    # Micro-stipple molded ABS normal map so grazing sunlight catches realistic matte polymer grain (zero plastic soap look)
+    gy, gx = np.mgrid[0:128, 0:128].astype(np.float32)
+    g_rng = np.random.default_rng(200411)
+    h_field = g_rng.normal(0.0, 1.0, (128, 128)).astype(np.float32)
+    h_field = 0.5 * h_field + 0.25 * (np.roll(h_field, 1, 0) + np.roll(h_field, 1, 1))
+    dx_n = (np.roll(h_field, -1, 1) - np.roll(h_field, 1, 1)) * 0.16
+    dy_n = (np.roll(h_field, -1, 0) - np.roll(h_field, 1, 0)) * 0.16
+    nz_n = np.ones_like(dx_n)
+    inv_l = 1.0 / np.sqrt(dx_n * dx_n + dy_n * dy_n + nz_n * nz_n)
+    abs_nor = np.stack([0.5 + 0.5 * dx_n * inv_l, 0.5 + 0.5 * dy_n * inv_l, 0.5 + 0.5 * nz_n * inv_l, np.ones_like(dx_n)], axis=-1)
+    img_mouse_nor = save_np_image("mouse_abs_grain_nor_128", abs_nor, non_color=True)
+
+    # Calibrated non-blooming 2004 IO1.1 PBR materials: warm pearl-ivory shell + dark anthracite grips + brushed silver trim + black ribbed wheel + crimson IntelliEye tail
+    mat_m_pearl = make_gltf_pbr_mat(
+        "PBR_MousePearlShell",
+        base_rgba=(0.48, 0.47, 0.44, 1.0),
+        roughness=0.44,
+        metallic=0.02,
+        nor_img=img_mouse_nor,
+        nor_strength=0.55,
+    )
+    mat_m_grip = make_gltf_pbr_mat(
+        "PBR_MouseAnthraciteGrip",
+        base_rgba=(0.115, 0.125, 0.14, 1.0),
+        roughness=0.58,
+        metallic=0.06,
+        nor_img=img_mouse_nor,
+        nor_strength=0.85,
+    )
+    mat_m_well = make_gltf_pbr_mat(
+        "PBR_MouseRecessedChassis",
+        base_rgba=(0.045, 0.048, 0.055, 1.0),
+        roughness=0.66,
+        metallic=0.08,
+    )
+    mat_m_silver = make_gltf_pbr_mat(
+        "PBR_MouseSilverTrim",
+        base_rgba=(0.44, 0.47, 0.51, 1.0),
+        roughness=0.28,
+        metallic=0.58,
+    )
+    mat_m_rubber = make_gltf_pbr_mat(
+        "PBR_MouseWheelRubber",
+        base_rgba=(0.055, 0.058, 0.065, 1.0),
+        roughness=0.74,
+        metallic=0.0,
+    )
+    mat_m_red = make_gltf_pbr_mat(
+        "PBR_MouseOpticalCrimson",
+        base_rgba=(0.46, 0.035, 0.035, 1.0),
+        roughness=0.16,
+        metallic=0.05,
+        emission_rgba=(0.94, 0.08, 0.05, 1.0),
+        emission_str=1.25,
+    )
+
+    HALF_L = 0.061  # 12.2 cm authentic IO1.1 length (+Y = front cable nose, -Y = rear palm heel)
+
+    def plan_half_w(u):
+        u_c = min(0.9995, abs(u))
+        end_cap = (1.0 - (u_c ** 3.15)) ** 0.36
+        waist = 1.0 - 0.095 * np.exp(-(((u + 0.10) / 0.36) ** 2))
+        rear_flare = 1.0 + 0.045 * np.exp(-(((u + 0.55) / 0.28) ** 2))
+        return float(0.0322 * end_cap * waist * rear_flare)
+
+    def dome_h(u):
+        # Asymmetric ergonomic palm crown peaking slightly rear of center (u = -0.14) at 3.85 cm
+        t_Shift = np.clip((u + 1.0) * 0.5, 0.0, 1.0)
+        arch = (np.sin(np.pi * (t_Shift ** 0.86))) ** 0.72
+        front_slope = 1.0 - 0.14 * t_Shift
+        return float(0.0085 + 0.0305 * arch * front_slope)
+
+    def top_z(u, s):
+        return dome_h(u) * (1.0 - 0.23 * (s * s))
+
+    def split_z(u):
+        return 0.0042 + 0.34 * dome_h(u)
+
+    def make_patch_mesh(name, u_vals, s_fn, z_bot_fn, z_top_fn, mat, bevel_w=0.0009):
+        bm = bmesh.new()
+        nu = len(u_vals)
+        ns = 13
+        rings_top = []
+        rings_bot = []
+        for u in u_vals:
+            hw = plan_half_w(u)
+            y = u * HALF_L
+            s0, s1 = s_fn(u)
+            rt = []
+            rb = []
+            for j in range(ns):
+                f = j / float(ns - 1)
+                s = s0 + (s1 - s0) * f
+                x = s * hw
+                zt = z_top_fn(u, s)
+                zb = min(zt - 0.0014, z_bot_fn(u, s))
+                rt.append(bm.verts.new((x, y, zt)))
+                rb.append(bm.verts.new((x, y, zb)))
+            rings_top.append(rt)
+            rings_bot.append(rb)
+
+        for i in range(nu - 1):
+            for j in range(ns - 1):
+                bm.faces.new((rings_top[i][j], rings_top[i][j + 1], rings_top[i + 1][j + 1], rings_top[i + 1][j]))
+                bm.faces.new((rings_bot[i][j], rings_bot[i + 1][j], rings_bot[i + 1][j + 1], rings_bot[i][j + 1]))
+            bm.faces.new((rings_bot[i][0], rings_top[i][0], rings_top[i + 1][0], rings_bot[i + 1][0]))
+            bm.faces.new((rings_top[i][-1], rings_bot[i][-1], rings_bot[i + 1][-1], rings_top[i + 1][-1]))
+
+        for j in range(ns - 1):
+            bm.faces.new((rings_bot[0][j], rings_bot[0][j + 1], rings_top[0][j + 1], rings_top[0][j]))
+            bm.faces.new((rings_top[-1][j], rings_top[-1][j + 1], rings_bot[-1][j + 1], rings_bot[-1][j]))
+
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(name, me)
+        ob.data.materials.append(mat)
+        main_col.objects.link(ob)
+        if bevel_w > 0:
+            bev = ob.modifiers.new(name="Bev", type="BEVEL")
+            bev.width = bevel_w
+            bev.segments = 2
+            bev.limit_method = "ANGLE"
+            bpy.context.view_layer.objects.active = ob
+            bpy.ops.object.modifier_apply(modifier=bev.name)
+        for p in ob.data.polygons:
             p.use_smooth = True
-        place_grounded([o], target_x=0.41, target_y=-0.19, surface_z=DESK_Z + 0.0023, target_dim=0.115, dim_axis="y", rot_deg=(0, 0, 8))
-        o.name = "PBR_Prop_Mouse"
-    else:
-        bpy.data.objects.remove(o, do_unlink=True)
+        unwrap_box_clean(ob, uv_scale_x=4.0, uv_scale_y=4.0)
+        return ob
+
+    m_parts = []
+    # 1) Dark Anthracite Ergonomic Lower Chassis & Concave Side Grips + Recessed Inner Switch Deck
+    u_body = np.linspace(-0.985, 0.985, 26)
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_LowerGripChassis",
+            u_body,
+            lambda u: (-0.985, 0.985),
+            lambda u, s: 0.0005,
+            lambda u, s: split_z(u) if abs(s) > 0.80 else (top_z(u, s) - 0.0024),
+            mat_m_grip,
+            bevel_w=0.0008,
+        )
+    )
+    # Dark inner shadow core directly under the transverse & center button seams so parting lines read razor-sharp!
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_InnerSeamShadowCore",
+            np.linspace(-0.04, 0.94, 14),
+            lambda u: (-0.86, 0.86),
+            lambda u, s: split_z(u) * 0.8,
+            lambda u, s: top_z(u, s) - 0.0017,
+            mat_m_well,
+            bevel_w=0.0,
+        )
+    )
+
+    # 2) Brushed-Silver Waistline Accent Trim Band & Sculpted Left Thumb Side Buttons
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_SilverWaistBand",
+            np.linspace(-0.94, 0.94, 22),
+            lambda u: (-1.005, 1.005),
+            lambda u, s: split_z(u) - 0.0012,
+            lambda u, s: split_z(u) + 0.0013,
+            mat_m_silver,
+            bevel_w=0.0004,
+        )
+    )
+    add_box("Mouse_ThumbBtnFront", (0.0032, 0.017, 0.0046), (-0.0298, 0.007, 0.0185), mat_m_silver, rot_deg=(4, -10, -4), bevel_width=0.001, group=m_parts)
+    add_box("Mouse_ThumbBtnRear", (0.0032, 0.016, 0.0044), (-0.0302, -0.012, 0.0182), mat_m_silver, rot_deg=(-3, -10, 4), bevel_width=0.001, group=m_parts)
+
+    # 3) Warm Matte Pearl-Ivory Rear Palm Dome (u in [-0.97, +0.025])
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_RearPalmShell",
+            np.linspace(-0.97, 0.025, 16),
+            lambda u: (-0.98, 0.98),
+            lambda u, s: split_z(u) + 0.0013,
+            lambda u, s: top_z(u, s),
+            mat_m_pearl,
+            bevel_w=0.0009,
+        )
+    )
+
+    # 4) Split Left & Right Primary Buttons (1.8mm physical transverse & center shadow gap + wheel island cutout!)
+    def wheel_inner_s(u):
+        hw = max(0.010, plan_half_w(u))
+        if 0.20 <= u <= 0.78:
+            # Smooth oval cutout around central scroll-wheel bezel collar (half-width 7.4mm)
+            t_w = (u - 0.49) / 0.29
+            collar_x = 0.0076 * float(np.sqrt(max(0.08, 1.0 - t_w * t_w * 0.72)))
+            return min(0.46, collar_x / hw)
+        return min(0.18, 0.0011 / hw)
+
+    u_btns = np.linspace(0.058, 0.975, 16)
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_LeftButton",
+            u_btns,
+            lambda u: (-0.975, -wheel_inner_s(u)),
+            lambda u, s: split_z(u) + 0.0014,
+            lambda u, s: top_z(u, s),
+            mat_m_pearl,
+            bevel_w=0.0008,
+        )
+    )
+    m_parts.append(
+        make_patch_mesh(
+            "Mouse_RightButton",
+            u_btns,
+            lambda u: (wheel_inner_s(u), 0.975),
+            lambda u, s: split_z(u) + 0.0014,
+            lambda u, s: top_z(u, s),
+            mat_m_pearl,
+            bevel_w=0.0008,
+        )
+    )
+
+    # 5) Dark Charcoal Oval Scroll-Wheel Island Bezel + 24-Ridge Tactile Rubber Scroll Wheel + Silver Hub
+    wheel_y = 0.49 * HALF_L
+    wheel_top_deck = top_z(0.49, 0.0)
+    wheel_collar = add_cyl("Mouse_WheelCollar", 0.0066, 0.012, (0.0, wheel_y, wheel_top_deck - 0.0045), mat_m_grip, segs=28, bevel_width=0.0012)
+    wheel_collar.scale = (1.0, 2.35, 1.0)
+    bpy.context.view_layer.objects.active = wheel_collar
+    bpy.ops.object.transform_apply(scale=True)
+    m_parts.append(wheel_collar)
+
+    # Sculpted 24-tooth ribbed black rubber wheel (oriented along X axle!)
+    bm_w = bmesh.new()
+    n_teeth = 48
+    r_outer = 0.0116
+    r_groove = 0.0107
+    half_w = 0.0031
+    ring_l = []
+    ring_r = []
+    for ti in range(n_teeth):
+        ang = (ti / float(n_teeth)) * 6.2831853
+        rr = r_outer if (ti % 2 == 0) else r_groove
+        vy = wheel_y + np.cos(ang) * rr
+        vz = (wheel_top_deck - 0.0056) + np.sin(ang) * rr
+        ring_l.append(bm_w.verts.new((-half_w, float(vy), float(vz))))
+        ring_r.append(bm_w.verts.new((half_w, float(vy), float(vz))))
+    for ti in range(n_teeth):
+        nxt = (ti + 1) % n_teeth
+        bm_w.faces.new((ring_l[ti], ring_r[ti], ring_r[nxt], ring_l[nxt]))
+    bm_w.faces.new(tuple(reversed(ring_l)))
+    bm_w.faces.new(tuple(ring_r))
+    bmesh.ops.recalc_face_normals(bm_w, faces=bm_w.faces)
+    me_w = bpy.data.meshes.new("Mouse_RibbedScrollWheel")
+    bm_w.to_mesh(me_w)
+    bm_w.free()
+    ob_w = bpy.data.objects.new("Mouse_RibbedScrollWheel", me_w)
+    ob_w.data.materials.append(mat_m_rubber)
+    main_col.objects.link(ob_w)
+    unwrap_box_clean(ob_w)
+    m_parts.append(ob_w)
+    add_cyl("Mouse_WheelSilverHub", 0.0074, 0.0068, (0.0, wheel_y, wheel_top_deck - 0.0056), mat_m_silver, segs=24, rot_deg=(0, 90, 0), bevel_width=0.0006, group=m_parts)
+
+    # 6) Signature 2004 Translucent Ruby-Crimson IntelliEye Tail Window + Front Strain-Relief Cable Boot
+    add_box("Mouse_IntelliEyeCrimsonTail", (0.025, 0.0075, 0.0058), (0.0, -HALF_L + 0.0028, 0.0036), mat_m_red, bevel_width=0.0014, group=m_parts)
+    add_cyl("Mouse_CableBoot", 0.0038, 0.011, (0.0, HALF_L + 0.0035, 0.0052), mat_m_rubber, segs=16, rot_deg=(90, 0, 0), bevel_width=0.0008, group=m_parts)
+
+    mouse_joined = join_static_prop_meshes(m_parts, "PBR_Prop_Mouse")
+    place_grounded([mouse_joined], target_x=cx, target_y=cy, surface_z=surface_z, target_dim=0.120, dim_axis="y", rot_deg=(0, 0, yaw_deg))
+    return mouse_joined
+
+build_2004_optical_wheel_mouse(0.41, -0.19, DESK_Z + 0.0023, yaw_deg=8.0)
 
 def add_cable(name, pts):
     cd = bpy.data.curves.new(name, type="CURVE")
@@ -1045,7 +1296,7 @@ def add_cable(name, pts):
     cables_grp.append(co)
 
 add_cable("Cable_Keyboard", [(-0.02, -0.09, 0.005), (0.14, 0.06, 0.004), (0.34, 0.22, 0.004), (0.47, 0.34, 0.002)])
-add_cable("Cable_Mouse", [(0.42, -0.13, 0.005), (0.49, 0.04, 0.004), (0.51, 0.21, 0.004), (0.49, 0.34, 0.002)])
+add_cable("Cable_Mouse", [(0.402, -0.130, 0.0055), (0.47, 0.04, 0.004), (0.50, 0.21, 0.004), (0.49, 0.34, 0.002)])
 add_cable("Cable_Monitor", [(0.04, 0.22, 0.055), (0.25, 0.30, 0.008), (0.48, 0.35, 0.002)])
 join_static_prop_meshes(cables_grp, "PBR_DeskCables")
 
@@ -1189,33 +1440,293 @@ if spec_obj:
     place_grounded([spec_obj], target_x=-0.62, target_y=-0.32, surface_z=DESK_Z, target_dim=0.135, dim_axis="max", rot_deg=(0, 0, -26))
     spec_obj.name = "PBR_RoundSpectacles"
 
-# 4. Photoscanned Potted Plant (`potted_plant_02`), 19-Volume Encyclopedia Set (`book_encyclopedia_set_01`), Retro Portable Laptop (`classic_laptop`) & Gamepad!
+# 4. Photoscanned Potted Plant (`potted_plant_02`), Curated 8-Book Varied 2004 Study Corner (`decorative_book_set_01`), Face-Up Walkman + SDQ Cassette (`portable_cassette_player`), Teal Stapler (`vintage_stapler`) & Gamepad!
 plant_path = os.path.join(ph_root, r"potted_plant_02\potted_plant_02_1k.gltf")
 if os.path.exists(plant_path):
     plant_meshes = import_gltf_meshes(plant_path, max_faces_per_mesh=2200)
     downscale_material_textures({ms.material for pm in plant_meshes for ms in pm.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(plant_meshes, target_x=-0.61, target_y=0.31, surface_z=DESK_Z, target_dim=0.27, dim_axis="z", rot_deg=(0, 0, 35))
+    place_grounded(plant_meshes, target_x=-0.56, target_y=0.31, surface_z=DESK_Z, target_dim=0.26, dim_axis="z", rot_deg=(0, 0, 35))
     join_static_prop_meshes(plant_meshes, "PBR_DeskPlant")
 
-ency_path = os.path.join(ph_root, r"book_encyclopedia_set_01\book_encyclopedia_set_01_1k.gltf")
-if os.path.exists(ency_path):
-    ency_meshes = import_gltf_meshes(ency_path, max_faces_per_mesh=1400)
-    downscale_material_textures({ms.material for em in ency_meshes for ms in em.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(ency_meshes, target_x=-0.98, target_y=0.28, surface_z=DESK_Z, target_dim=0.23, dim_axis="z", rot_deg=(0, 0, -10))
-    join_static_prop_meshes(ency_meshes, "PBR_EncyclopediaSet")
+book_blend_path = os.path.join(ph_root, r"decorative_book_set_01\decorative_book_set_01_1k.blend")
+if os.path.exists(book_blend_path):
+    wanted_book_specs = [
+        # (mesh_name, mode, target_dim, rot_deg)
+        ("catalogue_hardcover_01_cover03", "flat_bottom", 0.215, (0, -90, 12)),
+        ("book_hardcover_01_cover24", "flat_top", 0.186, (0, -90, -7)),
+        ("book_hardcover_01_cover29", "upright", 0.218, (0, 0, -6)),
+        ("book_hardcover_01_cover08", "upright", 0.232, (0, 0, -6)),
+        ("book_softcover_01_cover05", "upright", 0.204, (0, 0, -6)),
+        ("book_hardcover_01_cover65", "upright", 0.224, (0, 0, -6)),
+        ("book_hardcover_01_cover68", "upright", 0.216, (0, 0, -6)),
+        ("book_hardcover_01_cover35", "leaning", 0.220, (0, -11, -6)),
+    ]
+    pre_imgs = set(bpy.data.images)
+    pre_mats = set(bpy.data.materials)
+    pre_ngs = set(bpy.data.node_groups)
+    with bpy.data.libraries.load(book_blend_path, link=False) as (data_from, data_to):
+        avail = set(data_from.objects)
+        data_to.objects = [nm for nm, _, _, _ in wanted_book_specs if nm in avail]
+
+    book_dir = os.path.dirname(book_blend_path)
+    loaded_book_map = {}
+    for bo in data_to.objects:
+        if bo is None or bo.type != "MESH":
+            continue
+        main_col.objects.link(bo)
+        bo.location = (0.0, 0.0, 0.0)
+        bo.rotation_euler = (0.0, 0.0, 0.0)
+        bo.scale = (1.0, 1.0, 1.0)
+        loaded_book_map[bo.name] = bo
+        for ms in bo.material_slots:
+            if ms.material and ms.material.node_tree:
+                for nd in ms.material.node_tree.nodes:
+                    if nd.type == "TEX_IMAGE" and nd.image:
+                        im_b = nd.image
+                        raw_fp = im_b.filepath_raw or im_b.filepath
+                        if raw_fp.startswith("//"):
+                            abs_fp = os.path.normpath(os.path.join(book_dir, raw_fp[2:].lstrip("\\/")))
+                            if os.path.exists(abs_fp):
+                                im_b.filepath = abs_fp
+                                im_b.filepath_raw = abs_fp
+                                im_b.reload()
+
+    ordered_books = []
+    flat_stack_top_z = DESK_Z
+    cur_upright_x = -0.895
+    for idx_b, (nm_b, mode_b, dim_b, rot_b) in enumerate(wanted_book_specs):
+        bo = loaded_book_map.get(nm_b)
+        if not bo:
+            continue
+        while len(bo.data.color_attributes) > 0:
+            bo.data.color_attributes.remove(bo.data.color_attributes[0])
+        if mode_b == "flat_bottom":
+            place_grounded([bo], target_x=-1.035, target_y=0.285, surface_z=DESK_Z, target_dim=dim_b, dim_axis="max", rot_deg=rot_b)
+            _, _, _, _, _, flat_stack_top_z = world_aabb([bo])
+        elif mode_b == "flat_top":
+            place_grounded([bo], target_x=-1.032, target_y=0.282, surface_z=flat_stack_top_z - 0.0005, target_dim=dim_b, dim_axis="max", rot_deg=rot_b)
+        elif mode_b == "upright":
+            place_grounded([bo], target_x=cur_upright_x, target_y=0.305 + (idx_b % 2) * 0.006, surface_z=DESK_Z, target_dim=dim_b, dim_axis="z", rot_deg=rot_b)
+            b_xmin, b_xmax, _, _, _, _ = world_aabb([bo])
+            cur_upright_x += (b_xmax - b_xmin) * 0.96
+        else:
+            place_grounded([bo], target_x=cur_upright_x + 0.017, target_y=0.305, surface_z=DESK_Z, target_dim=dim_b, dim_axis="z", rot_deg=rot_b)
+        ordered_books.append(bo)
+
+    if ordered_books:
+        # Pack all 8 books' native seam-free `standard_uv` islands into a 3x3 1024x1024 true PBR atlas
+        # and bake exact `Book Cover Tear` multi-UV Diffuse Color, Tangent Normal & Roughness!
+        for idx_b, bo in enumerate(ordered_books):
+            col_b = idx_b % 3
+            row_b = idx_b // 3
+            uvs_b = bo.data.uv_layers
+            std_uv = uvs_b.get("standard_uv") or uvs_b[0]
+            coords_b = np.empty(len(bo.data.loops) * 2, dtype=np.float32)
+            std_uv.data.foreach_get("uv", coords_b)
+            c2_b = np.mod(coords_b.reshape(-1, 2), 1.0)
+            pad_b = 0.010
+            u0_b = (col_b / 3.0) + pad_b
+            u1_b = ((col_b + 1) / 3.0) - pad_b
+            v0_b = (row_b / 3.0) + pad_b
+            v1_b = ((row_b + 1) / 3.0) - pad_b
+            mapped_b = np.empty_like(c2_b)
+            mapped_b[:, 0] = u0_b + c2_b[:, 0] * (u1_b - u0_b)
+            mapped_b[:, 1] = v0_b + c2_b[:, 1] * (v1_b - v0_b)
+            atl_uv = uvs_b.new(name="BookAtlasUV")
+            atl_uv.data.foreach_set("uv", mapped_b.ravel())
+            std_uv.active_render = True
+            uvs_b.active = atl_uv
+
+        bk_diff_bake = bpy.data.images.new(name="BookSetDiffBake", width=1024, height=1024, alpha=False)
+        bk_nor_bake = bpy.data.images.new(name="BookSetNorBake", width=1024, height=1024, alpha=False)
+        bk_nor_bake.colorspace_settings.name = "Non-Color"
+        bk_rgh_bake = bpy.data.images.new(name="BookSetRghBake", width=1024, height=1024, alpha=False)
+        bk_rgh_bake.colorspace_settings.name = "Non-Color"
+
+        bk_mats = {ms.material for bo in ordered_books for ms in bo.material_slots if ms.material and ms.material.node_tree}
+        bk_injected = []
+        for bm_mat in bk_mats:
+            nt_b = bm_mat.node_tree
+            uv_nb = nt_b.nodes.new("ShaderNodeUVMap")
+            uv_nb.uv_map = "BookAtlasUV"
+            tx_nb = nt_b.nodes.new("ShaderNodeTexImage")
+            tx_nb.image = bk_diff_bake
+            nt_b.links.new(uv_nb.outputs["UV"], tx_nb.inputs["Vector"])
+            for n_iter in nt_b.nodes:
+                n_iter.select = False
+            tx_nb.select = True
+            nt_b.nodes.active = tx_nb
+            bk_injected.append((nt_b, uv_nb, tx_nb))
+
+        bpy.ops.object.select_all(action="DESELECT")
+        for bo in ordered_books:
+            bo.select_set(True)
+        bpy.context.view_layer.objects.active = ordered_books[0]
+
+        scene.cycles.samples = 16
+        scene.render.bake.margin = 6
+        scene.render.bake.use_pass_direct = False
+        scene.render.bake.use_pass_indirect = False
+        scene.render.bake.use_pass_color = True
+        bpy.ops.object.bake(type="DIFFUSE")
+
+        for _, _, tx_nb in bk_injected:
+            tx_nb.image = bk_nor_bake
+        scene.render.bake.normal_space = "TANGENT"
+        bpy.ops.object.bake(type="NORMAL")
+
+        for _, _, tx_nb in bk_injected:
+            tx_nb.image = bk_rgh_bake
+        bpy.ops.object.bake(type="ROUGHNESS")
+
+        for nt_b, uv_nb, tx_nb in bk_injected:
+            nt_b.nodes.remove(tx_nb)
+            nt_b.nodes.remove(uv_nb)
+
+        # Tone down bright white paper page-block regions to warm vintage cream-ivory + fine page-leaf striations so tops NEVER blow out!
+        bk_d_arr = np.array(bk_diff_bake.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
+        bpy.data.images.remove(bk_diff_bake)
+        lum_bk = 0.2126 * bk_d_arr[..., 0] + 0.7152 * bk_d_arr[..., 1] + 0.0722 * bk_d_arr[..., 2]
+        sat_bk = bk_d_arr[..., :3].max(axis=-1) - bk_d_arr[..., :3].min(axis=-1)
+        paper_w = np.clip((lum_bk - 0.46) / 0.24, 0.0, 1.0) * np.clip((0.18 - sat_bk) / 0.14, 0.0, 1.0)
+        py_idx, px_idx = np.mgrid[0:1024, 0:1024].astype(np.float32)
+        page_stripes = 0.93 + 0.07 * np.sin(px_idx * 1.35 + py_idx * 0.35)
+        warm_paper = np.clip(bk_d_arr[..., :3], 0.0, 1.0) * np.array([0.66, 0.60, 0.49], dtype=np.float32) * page_stripes[..., None]
+        bk_d_arr[..., :3] = bk_d_arr[..., :3] * (1.0 - paper_w[..., None]) + warm_paper * paper_w[..., None]
+        img_bk_diff = save_np_image("pbr_study_books_diff_1k", bk_d_arr, non_color=False)
+
+        bk_n_arr = np.array(bk_nor_bake.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
+        bpy.data.images.remove(bk_nor_bake)
+        img_bk_nor = save_np_image("pbr_study_books_nor_1k", bk_n_arr, non_color=True)
+
+        bk_rgh_bake.scale(512, 512)
+        bk_r_arr = np.array(bk_rgh_bake.pixels[:], dtype=np.float32).reshape(512, 512, 4)
+        bpy.data.images.remove(bk_rgh_bake)
+        bk_r_arr[..., :3] = np.clip(0.46 + bk_r_arr[..., :3] * 0.46, 0.46, 0.94)
+        img_bk_rgh = save_np_image("pbr_study_books_rgh_512", bk_r_arr, non_color=True)
+
+        mat_study_books = make_gltf_pbr_mat(
+            "PBR_DecorativeStudyBooks",
+            roughness=0.68,
+            metallic=0.0,
+            diff_img=img_bk_diff,
+            nor_img=img_bk_nor,
+            nor_strength=1.15,
+            rough_img=img_bk_rgh,
+        )
+        for bo in ordered_books:
+            uvs_b = bo.data.uv_layers
+            for lay_b in list(uvs_b):
+                if lay_b.name != "BookAtlasUV":
+                    uvs_b.remove(lay_b)
+            uvs_b[0].name = "UVMap"
+            uvs_b[0].active = True
+            uvs_b[0].active_render = True
+            bo.data.materials.clear()
+            bo.data.materials.append(mat_study_books)
+        join_static_prop_meshes(ordered_books, "PBR_StudyBookSet")
+
+        # Purge temporary appended `.blend` materials, node groups & 1K source cover images so zero orphan data enters the GLB
+        for old_m in list(set(bpy.data.materials) - pre_mats - {mat_study_books}):
+            bpy.data.materials.remove(old_m, do_unlink=True)
+        for old_ng in list(set(bpy.data.node_groups) - pre_ngs):
+            if old_ng.users == 0:
+                bpy.data.node_groups.remove(old_ng, do_unlink=True)
+        for old_im in list(set(bpy.data.images) - pre_imgs - {img_bk_diff, img_bk_nor, img_bk_rgh}):
+            if old_im.users == 0:
+                bpy.data.images.remove(old_im, do_unlink=True)
 
 gpad_path = os.path.join(ph_root, r"gamepad\gamepad_1k.gltf")
 if os.path.exists(gpad_path):
-    gp_meshes = import_gltf_meshes(gpad_path, max_faces_per_mesh=1400)
+    gp_meshes = import_gltf_meshes(gpad_path, max_faces_per_mesh=1800)
     downscale_material_textures({ms.material for gm in gp_meshes for ms in gm.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(gp_meshes, target_x=-1.04, target_y=-0.02, surface_z=DESK_Z, target_dim=0.145, dim_axis="max", rot_deg=(0, 0, 26))
-    join_static_prop_meshes(gp_meshes, "PBR_Gamepad")
+    place_grounded(gp_meshes, target_x=-1.04, target_y=-0.02, surface_z=DESK_Z, target_dim=0.148, dim_axis="max", rot_deg=(0, 0, 26))
+    join_static_prop_meshes(gp_meshes, "PH_GamingConsole_Gamepad")
 
-# Native Scanned PBR Interactive Props: Walkman, Photo Frame, Console, Articulated Lamp, Twin-Bell Clock & Boombox!
-walkman_meshes = import_gltf_meshes(os.path.join(ph_root, r"cassette_player\cassette_player_1k.gltf"), max_faces_per_mesh=2400)
-downscale_material_textures({ms.material for wm in walkman_meshes for ms in wm.material_slots if ms.material}, max_diff=512, max_aux=256)
-place_grounded(walkman_meshes, target_x=-0.84, target_y=0.10, surface_z=DESK_Z, target_dim=0.185, dim_axis="max", rot_deg=(0, 0, 18))
-join_static_prop_meshes(walkman_meshes, "PH_Cassette_Walkman")
+# Native Scanned PBR Interactive Props: Face-Up Portable Cassette Walkman + Separate SDQ Cassette Tape, Teal Stapler, Photo Frame, Console, Lamp, Clock & Boombox!
+before_wm = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"portable_cassette_player\portable_cassette_player_1k.gltf"))
+wm_imported = [o for o in bpy.data.objects if o not in before_wm]
+wm_meshes = [o for o in wm_imported if o.type == "MESH"]
+for e_wm in [o for o in wm_imported if o.type != "MESH"]:
+    bpy.data.objects.remove(e_wm, do_unlink=True)
+bpy.context.view_layer.update()
+wm_saved_mw = {m: m.matrix_world.copy() for m in wm_meshes}
+for m in wm_meshes:
+    m.parent = None
+    m.matrix_world = wm_saved_mw[m]
+downscale_material_textures({ms.material for m in wm_meshes for ms in m.material_slots if ms.material}, max_diff=1024, max_aux=512)
+
+# Replace JPEG-backed glass slot with true transparent glossy acrylic window so internal tape spindles & deck mechanism show clearly!
+mat_walkman_glass = bpy.data.materials.new("PBR_WalkmanAcrylicWindow_Glass")
+if hasattr(mat_walkman_glass, "surface_render_method"):
+    mat_walkman_glass.surface_render_method = "BLENDED"
+elif hasattr(mat_walkman_glass, "blend_method"):
+    mat_walkman_glass.blend_method = "BLEND"
+nt_wg = mat_walkman_glass.node_tree
+nt_wg.nodes.clear()
+out_wg = nt_wg.nodes.new("ShaderNodeOutputMaterial")
+bsdf_wg = nt_wg.nodes.new("ShaderNodeBsdfPrincipled")
+bsdf_wg.inputs["Base Color"].default_value = (0.72, 0.82, 0.88, 1.0)
+bsdf_wg.inputs["Roughness"].default_value = 0.08
+bsdf_wg.inputs["Metallic"].default_value = 0.05
+if "Alpha" in bsdf_wg.inputs:
+    bsdf_wg.inputs["Alpha"].default_value = 0.28
+nt_wg.links.new(bsdf_wg.outputs["BSDF"], out_wg.inputs["Surface"])
+
+wm_body_parts = []
+wm_tape_obj = None
+for m in wm_meshes:
+    bpy.ops.object.select_all(action="DESELECT")
+    m.select_set(True)
+    bpy.context.view_layer.objects.active = m
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(m.data.color_attributes) > 0:
+        m.data.color_attributes.remove(m.data.color_attributes[0])
+    for ms in m.material_slots:
+        if ms.material and "glass" in ms.material.name.lower():
+            ms.material = mat_walkman_glass
+    if "casette" in m.name.lower():
+        wm_tape_obj = m
+    else:
+        wm_body_parts.append(m)
+
+if wm_body_parts:
+    wm_assembled = join_static_prop_meshes(wm_body_parts, "PH_Cassette_Walkman")
+    # Rx(-90 deg) rotates native -Y front window face straight up to +Z so blue MUSIC-a-TRON bezel, clear window & red AM/FM scale face the camera!
+    place_grounded([wm_assembled], target_x=-0.85, target_y=0.07, surface_z=DESK_Z, target_dim=0.165, dim_axis="max", rot_deg=(-90, 0, 22))
+if wm_tape_obj:
+    wm_tape_obj.name = "PH_Cassette_TapeSDQ"
+    place_grounded([wm_tape_obj], target_x=-0.70, target_y=0.04, surface_z=DESK_Z, target_dim=0.106, dim_axis="max", rot_deg=(-90, 0, -18))
+
+stapler_path = os.path.join(ph_root, r"vintage_stapler\vintage_stapler_1k.gltf")
+if os.path.exists(stapler_path):
+    before_sp = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=stapler_path)
+    sp_all = [o for o in bpy.data.objects if o not in before_sp]
+    sp_meshes = [o for o in sp_all if o.type == "MESH"]
+    for e_sp in [o for o in sp_all if o.type != "MESH"]:
+        bpy.data.objects.remove(e_sp, do_unlink=True)
+    bpy.context.view_layer.update()
+    sp_mw = {m: m.matrix_world.copy() for m in sp_meshes}
+    sp_keep = []
+    for m in sp_meshes:
+        m.parent = None
+        m.matrix_world = sp_mw[m]
+        if "staple" in m.name.lower().replace("vintage_stapler", ""):
+            bpy.data.objects.remove(m, do_unlink=True)
+        else:
+            bpy.ops.object.select_all(action="DESELECT")
+            m.select_set(True)
+            bpy.context.view_layer.objects.active = m
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            while len(m.data.color_attributes) > 0:
+                m.data.color_attributes.remove(m.data.color_attributes[0])
+            sp_keep.append(m)
+    if sp_keep:
+        downscale_material_textures({ms.material for m in sp_keep for ms in m.material_slots if ms.material}, max_diff=512, max_aux=256)
+        sp_joined = join_static_prop_meshes(sp_keep, "PBR_VintageStapler")
+        place_grounded([sp_joined], target_x=-0.56, target_y=0.04, surface_z=DESK_Z, target_dim=0.155, dim_axis="max", rot_deg=(0, 0, -28))
 
 bb_path = os.path.join(ph_root, r"boombox\boombox_1k.gltf")
 if os.path.exists(bb_path):
@@ -1228,15 +1739,40 @@ frame_path = os.path.join(ph_root, r"standing_picture_frame_01\standing_picture_
 if os.path.exists(frame_path):
     frame_meshes = import_gltf_meshes(frame_path, max_faces_per_mesh=1800)
     downscale_material_textures({ms.material for fm in frame_meshes for ms in fm.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(frame_meshes, target_x=-0.46, target_y=0.24, surface_z=DESK_Z, target_dim=0.19, dim_axis="z", rot_deg=(0, 0, 22))
+    place_grounded(frame_meshes, target_x=-0.42, target_y=0.24, surface_z=DESK_Z, target_dim=0.19, dim_axis="z", rot_deg=(0, 0, 22))
     join_static_prop_meshes(frame_meshes, "PBR_PhotoFrame")
 
-console_path = os.path.join(ph_root, r"gaming_console\gaming_console_1k.gltf")
-if os.path.exists(console_path):
-    gc_meshes = import_gltf_meshes(console_path, max_faces_per_mesh=1800)
-    downscale_material_textures({ms.material for gm in gc_meshes for ms in gm.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(gc_meshes, target_x=-1.28, target_y=0.24, surface_z=DESK_Z, target_dim=0.23, dim_axis="max", rot_deg=(0, 0, 16))
-    join_static_prop_meshes(gc_meshes, "PH_GamingConsole_Unit")
+multimeter_path = os.path.join(ph_root, r"retro_multimeter\retro_multimeter_1k.gltf")
+if os.path.exists(multimeter_path):
+    before_mm = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=multimeter_path)
+    mm_all = [o for o in bpy.data.objects if o not in before_mm]
+    mm_meshes = [o for o in mm_all if o.type == "MESH"]
+    for e_mm in [o for o in mm_all if o.type != "MESH"]:
+        bpy.data.objects.remove(e_mm, do_unlink=True)
+    bpy.context.view_layer.update()
+    mm_mw = {m: m.matrix_world.copy() for m in mm_meshes}
+    for m in mm_meshes:
+        m.parent = None
+        m.matrix_world = mm_mw[m]
+        bpy.ops.object.select_all(action="DESELECT")
+        m.select_set(True)
+        bpy.context.view_layer.objects.active = m
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        while len(m.data.color_attributes) > 0:
+            m.data.color_attributes.remove(m.data.color_attributes[0])
+        while len(m.data.uv_layers) > 1:
+            m.data.uv_layers.remove(m.data.uv_layers[-1])
+        if len(m.data.uv_layers) == 1:
+            m.data.uv_layers[0].name = "UVMap"
+    downscale_material_textures({ms.material for m in mm_meshes for ms in m.material_slots if ms.material}, max_diff=512, max_aux=256)
+    for m in mm_meshes:
+        for ms in m.material_slots:
+            if ms.material and "glass" in ms.material.name.lower():
+                ms.material = mat_walkman_glass
+    mm_joined = join_static_prop_meshes(mm_meshes, "PBR_RetroMultimeter")
+    if mm_joined:
+        place_grounded([mm_joined], target_x=-1.29, target_y=0.27, surface_z=DESK_Z, target_dim=0.215, dim_axis="max", rot_deg=(0, 0, -24))
 
 lamp_meshes = import_gltf_meshes(os.path.join(ph_root, r"desk_lamp_arm_01\desk_lamp_arm_01_1k.gltf"), max_faces_per_mesh=2600)
 downscale_material_textures({ms.material for lm in lamp_meshes for ms in lm.material_slots if ms.material}, max_diff=512, max_aux=256)
@@ -1744,7 +2280,20 @@ cam.location = (0.04, -1.16, 0.08)
 cam.rotation_euler = (Vector((0.04, -0.10, 0.03)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 scene.render.filepath = os.path.join(scratch, "forest_desk_edge_closeup.png")
 bpy.ops.render.render(write_still=True)
-print(f"[{time.time()-t0:.1f}s] Rendered Cycles OptiX V2 + Eye-Level Desk-Edge Close-Up previews!", flush=True)
+
+# Close-up inspection shots of Left Red-Box (Study Books + Face-Up Walkman + SDQ Tape + Stapler) & Right Red-Box (Two-Tone IO1.1 Optical Wheel Mouse)!
+cam_d.angle = radians(32.0)
+cam.location = (-0.84, -0.64, 0.56)
+cam.rotation_euler = (Vector((-0.82, 0.17, 0.10)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = os.path.join(scratch, "forest_left_redbox_closeup.png")
+bpy.ops.render.render(write_still=True)
+
+cam_d.angle = radians(26.0)
+cam.location = (0.45, -0.58, 0.28)
+cam.rotation_euler = (Vector((0.41, -0.19, 0.02)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = os.path.join(scratch, "forest_right_mouse_closeup.png")
+bpy.ops.render.render(write_still=True)
+print(f"[{time.time()-t0:.1f}s] Rendered Cycles OptiX V2 + Left/Right Red-Box Close-Up previews!", flush=True)
 
 # ============================================================================
 # 9. Bake ONLY Terrain & Secondary Under-Desk Props (Keep All Hero Desk & Moss/Bark Props True PBR!)
@@ -1949,6 +2498,6 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_apply=False,
     export_image_format="WEBP",
-    export_image_quality=92,
+    export_image_quality=84,
 )
 print(f"[{time.time()-t0:.1f}s] SUCCESS! Exported {out_glb} ({os.path.getsize(out_glb)/1048576:.2f} MB)", flush=True)

@@ -35,6 +35,7 @@ export interface WorldOptions {
   palette: PaletteMode;
   realm: RealmMode;
   initialChapter: number;
+  initialPaused?: boolean;
 }
 
 export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
@@ -164,9 +165,26 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   let saoRaid: SaoRaidStage | undefined;
   let saoRaidPromise: Promise<SaoRaidStage | undefined> | undefined;
   let saoRaidActive = false;
-  let arenaPaused = false,
+  let arenaPaused = options.initialPaused ?? false,
     inspecting = false,
     reversed = false;
+  let diveBootUntil =
+    arenaPaused && typeof performance !== "undefined"
+      ? performance.now() + 2080
+      : 0;
+  let diveWakeTimer = 0;
+  function armDiveWakeTimer() {
+    clearTimeout(diveWakeTimer);
+    const waitMs = Math.max(
+      24,
+      Math.ceil(diveBootUntil - performance.now()) + 16,
+    );
+    diveWakeTimer = window.setTimeout(() => {
+      diveWakeTimer = 0;
+      if (!disposed) request();
+    }, waitMs);
+  }
+  if (diveBootUntil > 0) armDiveWakeTimer();
   let order: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
   const touches = new Map<number, { start: number; dy: number }>();
   let twoFinger = false;
@@ -264,7 +282,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
             if (disposed) return;
             options.onWildernessProgress?.(fraction);
           },
+          arenaPaused && !inspecting,
         );
+        stage.onWarmupStep = () => {
+          if (!disposed) request();
+        };
         stage.onSfx = (cue) => {
           if (!disposed && !saoRaidActive) options.onSaoSfx?.(cue);
         };
@@ -526,10 +548,19 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
     orbit = targetOrbit = 0;
     tilt = targetTilt = 0;
-    if (!motion) {
+    if (!motion || (nextRealm === "celestial" && arenaPaused && !inspecting)) {
       renderedRealm = realm;
       portalProgress = 1;
-      syncActiveDpr();
+      if (
+        !(
+          arenaPaused &&
+          !inspecting &&
+          typeof performance !== "undefined" &&
+          performance.now() < diveBootUntil
+        )
+      ) {
+        syncActiveDpr();
+      }
     } else {
       portalProgress = 0;
     }
@@ -895,6 +926,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   function tick(now: number) {
     frame = 0;
     if (disposed || document.hidden || contextLost) return;
+    // Yield 100% of main-thread CPU & GPU during LINK START boot countdown (00:02 -> 00:01 -> 00:00)
+    if (
+      arenaPaused &&
+      !inspecting &&
+      realm === "celestial" &&
+      now < diveBootUntil
+    ) {
+      last = now;
+      return;
+    }
+    syncActiveDpr();
     const raw = frameSeconds(now, last),
       dt = Math.min(raw, 0.05);
     last = now;
@@ -1214,16 +1256,31 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       }
     }
 
-    // The opaque dive owns its own RAF and FBO. Leave a rendered frame
-    // behind the overlay, then wake the arena on completion or resize.
+    // The opaque dive owns its own RAF and FBO. Step background warmup in <3ms slices
+    // after the boot countdown finishes, then sleep until dive completion or resize.
     if (
       arenaPaused &&
       !inspecting &&
       renderedRealm === "celestial" &&
-      activeCelestialStage() &&
       portalProgress >= 1
-    )
+    ) {
+      const stage = activeCelestialStage() as
+        | {
+            assetLoaded?: boolean;
+            isBackgroundWarmReady?: boolean;
+            isWaitingAsyncWarmup?: boolean;
+          }
+        | undefined;
+      if (
+        stage &&
+        stage.assetLoaded &&
+        stage.isBackgroundWarmReady === false &&
+        !stage.isWaitingAsyncWarmup
+      ) {
+        request();
+      }
       return;
+    }
 
     const settlingControls =
       Math.abs(orbit - targetOrbit) > 0.0005 ||
@@ -1381,6 +1438,15 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       if (arenaPaused !== paused) last = performance.now();
       arenaPaused = paused;
       inspecting = preview;
+      if (paused && !preview) {
+        diveBootUntil = performance.now() + 2080;
+        armDiveWakeTimer();
+      } else {
+        diveBootUntil = 0;
+        clearTimeout(diveWakeTimer);
+        diveWakeTimer = 0;
+        syncActiveDpr();
+      }
       if (!preview) {
         targetOrbit = THREE.MathUtils.clamp(targetOrbit, -0.86, 0.86);
       }
@@ -1469,6 +1535,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       disposed = true;
       clearTimeout(prewarmTimer);
       clearTimeout(cityIdleTimer);
+      clearTimeout(diveWakeTimer);
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onGlobalPointerMove);

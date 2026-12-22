@@ -207,6 +207,11 @@ export class XpMascotStage3D {
   private visible = false;
   private booted = false;
   private glbLoaded = false;
+  private deferParseUntil =
+    typeof performance !== "undefined" ? performance.now() + 2250 : 0;
+  private _pendingBuffer: ArrayBuffer | null = null;
+  private _parseTimer = 0;
+  private _disposed = false;
   private cb: MascotStageCallbacks;
 
   private modifiers: XpMascotModifiers = {
@@ -271,6 +276,10 @@ export class XpMascotStage3D {
   setVisible(vis: boolean): void {
     this.visible = vis;
     this.stageRoot.visible = vis;
+    if (vis) {
+      this.deferParseUntil = 0;
+      this._scheduleOrRunGlbParse();
+    }
     if (!vis && this.draggingActor) {
       this.draggingActor = null;
       if (typeof document !== "undefined") {
@@ -503,11 +512,49 @@ export class XpMascotStage3D {
 
   private _loadVroidAnimeGirlsGlb(): void {
     if (typeof window === "undefined") return;
+    const fileLoader = new THREE.FileLoader();
+    fileLoader.setResponseType("arraybuffer");
+    fileLoader.load(
+      XP_ANIME_GIRLS_GLB_URL,
+      (data) => {
+        if (this._disposed) return;
+        this._pendingBuffer = data as ArrayBuffer;
+        this._scheduleOrRunGlbParse();
+      },
+      undefined,
+      (err) => {
+        console.warn("Failed to load xp_anime_girls.glb", err);
+      },
+    );
+  }
+
+  private _scheduleOrRunGlbParse(): void {
+    if (this._disposed || !this._pendingBuffer) return;
+    const now = typeof performance !== "undefined" ? performance.now() : 99999;
+    if (!this.visible && now < this.deferParseUntil) {
+      clearTimeout(this._parseTimer);
+      this._parseTimer = window.setTimeout(
+        () => this._scheduleOrRunGlbParse(),
+        Math.max(16, Math.ceil(this.deferParseUntil - now)),
+      );
+      return;
+    }
+    const buf = this._pendingBuffer;
+    this._pendingBuffer = null;
+    clearTimeout(this._parseTimer);
+    this._parseTimer = 0;
+
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      XP_ANIME_GIRLS_GLB_URL,
+    const basePath = XP_ANIME_GIRLS_GLB_URL.slice(
+      0,
+      XP_ANIME_GIRLS_GLB_URL.lastIndexOf("/") + 1,
+    );
+    loader.parse(
+      buf,
+      basePath,
       (gltf) => {
+        if (this._disposed) return;
         for (const actor of this.actors) {
           const girlNode = gltf.scene.getObjectByName(actor.glbNodeName);
           if (!girlNode) continue;
@@ -594,9 +641,8 @@ export class XpMascotStage3D {
         }
         this.glbLoaded = true;
       },
-      undefined,
       (err) => {
-        console.warn("Failed to load xp_anime_girls.glb", err);
+        console.warn("Failed to parse xp_anime_girls.glb", err);
       },
     );
   }
@@ -1357,6 +1403,9 @@ export class XpMascotStage3D {
   }
 
   dispose(): void {
+    this._disposed = true;
+    this._pendingBuffer = null;
+    clearTimeout(this._parseTimer);
     if (typeof window !== "undefined") {
       window.removeEventListener("pointerdown", this._onPointerDown, {
         capture: true,
