@@ -158,7 +158,7 @@ const DESK_WAYPOINTS: { x: number; z: number; adj: number[] }[] = [
   { x: -0.15, z: 0.350, adj: [0, 2] },     // 1: Front-Center-Left (in front of Spacebar/Alt)
   { x: 0.07, z: 0.350, adj: [1, 3] },      // 2: Front-Center-Right (in front of Spacebar/Fn)
   { x: 0.235, z: 0.334, adj: [2, 4, 5] },  // 3: Front-Right corner of keyboard
-  { x: 0.41, z: 0.315, adj: [3] },         // 4: Sunny front-right oak corner (in front of mousepad)
+  { x: 0.365, z: 0.348, adj: [3] },        // 4: Sunny front-right oak strip (in front of mousepad)
   { x: 0.232, z: 0.195, adj: [3, 6] },     // 5: Right oak alley between keyboard & mousepad
   { x: 0.175, z: 0.048, adj: [5, 7] },     // 6: Rear-Right behind DEL/F12, in front of alarm clock
   { x: -0.04, z: 0.044, adj: [6, 8] },     // 7: Rear-Center between monitor stand & F5-F8 row
@@ -204,6 +204,8 @@ export class XpMascotStage3D {
   private height = 720;
   private beatLevel = 0;
   private nightBlend = 0;
+  private liveMouseX = 0.395;
+  private liveMouseZ = 0.205;
   private visible = false;
   private booted = false;
   private glbLoaded = false;
@@ -253,6 +255,11 @@ export class XpMascotStage3D {
 
   setNightBlend(blend: number): void {
     this.nightBlend = blend;
+  }
+
+  setLiveMousePos(x: number, z: number): void {
+    this.liveMouseX = x;
+    this.liveMouseZ = z;
   }
 
   syncLayout(
@@ -900,8 +907,11 @@ export class XpMascotStage3D {
     // 4. Right Twin-Bell Alarm Clock (`(0.26, -0.08)`, r=0.09)
     if (this._pushOutEllipse(p, 0.26, -0.08, 0.092, 0.092)) hit = true;
 
-    // 5. Right Mousepad & Mouse (`X in [0.268, 0.55], Z in [-0.05, 0.24]`)
-    if (this._pushOutBox(p, 0.268, 0.56, -0.05, 0.242)) hit = true;
+    // 5. Right Mousepad & Live Moving 3D Optical Mouse
+    if (this._pushOutBox(p, 0.275, 0.545, 0.080, 0.322)) hit = true;
+    if (this._pushOutEllipse(p, this.liveMouseX, this.liveMouseZ, 0.064, 0.090)) {
+      hit = true;
+    }
 
     // 6. Left Framed Photo (`X in [-0.56, -0.37], Z in [-0.36, -0.09]`)
     if (this._pushOutBox(p, -0.58, -0.365, -0.36, -0.085)) hit = true;

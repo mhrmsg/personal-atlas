@@ -1061,7 +1061,7 @@ def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
         emission_str=1.25,
     )
 
-    HALF_L = 0.061  # 12.2 cm authentic IO1.1 length (+Y = front cable nose, -Y = rear palm heel)
+    HALF_L = 0.060  # 12.0 cm authentic IO1.1 length (+Y = front cable nose, -Y = rear palm heel)
 
     def plan_half_w(u):
         u_c = min(0.9995, abs(u))
@@ -1202,39 +1202,47 @@ def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
         return min(0.18, 0.0011 / hw)
 
     u_btns = np.linspace(0.058, 0.975, 16)
-    m_parts.append(
-        make_patch_mesh(
-            "Mouse_LeftButton",
-            u_btns,
-            lambda u: (-0.975, -wheel_inner_s(u)),
-            lambda u, s: split_z(u) + 0.0014,
-            lambda u, s: top_z(u, s),
-            mat_m_pearl,
-            bevel_w=0.0008,
-        )
+    hinge_y = float(0.058 * HALF_L)
+    hinge_z = float(split_z(0.058) + 0.0014)
+    btn_l = make_patch_mesh(
+        "PBR_Mouse_BtnL",
+        u_btns,
+        lambda u: (-0.975, -wheel_inner_s(u)),
+        lambda u, s: split_z(u) + 0.0014,
+        lambda u, s: top_z(u, s),
+        mat_m_pearl,
+        bevel_w=0.0008,
     )
-    m_parts.append(
-        make_patch_mesh(
-            "Mouse_RightButton",
-            u_btns,
-            lambda u: (wheel_inner_s(u), 0.975),
-            lambda u, s: split_z(u) + 0.0014,
-            lambda u, s: top_z(u, s),
-            mat_m_pearl,
-            bevel_w=0.0008,
-        )
-    )
+    for v in btn_l.data.vertices:
+        v.co.y -= hinge_y
+        v.co.z -= hinge_z
+    btn_l.data.update()
 
-    # 5) Dark Charcoal Oval Scroll-Wheel Island Bezel + 24-Ridge Tactile Rubber Scroll Wheel + Silver Hub
-    wheel_y = 0.49 * HALF_L
-    wheel_top_deck = top_z(0.49, 0.0)
+    btn_r = make_patch_mesh(
+        "PBR_Mouse_BtnR",
+        u_btns,
+        lambda u: (wheel_inner_s(u), 0.975),
+        lambda u, s: split_z(u) + 0.0014,
+        lambda u, s: top_z(u, s),
+        mat_m_pearl,
+        bevel_w=0.0008,
+    )
+    for v in btn_r.data.vertices:
+        v.co.y -= hinge_y
+        v.co.z -= hinge_z
+    btn_r.data.update()
+
+    # 5) Dark Charcoal Oval Scroll-Wheel Island Bezel + Axle-Centered 24-Ridge Rubber Scroll Wheel + Silver Hub
+    wheel_y = float(0.49 * HALF_L)
+    wheel_top_deck = float(top_z(0.49, 0.0))
+    wheel_axle_z = float(wheel_top_deck - 0.0056)
     wheel_collar = add_cyl("Mouse_WheelCollar", 0.0066, 0.012, (0.0, wheel_y, wheel_top_deck - 0.0045), mat_m_grip, segs=28, bevel_width=0.0012)
     wheel_collar.scale = (1.0, 2.35, 1.0)
     bpy.context.view_layer.objects.active = wheel_collar
     bpy.ops.object.transform_apply(scale=True)
     m_parts.append(wheel_collar)
 
-    # Sculpted 24-tooth ribbed black rubber wheel (oriented along X axle!)
+    # Sculpted 24-tooth ribbed black rubber wheel centered at (0,0,0) local axle so Three.js `rotation.x` spins cleanly!
     bm_w = bmesh.new()
     n_teeth = 48
     r_outer = 0.0116
@@ -1245,8 +1253,8 @@ def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
     for ti in range(n_teeth):
         ang = (ti / float(n_teeth)) * 6.2831853
         rr = r_outer if (ti % 2 == 0) else r_groove
-        vy = wheel_y + np.cos(ang) * rr
-        vz = (wheel_top_deck - 0.0056) + np.sin(ang) * rr
+        vy = np.cos(ang) * rr
+        vz = np.sin(ang) * rr
         ring_l.append(bm_w.verts.new((-half_w, float(vy), float(vz))))
         ring_r.append(bm_w.verts.new((half_w, float(vy), float(vz))))
     for ti in range(n_teeth):
@@ -1255,30 +1263,38 @@ def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
     bm_w.faces.new(tuple(reversed(ring_l)))
     bm_w.faces.new(tuple(ring_r))
     bmesh.ops.recalc_face_normals(bm_w, faces=bm_w.faces)
-    me_w = bpy.data.meshes.new("Mouse_RibbedScrollWheel")
+    me_w = bpy.data.meshes.new("PBR_Mouse_Wheel")
     bm_w.to_mesh(me_w)
     bm_w.free()
-    ob_w = bpy.data.objects.new("Mouse_RibbedScrollWheel", me_w)
+    ob_w = bpy.data.objects.new("PBR_Mouse_Wheel", me_w)
     ob_w.data.materials.append(mat_m_rubber)
     main_col.objects.link(ob_w)
     unwrap_box_clean(ob_w)
-    m_parts.append(ob_w)
-    add_cyl("Mouse_WheelSilverHub", 0.0074, 0.0068, (0.0, wheel_y, wheel_top_deck - 0.0056), mat_m_silver, segs=24, rot_deg=(0, 90, 0), bevel_width=0.0006, group=m_parts)
+    add_cyl("Mouse_WheelSilverHub", 0.0074, 0.0068, (0.0, wheel_y, wheel_axle_z), mat_m_silver, segs=24, rot_deg=(0, 90, 0), bevel_width=0.0006, group=m_parts)
 
     # 6) Signature 2004 Translucent Ruby-Crimson IntelliEye Tail Window + Front Strain-Relief Cable Boot
     add_box("Mouse_IntelliEyeCrimsonTail", (0.025, 0.0075, 0.0058), (0.0, -HALF_L + 0.0028, 0.0036), mat_m_red, bevel_width=0.0014, group=m_parts)
-    add_cyl("Mouse_CableBoot", 0.0038, 0.011, (0.0, HALF_L + 0.0035, 0.0052), mat_m_rubber, segs=16, rot_deg=(90, 0, 0), bevel_width=0.0008, group=m_parts)
+    add_cyl("Mouse_CableBoot", 0.0038, 0.011, (0.0, HALF_L + 0.0035, 0.0050), mat_m_rubber, segs=16, rot_deg=(90, 0, 0), bevel_width=0.0008, group=m_parts)
 
-    mouse_joined = join_static_prop_meshes(m_parts, "PBR_Prop_Mouse")
-    place_grounded([mouse_joined], target_x=cx, target_y=cy, surface_z=surface_z, target_dim=0.120, dim_axis="y", rot_deg=(0, 0, yaw_deg))
-    return mouse_joined
+    mouse_body = join_static_prop_meshes(m_parts, "PBR_Prop_Mouse")
+    for ch_o, ch_loc in ((btn_l, (0.0, hinge_y, hinge_z)), (btn_r, (0.0, hinge_y, hinge_z)), (ob_w, (0.0, wheel_y, wheel_axle_z))):
+        while len(ch_o.data.uv_layers) > 1:
+            ch_o.data.uv_layers.remove(ch_o.data.uv_layers[-1])
+        if len(ch_o.data.uv_layers) == 1:
+            ch_o.data.uv_layers[0].name = "UVMap"
+        ch_o.location = ch_loc
+        ch_o.parent = mouse_body
 
-build_2004_optical_wheel_mouse(0.41, -0.19, DESK_Z + 0.0023, yaw_deg=8.0)
+    mouse_body.location = (cx, cy, surface_z)
+    mouse_body.rotation_euler = (0.0, 0.0, radians(yaw_deg))
+    return [mouse_body, btn_l, btn_r, ob_w]
 
-def add_cable(name, pts):
+mouse_hierarchy_objs = build_2004_optical_wheel_mouse(0.395, -0.205, DESK_Z + 0.0023, yaw_deg=8.0)
+
+def add_cable(name, pts, target_group=cables_grp):
     cd = bpy.data.curves.new(name, type="CURVE")
     cd.dimensions = "3D"
-    cd.bevel_depth = 0.0032
+    cd.bevel_depth = 0.0031
     cd.bevel_resolution = 3
     sp = cd.splines.new("NURBS")
     sp.points.add(len(pts) - 1)
@@ -1293,10 +1309,13 @@ def add_cable(name, pts):
     bpy.context.view_layer.objects.active = co
     bpy.ops.object.convert(target="MESH")
     unwrap_box_clean(co)
-    cables_grp.append(co)
+    if target_group is not None:
+        target_group.append(co)
+    return co
 
 add_cable("Cable_Keyboard", [(-0.02, -0.09, 0.005), (0.14, 0.06, 0.004), (0.34, 0.22, 0.004), (0.47, 0.34, 0.002)])
-add_cable("Cable_Mouse", [(0.402, -0.130, 0.0055), (0.47, 0.04, 0.004), (0.50, 0.21, 0.004), (0.49, 0.34, 0.002)])
+# Preview-only mouse cable (stripped before glTF export because Three.js animates a live flexing braided cord attached to the moving mouse!)
+temp_mouse_cable = add_cable("Temp_Cable_Mouse", [(0.386, -0.138, 0.0072), (0.48, 0.03, 0.004), (0.525, 0.19, 0.004), (0.485, 0.34, 0.002)], target_group=None)
 add_cable("Cable_Monitor", [(0.04, 0.22, 0.055), (0.25, 0.30, 0.008), (0.48, 0.35, 0.002)])
 join_static_prop_meshes(cables_grp, "PBR_DeskCables")
 
@@ -2223,12 +2242,19 @@ t_uvs = tabletop_obj.data.uv_layers
 t_uvs["UVMap"].active_render = True
 t_uvs.active = t_uvs["UV1"]
 
+# Hide dynamic moving mouse & cable during static `TabletopAO` bake so zero frozen ghost AO remains when the mouse glides!
+for dyn_m in mouse_hierarchy_objs + [temp_mouse_cable]:
+    dyn_m.hide_render = True
+
 bpy.ops.object.select_all(action="DESELECT")
 tabletop_obj.select_set(True)
 bpy.context.view_layer.objects.active = tabletop_obj
 scene.cycles.samples = 44
 scene.render.bake.margin = 6
 bpy.ops.object.bake(type="AO")
+
+for dyn_m in mouse_hierarchy_objs + [temp_mouse_cable]:
+    dyn_m.hide_render = False
 
 t_uvs.active = t_uvs["UVMap"]
 t_uvs["UVMap"].active_render = True
@@ -2485,7 +2511,7 @@ for grp_name, res_pair in [("ForestGround", b1), ("WorkstationProps", b2)]:
         o.data.materials.append(unlit)
 
 for o in list(bpy.data.objects):
-    if o.name in ("Temp_XpScreen", "Temp_OverheadCanopyGobo") or o.type in ("LIGHT", "CAMERA"):
+    if o.name in ("Temp_XpScreen", "Temp_OverheadCanopyGobo", "Temp_Cable_Mouse") or o.type in ("LIGHT", "CAMERA"):
         bpy.data.objects.remove(o, do_unlink=True)
     elif o.type == "MESH":
         while len(o.data.color_attributes) > 0:

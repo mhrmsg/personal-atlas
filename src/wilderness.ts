@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively7";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively8";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4194;
@@ -1922,7 +1922,7 @@ class SwitchLabKeyboard3D {
 
 interface InteractiveHotspot {
   mesh: THREE.Object3D;
-  id: "monitor" | "crt" | "lamp" | "music" | "console" | "keyboard";
+  id: "monitor" | "crt" | "lamp" | "music" | "console" | "keyboard" | "mouse";
   notice: WildernessInteractionNotice;
 }
 
@@ -2029,6 +2029,52 @@ export class WildernessStage {
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
 
+  // Live 1:1 Physical-to-3D 2004 Optical Wheel Mouse & Dynamic Braided Cord Linkage
+  private mouseRootObj: THREE.Object3D | null = null;
+  private mouseBtnLObj: THREE.Object3D | null = null;
+  private mouseBtnRObj: THREE.Object3D | null = null;
+  private mouseWheelObj: THREE.Object3D | null = null;
+  private mouseOpticalMat: THREE.MeshStandardMaterial | null = null;
+  private mouseCableMesh: THREE.Mesh | null = null;
+  private mouseCablePosAttr: THREE.BufferAttribute | null = null;
+  private mouseCableNormAttr: THREE.BufferAttribute | null = null;
+  private mouseCablePts: THREE.Vector3[] = [];
+  private mouseCableSmoothTmp: THREE.Vector3[] = [];
+  private mouseNormX = 0;
+  private mouseTargetX = 0.395;
+  private mouseTargetZ = 0.205;
+  private mouseCurX = 0.395;
+  private mouseCurZ = 0.205;
+  private mouseLastCableX = -999;
+  private mouseLastCableZ = -999;
+  private mouseLastCableYaw = -999;
+  private mouseVelX = 0;
+  private mouseVelZ = 0;
+  private mouseCurYaw = THREE.MathUtils.degToRad(8.0);
+  private mouseLeftHeld = false;
+  private mouseRightHeld = false;
+  private mouseLeftImpulse = 0;
+  private mouseRightImpulse = 0;
+  private mouseBtnLTravel = 0;
+  private mouseBtnRTravel = 0;
+  private mouseWheelAngle = 0;
+  private mouseWheelVel = 0;
+  private mouseActiveTimer = 0.65;
+  private mouseSensorGlow = 0.6;
+  private _cableP0 = new THREE.Vector3();
+  private _cableP1 = new THREE.Vector3();
+  private _cableP2 = new THREE.Vector3();
+  private readonly _cableP3 = new THREE.Vector3(0.484, 0.0020, -0.340);
+  private _cableTan = new THREE.Vector3();
+  private _cableRight = new THREE.Vector3();
+  private _cableUp = new THREE.Vector3();
+  private readonly _worldUp = new THREE.Vector3(0, 1, 0);
+
+  private _onPointerMoveBound?: (e: PointerEvent) => void;
+  private _onPointerDownBound?: (e: PointerEvent) => void;
+  private _onPointerUpBound?: (e: PointerEvent) => void;
+  private _onWheelBound?: (e: WheelEvent) => void;
+
   private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
   private dustMat!: THREE.ShaderMaterial;
@@ -2103,6 +2149,7 @@ export class WildernessStage {
     this._buildButterfliesAndAkellaHerons();
     this._buildRecessedLcdGlassAndSteam();
     this._buildSwitchLabKeyboard();
+    this._buildDynamicMouseCableAndListeners();
     this._buildCanopySunbeamsAndPollen();
     this._loadWoodlandClearingSceneGlb();
     this._updateCamera(0, new THREE.Vector2(0, 0), 0, 0);
@@ -2116,7 +2163,15 @@ export class WildernessStage {
     return (
       Math.abs(this.walkProgress - this.targetWalk) > 0.001 ||
       Math.abs(this.nightBlend - (this.nightMode ? 1 : 0)) > 0.002 ||
-      this.bloomPulse > 0.005
+      this.bloomPulse > 0.005 ||
+      Math.hypot(
+        this.mouseTargetX - this.mouseCurX,
+        this.mouseTargetZ - this.mouseCurZ,
+      ) > 0.00025 ||
+      Math.hypot(this.mouseVelX, this.mouseVelZ) > 0.0004 ||
+      this.mouseBtnLTravel > 0.008 ||
+      this.mouseBtnRTravel > 0.008 ||
+      Math.abs(this.mouseWheelVel) > 0.008
     );
   }
 
@@ -2521,6 +2576,390 @@ export class WildernessStage {
     }
   }
 
+  private _buildDynamicMouseCableAndListeners(): void {
+    const RINGS = 24;
+    const SIDES = 8;
+    const vCount = RINGS * SIDES;
+    const positions = new Float32Array(vCount * 3);
+    const normals = new Float32Array(vCount * 3);
+    const indices: number[] = [];
+    for (let r = 0; r < RINGS - 1; r++) {
+      const b0 = r * SIDES;
+      const b1 = (r + 1) * SIDES;
+      for (let s = 0; s < SIDES; s++) {
+        const sNext = (s + 1) % SIDES;
+        indices.push(b0 + s, b1 + s, b1 + sNext);
+        indices.push(b0 + s, b1 + sNext, b0 + sNext);
+      }
+    }
+    const geo = this._regGeo(new THREE.BufferGeometry());
+    this.mouseCablePosAttr = new THREE.BufferAttribute(positions, 3);
+    this.mouseCableNormAttr = new THREE.BufferAttribute(normals, 3);
+    this.mouseCablePosAttr.setUsage(THREE.DynamicDrawUsage);
+    this.mouseCableNormAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", this.mouseCablePosAttr);
+    geo.setAttribute("normal", this.mouseCableNormAttr);
+    geo.setIndex(indices);
+
+    const cableMat = this._regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e2124,
+        roughness: 0.44,
+        metalness: 0.16,
+      }),
+    );
+    this.mouseCableMesh = new THREE.Mesh(geo, cableMat);
+    this.mouseCableMesh.name = "Dynamic_Cable_Mouse";
+    this.mouseCableMesh.castShadow = true;
+    this.mouseCableMesh.receiveShadow = true;
+    this.mouseCableMesh.frustumCulled = false;
+    this.mouseCableMesh.visible = false;
+    this.scene.add(this.mouseCableMesh);
+
+    this.mouseCablePts = Array.from({ length: RINGS }, () => new THREE.Vector3());
+    this.mouseCableSmoothTmp = Array.from(
+      { length: RINGS },
+      () => new THREE.Vector3(),
+    );
+
+    if (typeof window !== "undefined") {
+      this._onPointerMoveBound = (e: PointerEvent) => {
+        if (this._glbDisposed) return;
+        const w = Math.max(1, this.width || window.innerWidth);
+        const h = Math.max(1, this.height || window.innerHeight);
+        const nx = THREE.MathUtils.clamp((e.clientX / w) * 2 - 1, -1, 1);
+        const ny = THREE.MathUtils.clamp((e.clientY / h) * 2 - 1, -1, 1);
+        this.mouseNormX = nx;
+        // Map full screen cursor sweep onto the right 30x22cm wool mousepad with natural forearm wrist arc
+        this.mouseTargetX = 0.395 + nx * 0.074;
+        this.mouseTargetZ = 0.205 + ny * 0.046 + nx * nx * 0.005;
+        this.mouseActiveTimer = 0.85;
+        if (!this.paused) {
+          this.onWarmupStep?.();
+        }
+      };
+      this._onPointerDownBound = (e: PointerEvent) => {
+        if (this._glbDisposed || this.paused) return;
+        if (e.button === 0) {
+          this.mouseLeftHeld = true;
+          this.mouseLeftImpulse = 1.0;
+        } else if (e.button === 2) {
+          this.mouseRightHeld = true;
+          this.mouseRightImpulse = 1.0;
+        } else if (e.button === 1) {
+          this.mouseWheelVel = THREE.MathUtils.clamp(
+            this.mouseWheelVel + 7.5,
+            -22,
+            22,
+          );
+        }
+        this.mouseActiveTimer = 0.9;
+        this.onWarmupStep?.();
+      };
+      this._onPointerUpBound = (e: PointerEvent) => {
+        if (this._glbDisposed) return;
+        if (e.button === 0) {
+          this.mouseLeftHeld = false;
+        } else if (e.button === 2) {
+          this.mouseRightHeld = false;
+        } else {
+          this.mouseLeftHeld = false;
+          this.mouseRightHeld = false;
+        }
+        if (!this.paused) {
+          this.onWarmupStep?.();
+        }
+      };
+      this._onWheelBound = (e: WheelEvent) => {
+        if (this._glbDisposed || this.paused) return;
+        this.mouseWheelVel = THREE.MathUtils.clamp(
+          this.mouseWheelVel + e.deltaY * 0.045,
+          -24,
+          24,
+        );
+        this.mouseActiveTimer = Math.max(this.mouseActiveTimer, 0.7);
+        this.onWarmupStep?.();
+      };
+
+      window.addEventListener("pointermove", this._onPointerMoveBound, {
+        passive: true,
+        capture: true,
+      });
+      window.addEventListener("pointerdown", this._onPointerDownBound, {
+        passive: true,
+        capture: true,
+      });
+      window.addEventListener("pointerup", this._onPointerUpBound, {
+        passive: true,
+        capture: true,
+      });
+      window.addEventListener("pointercancel", this._onPointerUpBound, {
+        passive: true,
+        capture: true,
+      });
+      window.addEventListener("wheel", this._onWheelBound, {
+        passive: true,
+        capture: true,
+      });
+    }
+  }
+
+  private _updateDynamicMouseCable(): void {
+    if (
+      !this.mouseRootObj ||
+      !this.mouseCableMesh ||
+      !this.mouseCablePosAttr ||
+      !this.mouseCableNormAttr
+    ) {
+      return;
+    }
+    this.mouseRootObj.updateMatrixWorld(true);
+
+    // P0: exact tip of front rubber strain-relief boot on `PBR_Prop_Mouse`
+    this._cableP0.set(0, 0.0050, -0.0665);
+    this.mouseRootObj.localToWorld(this._cableP0);
+
+    // P1: 7.5 cm collinear forward exit along mouse nose so cord never kinks at the boot
+    this._cableP1.set(0, 0.0042, -0.142);
+    this.mouseRootObj.localToWorld(this._cableP1);
+
+    // P2: relaxed S-curve slack bowing around the right flank of the twin-bell alarm clock `(0.44, -0.14)`
+    this._cableP2.set(
+      0.552 + (this.mouseCurX - 0.395) * 0.24,
+      0.0034,
+      -0.148 + (this.mouseCurZ - 0.205) * 0.14,
+    );
+
+    const RINGS = this.mouseCablePts.length;
+    const SIDES = 8;
+    const RADIUS = 0.0030;
+    const p0 = this._cableP0;
+    const p1 = this._cableP1;
+    const p2 = this._cableP2;
+    const p3 = this._cableP3;
+
+    for (let i = 0; i < RINGS; i++) {
+      const t = i / (RINGS - 1);
+      const u = 1 - t;
+      const b0 = u * u * u;
+      const b1 = 3 * u * u * t;
+      const b2 = 3 * u * t * t;
+      const b3 = t * t * t;
+      const pt = this.mouseCablePts[i];
+      pt.set(
+        b0 * p0.x + b1 * p1.x + b2 * p2.x + b3 * p3.x,
+        b0 * p0.y + b1 * p1.y + b2 * p2.y + b3 * p3.y,
+        b0 * p0.z + b1 * p1.z + b2 * p2.z + b3 * p3.z,
+      );
+      // Push interior cord samples smoothly around the twin-bell alarm clock base `(0.44, -0.14)`
+      if (i >= 2 && i <= RINGS - 3) {
+        const cdx = pt.x - 0.44;
+        const cdz = pt.z - -0.14;
+        const cDist = Math.hypot(cdx, cdz);
+        const minR = 0.076;
+        if (cDist < minR) {
+          if (cDist < 1e-4 || cdx >= -0.02) {
+            // Slide cord naturally around the right (+X) side of the clock
+            const ang = Math.atan2(cdz, Math.max(0.015, cdx));
+            pt.x = 0.44 + Math.cos(ang) * minR;
+            pt.z = -0.14 + Math.sin(ang) * minR;
+          } else {
+            pt.x = 0.44 + (cdx / cDist) * minR;
+            pt.z = -0.14 + (cdz / cDist) * minR;
+          }
+        }
+      }
+    }
+
+    // Two light C2 smoothing passes on interior points so clock contact deflection stays organic
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 2; i < RINGS - 2; i++) {
+        this.mouseCableSmoothTmp[i]
+          .copy(this.mouseCablePts[i])
+          .multiplyScalar(0.5)
+          .addScaledVector(this.mouseCablePts[i - 1], 0.25)
+          .addScaledVector(this.mouseCablePts[i + 1], 0.25);
+      }
+      for (let i = 2; i < RINGS - 2; i++) {
+        this.mouseCablePts[i].copy(this.mouseCableSmoothTmp[i]);
+      }
+    }
+
+    // Ground interior cord height cleanly onto the 2.3mm wool mat (z > 0.091) or honey-oak tabletop (z <= 0.091)
+    for (let i = 1; i < RINGS - 1; i++) {
+      const pt = this.mouseCablePts[i];
+      const onMat =
+        pt.z > 0.091 && pt.z < 0.319 && pt.x > -0.25 && pt.x < 0.52;
+      const floorY = (onMat ? 0.0023 : 0.0002) + RADIUS * 0.86;
+      if (i <= 3) {
+        const blend = i / 4;
+        pt.y = THREE.MathUtils.lerp(pt.y, floorY, blend);
+      } else {
+        pt.y = Math.max(floorY, pt.y * 0.35 + floorY * 0.65);
+      }
+    }
+
+    const posArr = this.mouseCablePosAttr.array as Float32Array;
+    const normArr = this.mouseCableNormAttr.array as Float32Array;
+    for (let i = 0; i < RINGS; i++) {
+      const prev = this.mouseCablePts[Math.max(0, i - 1)];
+      const next = this.mouseCablePts[Math.min(RINGS - 1, i + 1)];
+      this._cableTan.subVectors(next, prev);
+      if (this._cableTan.lengthSq() < 1e-10) {
+        this._cableTan.set(0, 0, -1);
+      } else {
+        this._cableTan.normalize();
+      }
+      this._cableRight.crossVectors(this._cableTan, this._worldUp);
+      if (this._cableRight.lengthSq() < 1e-8) {
+        this._cableRight.set(1, 0, 0);
+      } else {
+        this._cableRight.normalize();
+      }
+      this._cableUp.crossVectors(this._cableRight, this._cableTan).normalize();
+
+      const center = this.mouseCablePts[i];
+      const baseIdx = i * SIDES * 3;
+      for (let s = 0; s < SIDES; s++) {
+        const ang = (s / SIDES) * Math.PI * 2;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const nx = this._cableRight.x * ca + this._cableUp.x * sa;
+        const ny = this._cableRight.y * ca + this._cableUp.y * sa;
+        const nz = this._cableRight.z * ca + this._cableUp.z * sa;
+        const o = baseIdx + s * 3;
+        normArr[o] = nx;
+        normArr[o + 1] = ny;
+        normArr[o + 2] = nz;
+        posArr[o] = center.x + nx * RADIUS;
+        posArr[o + 1] = center.y + ny * RADIUS;
+        posArr[o + 2] = center.z + nz * RADIUS;
+      }
+    }
+
+    this.mouseCablePosAttr.needsUpdate = true;
+    this.mouseCableNormAttr.needsUpdate = true;
+    this.mouseCableMesh.visible = true;
+  }
+
+  private _updatePhysicalMouseLinkage(dt: number): void {
+    if (!this.mouseRootObj) return;
+
+    // Unconditionally stable substepped critically-damped 85g mouse mass-spring (`k=460, c=42`)
+    const subSteps = Math.max(1, Math.ceil(dt / 0.01));
+    const h = dt / subSteps;
+    for (let s = 0; s < subSteps; s++) {
+      const ax =
+        (this.mouseTargetX - this.mouseCurX) * 460 - this.mouseVelX * 42;
+      const az =
+        (this.mouseTargetZ - this.mouseCurZ) * 460 - this.mouseVelZ * 42;
+      this.mouseVelX += ax * h;
+      this.mouseVelZ += az * h;
+      this.mouseCurX = THREE.MathUtils.clamp(
+        this.mouseCurX + this.mouseVelX * h,
+        0.314,
+        0.476,
+      );
+      this.mouseCurZ = THREE.MathUtils.clamp(
+        this.mouseCurZ + this.mouseVelZ * h,
+        0.153,
+        0.258,
+      );
+    }
+
+    // Ergonomic wrist-pivot yaw fan (+8 deg rest angle + natural forearm sweep & flick lead)
+    const baseYaw = THREE.MathUtils.degToRad(8.0);
+    const targetYaw =
+      baseYaw -
+      this.mouseNormX * 0.24 -
+      THREE.MathUtils.clamp(this.mouseVelX * 0.20, -0.14, 0.14);
+    this.mouseCurYaw = THREE.MathUtils.lerp(
+      this.mouseCurYaw,
+      targetYaw,
+      1 - Math.exp(-dt * 24),
+    );
+    const microRoll = THREE.MathUtils.clamp(
+      -this.mouseVelX * 0.018,
+      -0.012,
+      0.012,
+    );
+
+    this.mouseRootObj.position.set(this.mouseCurX, 0.0023, this.mouseCurZ);
+    this.mouseRootObj.rotation.set(0, this.mouseCurYaw, microRoll);
+
+    // Left & Right primary microswitch depression (-0.95mm travel around rear transverse seam hinge)
+    this.mouseLeftImpulse = Math.max(0, this.mouseLeftImpulse - dt * 9.0);
+    this.mouseRightImpulse = Math.max(0, this.mouseRightImpulse - dt * 9.0);
+    const wantL = this.mouseLeftHeld ? 1.0 : this.mouseLeftImpulse;
+    const wantR = this.mouseRightHeld ? 1.0 : this.mouseRightImpulse;
+    this.mouseBtnLTravel = THREE.MathUtils.lerp(
+      this.mouseBtnLTravel,
+      wantL,
+      1 - Math.exp(-dt * 44),
+    );
+    this.mouseBtnRTravel = THREE.MathUtils.lerp(
+      this.mouseBtnRTravel,
+      wantR,
+      1 - Math.exp(-dt * 44),
+    );
+    if (this.mouseBtnLObj) {
+      this.mouseBtnLObj.rotation.x = -0.032 * this.mouseBtnLTravel;
+    }
+    if (this.mouseBtnRObj) {
+      this.mouseBtnRObj.rotation.x = -0.032 * this.mouseBtnRTravel;
+    }
+
+    // 24-tooth black rubber scroll wheel spin
+    if (Math.abs(this.mouseWheelVel) > 0.001) {
+      this.mouseWheelAngle += this.mouseWheelVel * dt;
+      this.mouseWheelVel *= Math.exp(-dt * 13.5);
+      if (Math.abs(this.mouseWheelVel) < 0.004) this.mouseWheelVel = 0;
+      if (this.mouseWheelObj) {
+        this.mouseWheelObj.rotation.x = this.mouseWheelAngle;
+      }
+    }
+
+    // Authentic 2004 Microsoft IO1.1 IntelliEye crimson optical tail sensor:
+    // flares bright crimson (`2.15`) during hand motion/clicks, dims gently to `0.62` standby after 0.85s idle!
+    const speed = Math.hypot(this.mouseVelX, this.mouseVelZ);
+    if (
+      speed > 0.003 ||
+      this.mouseBtnLTravel > 0.08 ||
+      this.mouseBtnRTravel > 0.08 ||
+      Math.abs(this.mouseWheelVel) > 0.04
+    ) {
+      this.mouseActiveTimer = Math.max(this.mouseActiveTimer, 0.85);
+    } else {
+      this.mouseActiveTimer = Math.max(0, this.mouseActiveTimer - dt);
+    }
+    const wantGlow = this.mouseActiveTimer > 0 ? 1.0 : 0.0;
+    this.mouseSensorGlow = THREE.MathUtils.lerp(
+      this.mouseSensorGlow,
+      wantGlow,
+      1 - Math.exp(-dt * (wantGlow > 0.5 ? 26 : 4.2)),
+    );
+    if (this.mouseOpticalMat) {
+      this.mouseOpticalMat.emissiveIntensity = THREE.MathUtils.lerp(
+        0.62,
+        2.15,
+        this.mouseSensorGlow,
+      );
+    }
+
+    this.deskMascots?.setLiveMousePos(this.mouseCurX, this.mouseCurZ);
+
+    if (
+      Math.abs(this.mouseCurX - this.mouseLastCableX) > 0.00004 ||
+      Math.abs(this.mouseCurZ - this.mouseLastCableZ) > 0.00004 ||
+      Math.abs(this.mouseCurYaw - this.mouseLastCableYaw) > 0.0001
+    ) {
+      this.mouseLastCableX = this.mouseCurX;
+      this.mouseLastCableZ = this.mouseCurZ;
+      this.mouseLastCableYaw = this.mouseCurYaw;
+      this._updateDynamicMouseCable();
+    }
+  }
+
   private _stripMonitorCoplanarGasketFaces(mesh: THREE.Mesh): void {
     // `Mon_Interactive` in `millennium_dreamcore_scene.glb` contains a duplicate dark inner gasket box
     // (islands 24..47, 432 triangles in X=[-0.305,0.305], Y=[0.1746,0.6648], Z=[-0.1877,-0.1442])
@@ -2898,6 +3337,9 @@ export class WildernessStage {
                         if (sm.map) sm.map.anisotropy = 8;
                         if (sm.normalMap) sm.normalMap.anisotropy = 8;
                       } else {
+                        if (mLow.includes("mouseopticalcrimson")) {
+                          this.mouseOpticalMat = sm;
+                        }
                         sm.envMapIntensity = 0.94;
                         if (sm.map) sm.map.anisotropy = 8;
                         if (sm.normalMap) sm.normalMap.anisotropy = 8;
@@ -2918,6 +3360,23 @@ export class WildernessStage {
             this.clockSecondHand = obj;
           } else if (nm.includes("minute_hand")) {
             this.clockMinuteHand = obj;
+          } else if (nm === "PBR_Prop_Mouse") {
+            this.mouseRootObj = obj;
+            this.mouseLastCableX = -999;
+            this.hotspots.push({
+              mesh: obj,
+              id: "mouse",
+              notice: {
+                zh: "光电鼠标正在同步你的手部动作：移动鼠标、点击左右键或滚轮都会实时跟着动",
+                en: "2004 OPTICAL MOUSE LINKED · MOVES, CLICKS & SCROLLS WITH YOUR CURSOR",
+              },
+            });
+          } else if (nm === "PBR_Mouse_BtnL") {
+            this.mouseBtnLObj = obj;
+          } else if (nm === "PBR_Mouse_BtnR") {
+            this.mouseBtnRObj = obj;
+          } else if (nm === "PBR_Mouse_Wheel") {
+            this.mouseWheelObj = obj;
           }
 
           if (nm.startsWith("Mon_")) {
@@ -3415,7 +3874,7 @@ export class WildernessStage {
         if (hit.id === "crt") this.crtFilterOn = !this.crtFilterOn;
         else if (hit.id === "lamp") this.nightMode = !this.nightMode;
         else if (hit.id === "music") this.bloomPulse = 0.55;
-        else if (hit.id === "keyboard") this.targetWalk = 0.52;
+        else if (hit.id === "keyboard" || hit.id === "mouse") this.targetWalk = 0.52;
         this.onInteract?.(hit.notice);
         return true;
       }
@@ -3436,6 +3895,10 @@ export class WildernessStage {
       this.targetWalk = this.walkProgress < 0.36 ? 0.52 : 0.96;
     } else if (hit.id === "keyboard") {
       this.targetWalk = 0.52;
+    } else if (hit.id === "mouse") {
+      this.mouseLeftImpulse = 1.0;
+      this.mouseActiveTimer = 1.1;
+      if (this.targetWalk < 0.36) this.targetWalk = 0.52;
     } else if (hit.id === "crt") {
       this.crtFilterOn = !this.crtFilterOn;
     } else if (hit.id === "lamp") {
@@ -3709,6 +4172,7 @@ export class WildernessStage {
     }
 
     this.mechKeyboard.update(dt, time);
+    this._updatePhysicalMouseLinkage(dt);
 
     this.sunLight.intensity = THREE.MathUtils.lerp(2.95, 0.35, this.nightBlend);
     this.sunLight.color
@@ -3992,6 +4456,29 @@ export class WildernessStage {
       }
       if (this._onKeyUpBound) {
         window.removeEventListener("keyup", this._onKeyUpBound);
+      }
+      if (this._onPointerMoveBound) {
+        window.removeEventListener("pointermove", this._onPointerMoveBound, {
+          capture: true,
+        });
+      }
+      if (this._onPointerDownBound) {
+        window.removeEventListener("pointerdown", this._onPointerDownBound, {
+          capture: true,
+        });
+      }
+      if (this._onPointerUpBound) {
+        window.removeEventListener("pointerup", this._onPointerUpBound, {
+          capture: true,
+        });
+        window.removeEventListener("pointercancel", this._onPointerUpBound, {
+          capture: true,
+        });
+      }
+      if (this._onWheelBound) {
+        window.removeEventListener("wheel", this._onWheelBound, {
+          capture: true,
+        });
       }
     }
     this.mechKeyboard.dispose();
