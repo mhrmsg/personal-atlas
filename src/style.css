@@ -359,26 +359,40 @@ svg {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   padding-top: 8px;
+}
+.header-portals {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.portal-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--line);
+  flex-shrink: 0;
 }
 .enter-palace-top {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
-  letter-spacing: 2.5px;
-  padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper-tint);
+  letter-spacing: 1.8px;
+  padding: 4px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  white-space: nowrap;
   transition:
-    color 0.3s,
-    border-color 0.3s;
+    color 0.25s ease,
+    border-color 0.25s ease;
 }
 .enter-palace-top:hover {
   color: var(--rust);
-  border-color: var(--rust);
+  border-bottom-color: var(--rust);
 }
 
 /* =========================================================================
@@ -2214,17 +2228,17 @@ html[lang="en"] .index-inner nav em {
   display: none;
 }
 @media (max-width: 1000px) {
-  .header-right .enter-palace-top {
+  .header-right .header-portals {
     position: absolute;
     right: 0;
     top: 46px;
-    padding: 4px 0;
-    border: none;
-    border-bottom: 1px solid var(--line);
-    background: none;
-    border-radius: 0;
+    gap: 11px;
   }
-  .header-right .separator:first-of-type {
+  .header-right .enter-palace-top {
+    padding: 3px 0;
+    letter-spacing: 1.4px;
+  }
+  .header-right > .separator:first-of-type {
     display: none;
   }
   .coordinates {
@@ -2327,10 +2341,14 @@ html[lang="en"] .index-inner nav em {
   .header-right {
     gap: 10px;
   }
+  .header-right .header-portals {
+    top: 46px;
+    gap: 10px;
+  }
   .enter-palace-top {
     font-size: 12px;
-    letter-spacing: 1px;
-    padding: 4px 9px;
+    letter-spacing: 0.8px;
+    padding: 2px 0;
   }
   html[data-realm="celestial"] #project-entry {
     top: 14px !important;
@@ -2455,6 +2473,7 @@ html[lang="en"] .index-inner nav em {
     left: 8%;
     bottom: 190px;
     gap: 10px;
+    max-width: calc(84% - 58px);
   }
   .world-caption p {
     font-size: 12px;
@@ -2693,8 +2712,9 @@ html[lang="en"] .index-inner nav em {
   }
 }
 @media (max-width: 600px) {
-  .header-right .enter-palace-top {
-    top: 48px;
+  .header-right .header-portals {
+    top: 46px;
+    gap: 9px;
   }
   html[data-realm="city"] #project-entry {
     top: 73px;
@@ -2716,6 +2736,12 @@ html[lang="en"] .index-inner nav em {
   }
   .header-right {
     gap: 6px;
+  }
+  .header-right .header-portals {
+    gap: 7px;
+  }
+  .enter-palace-top {
+    letter-spacing: 0.2px;
   }
   html[data-realm="city"] #project-entry {
     letter-spacing: 0.4px;
@@ -3322,15 +3348,16 @@ html:has(.sao-menu[open]) #project-entry {
     right: 10px;
     left: 10px;
     padding: 0;
-    justify-content: space-between;
-    gap: 4px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px 10px;
   }
   .sao-top-link {
     letter-spacing: 0;
-    min-height: 28px;
+    min-height: 26px;
   }
   .sao-replay-dive {
-    display: inline-flex;
+    display: none;
   }
   .sao-hud-audio-label {
     display: none;

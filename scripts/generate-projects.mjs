@@ -60,7 +60,7 @@ const filterBar = `<div class="filter-bar" role="toolbar" aria-label="按类别�
   <button type="button" class="filter-chip" data-filter="utility" aria-pressed="false">文件、邮局与日常 <span>${counts.utility}</span></button>
 </div>`;
 
-const directory = `<aside class="directory"><nav aria-label="服务器目录"><p class="eyebrow">NODE DIRECTORY</p><h2>节点索引<span>按部署归属寻访</span></h2><ol class="directory-line">${servers.map((s, i) => `<li><a href="#server-${s.id}" data-server-link="${s.id}" ${i === 0 ? 'aria-current="location"' : ""}><span class="directory-number">${String(i + 1).padStart(2, "0")}</span><span class="directory-name">${esc(s.name)}<small>${esc(s.address)}</small></span><span class="directory-count">${items(s).length || "—"}</span></a></li>`).join("")}</ol><a class="directory-top" href="#projects">回到顶部 ↑</a><p class="directory-caption">五处主机与边缘网络，<br />各自值守一隅日常。</p></nav></aside>`;
+const directory = `<aside class="directory"><nav aria-label="服务器目录"><p class="eyebrow">NODE DIRECTORY</p><h2>机器目录<span>按所在节点归档</span></h2><ol class="directory-line">${servers.map((s, i) => `<li><a href="#server-${s.id}" data-server-link="${s.id}" ${i === 0 ? 'aria-current="location"' : ""}><span class="directory-number">${String(i + 1).padStart(2, "0")}</span><span class="directory-name">${esc(s.name)}<small>${esc(s.address)}</small></span><span class="directory-count">${items(s).length || "—"}</span></a></li>`).join("")}</ol><a class="directory-top" href="#projects">回到顶部 ↑</a><p class="directory-caption">五台自用机器与边缘节点，<br />整理平时常开的入口。</p></nav></aside>`;
 const groups = servers
   .map(
     (s, i) =>

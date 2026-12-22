@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively5";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively6";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4194;
@@ -1771,16 +1771,16 @@ class SwitchLabKeyboard3D {
     if (announce) {
       const labels: Record<MechSwitchProfile, WildernessInteractionNotice> = {
         oilking: {
-          zh: "客制键盘轴体：佳达隆油王轴 (55g 线性深沉麻将音)",
-          en: "SWITCH LAB: GATERON OIL KING (55G DEEP POM THOCK)",
+          zh: "轴体已切到：佳达隆油王轴（55g 线性）",
+          en: "SWITCH: GATERON OIL KING (55G LINEAR)",
         },
         mxblue: {
-          zh: "客制键盘轴体：Cherry MX 青轴 (60g 清脆二段段落音)",
-          en: "SWITCH LAB: CHERRY MX BLUE (60G CRISP CLICK JACKET)",
+          zh: "轴体已切到：Cherry MX 青轴（60g 段落清脆）",
+          en: "SWITCH: CHERRY MX BLUE (60G CLICKY)",
         },
         holypanda: {
-          zh: "客制键盘轴体：圣熊猫轴 Holy Panda (67g 提前大段落石子音)",
-          en: "SWITCH LAB: DROP HOLY PANDA (67G TACTILE MARBLE POP)",
+          zh: "轴体已切到：Holy Panda 圣熊猫（67g 提前段落）",
+          en: "SWITCH: HOLY PANDA (67G TACTILE)",
         },
       };
       this.onNotice?.(labels[this.switchProfile]);
@@ -1807,7 +1807,7 @@ class SwitchLabKeyboard3D {
     });
     if (announce) {
       this.onNotice?.({
-        zh: `已切换键帽与铝坨坨外壳主题：${th.nameZh}`,
+        zh: `键盘配色：${th.nameZh}`,
         en: `KEYBOARD THEME: ${th.nameEn}`,
       });
     }
@@ -1825,12 +1825,12 @@ class SwitchLabKeyboard3D {
       this.onNotice?.(
         this.autoTyping
           ? {
-              zh: "已开启自动试轴联动 · 3D 键帽与千禧电脑屏幕正同步打字",
-              en: "AUTO-TYPE LINKAGE ON · 3D KEYCAPS & XP SCREEN TYPING IN SYNC",
+              zh: "自动打字已开启，键盘与屏幕同步输入中",
+              en: "AUTO-TYPE ON · 3D KEYCAPS & XP NOTEPAD IN SYNC",
             }
           : {
-              zh: "已停止自动试轴演示",
-              en: "AUTO-TYPE DEMO PAUSED",
+              zh: "自动打字已暂停",
+              en: "AUTO-TYPE PAUSED",
             },
       );
     }
@@ -2464,8 +2464,8 @@ export class WildernessStage {
       mesh: this.mechKeyboard.root,
       id: "keyboard",
       notice: {
-        zh: "SwitchLab 客制机械键盘：可直接敲击实体键盘或点击任意 3D 键帽体验轴体声学",
-        en: "SWITCHLAB 3D KEYBOARD: TYPE ON YOUR KEYBOARD OR CLICK ANY 3D KEYCAP",
+        zh: "直接敲键盘或点桌上的键帽，都能在屏幕记事本里打字",
+        en: "TYPE ON YOUR KEYBOARD OR CLICK ANY 3D KEYCAP",
       },
     });
 
@@ -2790,14 +2790,20 @@ export class WildernessStage {
                     sm.transparent = false;
                     sm.depthWrite = true;
                     if (mLow.includes("honeyoak")) {
-                      sm.envMapIntensity = 1.18;
-                      if (sm.map) sm.map.anisotropy = 8;
-                      if (sm.normalMap) sm.normalMap.anisotropy = 4;
+                      sm.envMapIntensity = 1.15;
+                      sm.aoMapIntensity = 0.88;
+                      if (sm.map) sm.map.anisotropy = 16;
+                      if (sm.normalMap) sm.normalMap.anisotropy = 16;
+                      if (sm.roughnessMap) sm.roughnessMap.anisotropy = 16;
                     } else if (mLow.includes("hpbrushed") || mLow.includes("cdirid") || mLow.includes("ceramic") || mLow.includes("espresso")) {
-                      sm.envMapIntensity = 1.28;
+                      sm.envMapIntensity = 1.25;
+                      if (sm.map) sm.map.anisotropy = 8;
+                      if (sm.normalMap) sm.normalMap.anisotropy = 8;
                     } else {
-                      sm.envMapIntensity = 0.92;
-                      if (sm.map) sm.map.anisotropy = 4;
+                      sm.envMapIntensity = 0.94;
+                      if (sm.map) sm.map.anisotropy = 8;
+                      if (sm.normalMap) sm.normalMap.anisotropy = 8;
+                      if (sm.roughnessMap) sm.roughnessMap.anisotropy = 8;
                     }
                   }
                   sm.fog = true;
@@ -2824,8 +2830,8 @@ export class WildernessStage {
               mesh: obj,
               id: "monitor",
               notice: {
-                zh: "HP TCO '03 液晶显示器：已走近屏幕 · 点击银色边框可退入林间草甸",
-                en: "HP TCO '03 LCD MONITOR: FOCUSED · CLICK SILVER BEZEL TO STEP BACK",
+                zh: "已拉近屏幕，再点一次银色外框可退回桌面视角",
+                en: "SCREEN FOCUSED · CLICK SILVER BEZEL TO STEP BACK",
               },
             });
           } else if (nm === "Comp_computer") {
@@ -2833,8 +2839,8 @@ export class WildernessStage {
               mesh: obj,
               id: "crt",
               notice: {
-                zh: "复古短波电台终端：已切换千禧扫描线与光学色散滤镜",
-                en: "VINTAGE SHORTWAVE TRANSCEIVER: TOGGLED SCANLINE & DISPERSION FILTER",
+                zh: "老式短波电台：已切换屏幕扫描线滤镜",
+                en: "SHORTWAVE RADIO: TOGGLED CRT SCANLINE FILTER",
               },
             });
           } else if (nm.startsWith("PH_DeskLamp_")) {
@@ -2842,8 +2848,8 @@ export class WildernessStage {
               mesh: obj,
               id: "lamp",
               notice: {
-                zh: "橙色摇臂台灯：已切换 林间晴昼 / 林深暮夜 光影",
-                en: "ARTICULATED DESK LAMP: TOGGLED SUNLIT MEADOW / STARRY WOODS NIGHT",
+                zh: "摇臂台灯：已切换白天 / 夜晚灯光",
+                en: "DESK LAMP: TOGGLED DAYLIGHT / NIGHT LAMP",
               },
             });
           } else if (nm.startsWith("PH_Cassette_") || nm.startsWith("PH_Boombox_")) {
@@ -2851,8 +2857,8 @@ export class WildernessStage {
               mesh: obj,
               id: "music",
               notice: {
-                zh: "磁带随身听与树桩收录机：正在流式合成林间电钢琴旋律",
-                en: "WALKMAN & STUMP BOOMBOX: STREAMING WOODLAND RHODES BGM",
+                zh: "磁带机正在放背景音乐，可在屏幕播放器里切歌",
+                en: "CASSETTE DECK PLAYING · SWITCH TRACKS IN REALPLAYER",
               },
             });
           } else if (nm.startsWith("PH_GamingConsole_")) {
@@ -2860,8 +2866,8 @@ export class WildernessStage {
               mesh: obj,
               id: "console",
               notice: {
-                zh: "复古家用主机：Windows XP 的 D 盘中藏着第 74 层实机彩蛋",
-                en: "RETRO CONSOLE: CHECK DRIVE D:\\ IN WINDOWS XP FOR FLOOR 74 SURPRISE",
+                zh: "老游戏机：打开「我的电脑 → D 盘」能玩隐藏关卡",
+                en: "RETRO CONSOLE: OPEN MY COMPUTER -> DRIVE D: FOR HIDDEN GAME",
               },
             });
           }
@@ -3014,7 +3020,7 @@ export class WildernessStage {
         this.onReady?.();
       },
       (ev) => {
-        const expectedBytes = ev.total > 0 ? ev.total : 9_580_000;
+        const expectedBytes = ev.total > 0 ? ev.total : 13_800_000;
         const frac = THREE.MathUtils.clamp(ev.loaded / expectedBytes, 0.04, 0.96);
         this.onProgress?.(frac);
       },

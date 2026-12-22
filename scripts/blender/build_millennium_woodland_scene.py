@@ -109,14 +109,8 @@ def load_np_rgba(path, target_wh=None):
     return arr
 
 # ============================================================================
-# 2. Scanned Poly Haven PBR Textures & Print Classics
+# 2. Scanned Poly Haven PBR Textures
 # ============================================================================
-# A) Color-grade Poly Haven 2K `wood_table_001` into Warm Golden-Honey Oak with subtle plank joinery!
-wt_diff = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_diff_2k.jpg"), (2048, 1024))
-wt_nor = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_nor_gl_1k.jpg"), (1024, 512))
-wt_rough = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_rough_1k.jpg"), (1024, 512))
-
-# Tile 2.2x along width x 1.15x along depth for crisp natural millimeter-scale oak cathedrals & pores
 def tile_bilinear(arr, tx, ty, out_h, out_w):
     sh, sw, c = arr.shape
     yy, xx = np.mgrid[0:out_h, 0:out_w].astype(np.float32)
@@ -131,38 +125,6 @@ def tile_bilinear(arr, tx, ty, out_h, out_w):
     top = arr[y0, x0] * (1 - wx) + arr[y0, x1] * wx
     bot = arr[y1, x0] * (1 - wx) + arr[y1, x1] * wx
     return top * (1 - wy) + bot * wy
-
-oak_tiled = tile_bilinear(wt_diff, 2.2, 1.15, 1024, 2048)
-# Warm sunlit golden honey-oak tone curve (neutralizes dark mahogany red bias into luminous 2004 Scandinavian/Japanese golden oak while keeping 100% scanned grain contrast!)
-oak_src = np.clip(oak_tiled[..., :3], 0.0, 1.0)
-oak_luma = oak_src[..., 0:1] * 0.34 + oak_src[..., 1:2] * 0.48 + oak_src[..., 2:3] * 0.18
-oak_balanced = oak_src * 0.42 + oak_luma * 0.58
-oak_rgb = np.power(np.clip(oak_balanced, 0.0, 1.0), 0.64) * np.array([1.06, 0.90, 0.63], dtype=np.float32) + np.array([0.07, 0.05, 0.02], dtype=np.float32)
-# Add 4 subtle wide solid-oak plank joinery V-grooves + slight per-plank warm tone variation
-yy_o, xx_o = np.mgrid[0:1024, 0:2048].astype(np.float32)
-vo = yy_o / 1024.0
-plank_id = np.floor(vo * 5.0)
-plank_tint = 1.0 + (np.sin(plank_id * 2.7 + 0.4) * 0.038)[..., None]
-seam_dist = np.abs((vo * 5.0) - np.round(vo * 5.0))
-seam_mask = np.clip(seam_dist / 0.008, 0.62, 1.0)[..., None]
-oak_base_2k = np.concatenate([np.clip(oak_rgb * plank_tint * seam_mask, 0.0, 1.0), np.ones((1024, 2048, 1), dtype=np.float32)], axis=-1)
-img_oak_unshadowed = save_np_image("pbr_oak_unshadowed_2k", oak_base_2k)
-
-oak_nor_tiled = tile_bilinear(wt_nor, 2.2, 1.15, 512, 1024)
-# Reinforce subtle plank-groove normal dip along the 4 horizontal joinery seams
-yn, xn = np.mgrid[0:512, 0:1024].astype(np.float32)
-vn = yn / 512.0
-s_signed = (vn * 5.0) - np.round(vn * 5.0)
-groove_ny = np.where(np.abs(s_signed) < 0.010, np.sign(s_signed) * 0.22, 0.0)
-oak_nor_tiled[..., 1] = np.clip(oak_nor_tiled[..., 1] + groove_ny, 0.0, 1.0)
-oak_nor_tiled[..., 3] = 1.0
-img_oak_nor = save_np_image("pbr_oak_nor_1k", oak_nor_tiled, non_color=True)
-
-oak_rough_tiled = tile_bilinear(wt_rough, 2.2, 1.15, 512, 1024)
-# Satin hand-rubbed lacquer finish: roughness in [0.28, 0.50] so sunlight, sky & monitor bounce gleam softly!
-r_chan = np.clip(0.28 + oak_rough_tiled[..., 0] * 0.24, 0.24, 0.56)
-oak_rough_out = np.stack([r_chan, r_chan, r_chan, np.ones_like(r_chan)], axis=-1)
-img_oak_rough = save_np_image("pbr_oak_rough_1k", oak_rough_out, non_color=True)
 
 # B) Scanned Woven Felt/Wool Desk Mat (`fabric_pattern_07` normal + roughness)
 img_mat_nor = load_img(os.path.join(ph_root, r"fabric_pattern_07\fabric_pattern_07_nor_gl_1k.jpg"), non_color=True, max_res=512)
@@ -810,26 +772,32 @@ for idx, (sx, sy, s_xyz, syaw) in enumerate(stepping_stones):
 # ============================================================================
 # 6. 100% Photoscanned Poly Haven CC0 Furniture & Nostalgic 2004 Props (ZERO Primitive Box/Cylinder Placeholders!)
 # ============================================================================
-# A) Hero Photoscanned Solid Honey-Oak Country Workbench (`WoodenTable_01` upgraded to 2K scans!)
-wt_diff_2k = load_np_rgba(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_diff_2k.jpg"), (2048, 2048))
-wt_src = np.clip(wt_diff_2k[..., :3], 0.0, 1.0)
-wt_luma = wt_src[..., 0:1] * 0.34 + wt_src[..., 1:2] * 0.48 + wt_src[..., 2:3] * 0.18
-wt_warm = np.power(np.clip(wt_src * 0.58 + wt_luma * 0.42, 0.0, 1.0), 0.78) * np.array([1.08, 0.94, 0.72], dtype=np.float32) + np.array([0.03, 0.02, 0.01], dtype=np.float32)
-oak_base_2k = np.concatenate([np.clip(wt_warm, 0.0, 1.0), np.ones((2048, 2048, 1), dtype=np.float32)], axis=-1)
-img_oak_unshadowed = save_np_image("pbr_woodentable01_unshadowed_2k", oak_base_2k)
+# A) Hero Photoscanned Solid Honey-Oak Country Workbench (`WoodenTable_01` Geometry + 4,100 px/m Seamless 2K `wood_table_001` Carpentry UVs + `UV1` Cycles Contact-Shadow `aoMap`!)
+wt001_diff_2k = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_diff_2k.jpg"), (2048, 2048))
+wt_src = np.clip(wt001_diff_2k[..., :3], 0.0, 1.0)
+# 1:1 native 2048x2048 color grade: preserves 100% of dark cathedral oak ring contrast & microscopic wood pores!
+wt_luma = wt_src[..., 0:1] * 0.36 + wt_src[..., 1:2] * 0.48 + wt_src[..., 2:3] * 0.16
+wt_luma_n = np.clip((wt_luma - 0.022) / 0.255, 0.0, 1.0)
+wt_curve = np.power(wt_luma_n, 0.78)
+oak_dark = np.array([0.175, 0.110, 0.058], dtype=np.float32)
+oak_light = np.array([0.695, 0.520, 0.320], dtype=np.float32)
+oak_graded = oak_dark + (oak_light - oak_dark) * wt_curve + (wt_src - wt_luma) * np.array([0.26, 0.30, 0.22], dtype=np.float32)
+oak_base_2k = np.concatenate([np.clip(oak_graded, 0.0, 1.0), np.ones((2048, 2048, 1), dtype=np.float32)], axis=-1)
+img_oak_seamless_2k = save_np_image("pbr_oak_seamless_2k", oak_base_2k)
 
-img_wt_nor = load_img(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_nor_gl_2k.jpg"), non_color=True, max_res=1024)
-wt_arm_np = load_np_rgba(os.path.join(ph_root, r"WoodenTable_01\textures\WoodenTable_01_arm_2k.jpg"), (1024, 1024))
-wt_r = np.clip(0.28 + wt_arm_np[..., 1] * 0.34, 0.24, 0.64)
-img_wt_rough = save_np_image("pbr_woodentable01_rough_1k", np.stack([wt_r, wt_r, wt_r, np.ones_like(wt_r)], axis=-1), non_color=True)
+# Full 2048x2048 OpenGL Wood-Pore Normal Map + 1024x1024 Satin Lacquer Roughness Map!
+img_wt_nor = load_img(os.path.join(ph_root, r"wood_table_001\wood_table_001_nor_gl_2k.jpg"), non_color=True, max_res=2048)
+wt_rough_np = load_np_rgba(os.path.join(ph_root, r"wood_table_001\wood_table_001_rough_2k.jpg"), (1024, 1024))
+wt_r = np.clip(0.24 + wt_rough_np[..., 0] * 0.30, 0.22, 0.54)
+img_wt_rough = save_np_image("pbr_oak_seamless_rough_1k", np.stack([wt_r, wt_r, wt_r, np.ones_like(wt_r)], axis=-1), non_color=True)
 
 mat_hero_oak = make_gltf_pbr_mat(
     "PBR_HeroHoneyOak",
-    roughness=0.38,
+    roughness=0.36,
     metallic=0.0,
-    diff_img=img_oak_unshadowed,
+    diff_img=img_oak_seamless_2k,
     nor_img=img_wt_nor,
-    nor_strength=1.0,
+    nor_strength=1.32,
     rough_img=img_wt_rough,
 )
 
@@ -847,6 +815,54 @@ for v in tabletop_obj.data.vertices:
     v.co.y = (v.co.y - cy_t) * sy_t
     v.co.z = FLOOR_Z + (v.co.z - zmin) * sz_t
 tabletop_obj.data.update()
+
+# Preserve original non-overlapping 0..1 unwrap in `UV1` (`TEXCOORD_1`) for Cycles OptiX contact-shadow `aoMap`,
+# and project high-density (~4,100 px/m) carpentry grain-aligned seamless UVs into `UVMap` (`TEXCOORD_0`)!
+t_uvs = tabletop_obj.data.uv_layers
+if not t_uvs:
+    t_uvs.new(name="UVMap")
+t_uvs[0].name = "UVMap"
+orig_uv_buf = np.empty(len(tabletop_obj.data.loops) * 2, dtype=np.float32)
+t_uvs["UVMap"].data.foreach_get("uv", orig_uv_buf)
+uv1_layer = t_uvs.get("UV1") or t_uvs.new(name="UV1")
+uv1_layer.data.foreach_set("uv", orig_uv_buf)
+
+# Note: In `wood_table_001_diff_2k.jpg`, wood grain runs along `V` and plank width runs along `U`!
+uv0_data = t_uvs["UVMap"].data
+t_verts = tabletop_obj.data.vertices
+t_loops = tabletop_obj.data.loops
+for poly in tabletop_obj.data.polygons:
+    n = poly.normal
+    c = poly.center
+    if c.z > -0.042:
+        # Tabletop slab + chamfered front/back/side overhang edge lip (~4,100 px/m continuous plank wrap!)
+        if abs(n.x) > 0.72:
+            for li in poly.loop_indices:
+                co = t_verts[t_loops[li].vertex_index].co
+                uv0_data[li].uv = ((co.y - co.z * 0.65) / 0.46 + 0.12, (co.x + co.z * 0.35) / 0.54 + 0.08)
+        else:
+            for li in poly.loop_indices:
+                co = t_verts[t_loops[li].vertex_index].co
+                uv0_data[li].uv = ((co.y - co.z * 0.88) / 0.46 + 0.12, co.x / 0.54 + 0.08)
+    elif c.z > -0.19:
+        # Recessed solid-oak front/back & side apron beams (offset board phase so carpentry joint reads crisply!)
+        if abs(n.y) >= abs(n.x):
+            for li in poly.loop_indices:
+                co = t_verts[t_loops[li].vertex_index].co
+                uv0_data[li].uv = ((co.z - co.y * 0.22) / 0.44 + 0.43, co.x / 0.54 + 0.35)
+        else:
+            for li in poly.loop_indices:
+                co = t_verts[t_loops[li].vertex_index].co
+                uv0_data[li].uv = ((co.z - co.x * 0.22) / 0.44 + 0.69, co.y / 0.54 + 0.21)
+    else:
+        # 4 Turned Vertical Solid-Oak Legs (vertical Z grain!)
+        leg_off = (0.29 if c.x > 0 else 0.0) + (0.53 if c.y > 0 else 0.0)
+        for li in poly.loop_indices:
+            co = t_verts[t_loops[li].vertex_index].co
+            uv0_data[li].uv = ((co.x + co.y) / 0.38 + leg_off, co.z / 0.50 + leg_off)
+
+t_uvs["UVMap"].active = True
+t_uvs["UVMap"].active_render = True
 tabletop_obj.location = (-0.24, 0.02, 0.0)
 
 # B) Hero Photoscanned Walnut & Cognac-Leather Lounge Swivel Chair (`mid_century_lounge_chair` -> `Env_chair_seat`)!
@@ -1653,37 +1669,54 @@ mat_temp_xp = make_gltf_pbr_mat("Mat_TempXp", base_rgba=(0.22, 0.56, 0.90, 1.0),
 temp_xp = add_box("Temp_XpScreen", (SCREEN_W, 0.005, SCREEN_H), (0.0, SCREEN_Y_BL + 0.004, SCREEN_Z_BL), mat_temp_xp, rot_deg=(SCREEN_TILT_DEG, 0, 0), bevel_width=0.0)
 temp_gobo.location = Vector((-0.15, 0.0, -0.6)) - sun_dir * 3.4
 
-# A) Bake Cycles OptiX Ambient Occlusion & Prop Contact Shadows straight onto our 2048x2048 Photoscanned `WoodenTable_01` UV Map!
+# A) Bake Cycles OptiX Ambient Occlusion & Prop Contact Shadows onto `UV1` (`TEXCOORD_1`) as a dedicated glTF `occlusionTexture`,
+#    keeping our 4,100 px/m seamless 2K `wood_table_001` grain on `UVMap` (`TEXCOORD_0`) 100% razor-sharp!
 ao_bake_img = bpy.data.images.new(name="TabletopAO", width=1024, height=1024, alpha=False)
 nt_oak = mat_hero_oak.node_tree
+ao_uv_node = nt_oak.nodes.new("ShaderNodeUVMap")
+ao_uv_node.uv_map = "UV1"
 ao_tx = nt_oak.nodes.new("ShaderNodeTexImage")
 ao_tx.image = ao_bake_img
+nt_oak.links.new(ao_uv_node.outputs["UV"], ao_tx.inputs["Vector"])
 for n in nt_oak.nodes:
     n.select = False
 ao_tx.select = True
 nt_oak.nodes.active = ao_tx
 
+t_uvs = tabletop_obj.data.uv_layers
+t_uvs["UVMap"].active_render = True
+t_uvs.active = t_uvs["UV1"]
+
 bpy.ops.object.select_all(action="DESELECT")
 tabletop_obj.select_set(True)
 bpy.context.view_layer.objects.active = tabletop_obj
-scene.cycles.samples = 36
+scene.cycles.samples = 44
 scene.render.bake.margin = 6
 bpy.ops.object.bake(type="AO")
-nt_oak.nodes.remove(ao_tx)
+
+t_uvs.active = t_uvs["UVMap"]
+t_uvs["UVMap"].active_render = True
 
 ao_arr = np.array(ao_bake_img.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
 bpy.data.images.remove(ao_bake_img)
-ao_up = tile_bilinear(ao_arr, 1.0, 1.0, 2048, 2048)[..., 0:1]
-shadow_mul = np.clip(0.48 + 0.54 * np.power(np.clip(ao_up, 0.0, 1.0), 0.82), 0.46, 1.02)
-oak_shadowed_rgb = np.clip(oak_base_2k[..., :3] * (shadow_mul * np.array([1.02, 0.99, 0.95], dtype=np.float32)), 0.0, 1.0)
-img_oak_final = save_np_image("pbr_woodentable01_shadowed_2k", np.concatenate([oak_shadowed_rgb, np.ones((2048, 2048, 1), dtype=np.float32)], axis=-1))
+ao_ch = np.clip(0.30 + 0.70 * np.power(np.clip(ao_arr[..., 0], 0.0, 1.0), 0.84), 0.26, 1.0)
+img_table_ao = save_np_image("pbr_table_ao_1k", np.stack([ao_ch, ao_ch, ao_ch, np.ones_like(ao_ch)], axis=-1), non_color=True)
+ao_tx.image = img_table_ao
 
-for n in nt_oak.nodes:
-    if n.type == "TEX_IMAGE" and n.image == img_oak_unshadowed:
-        n.image = img_oak_final
-print(f"[{time.time()-t0:.1f}s] Baked Cycles OptiX prop contact-shadows into 2048x2048 scanned WoodenTable_01 PBR!", flush=True)
+# Connect `ao_tx` (`UV1`) to Blender's glTF 2.0 `glTF Material Output` ("Occlusion") so Three.js loads `material.aoMap` on `uv1`!
+gltf_ng = bpy.data.node_groups.get("glTF Material Output")
+if gltf_ng is None:
+    gltf_ng = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+    gltf_ng.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+ao_sep = nt_oak.nodes.new("ShaderNodeSeparateColor")
+nt_oak.links.new(ao_tx.outputs["Color"], ao_sep.inputs["Color"])
+gltf_out_node = nt_oak.nodes.new("ShaderNodeGroup")
+gltf_out_node.node_tree = gltf_ng
+gltf_out_node.name = "glTF Material Output"
+nt_oak.links.new(ao_sep.outputs["Red"], gltf_out_node.inputs["Occlusion"])
+print(f"[{time.time()-t0:.1f}s] Baked Cycles OptiX prop contact-shadow AO onto UV1 while keeping 4,100 px/m 2K seamless oak grain on UV0!", flush=True)
 
-# Render 2 Verification Previews (Desk Workstation View & Wide Clearing View)
+# Render 3 Verification Previews (Desk View, Wide Clearing View, AND Close-Up Eye-Level Front-Edge Grazing View!)
 cam_d = bpy.data.cameras.new("PreviewCam")
 cam_d.sensor_fit = "VERTICAL"
 cam_d.lens_unit = "FOV"
@@ -1705,7 +1738,13 @@ cam.location = (1.85, -3.82, 1.42)
 cam.rotation_euler = (Vector((-0.18, 0.12, 0.26)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 scene.render.filepath = preview_clearing
 bpy.ops.render.render(write_still=True)
-print(f"[{time.time()-t0:.1f}s] Rendered Cycles OptiX V2 previews!", flush=True)
+
+cam_d.angle = radians(34.0)
+cam.location = (0.04, -1.16, 0.08)
+cam.rotation_euler = (Vector((0.04, -0.10, 0.03)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = os.path.join(scratch, "forest_desk_edge_closeup.png")
+bpy.ops.render.render(write_still=True)
+print(f"[{time.time()-t0:.1f}s] Rendered Cycles OptiX V2 + Eye-Level Desk-Edge Close-Up previews!", flush=True)
 
 # ============================================================================
 # 9. Bake ONLY Terrain & Secondary Under-Desk Props (Keep All Hero Desk & Moss/Bark Props True PBR!)
@@ -1910,6 +1949,6 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_apply=False,
     export_image_format="WEBP",
-    export_image_quality=84,
+    export_image_quality=92,
 )
 print(f"[{time.time()-t0:.1f}s] SUCCESS! Exported {out_glb} ({os.path.getsize(out_glb)/1048576:.2f} MB)", flush=True)

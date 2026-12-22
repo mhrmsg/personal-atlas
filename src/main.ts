@@ -41,7 +41,7 @@ function preloadWildernessAssets() {
   if (wildernessPreloadInjected || typeof document === "undefined") return;
   wildernessPreloadInjected = true;
   for (const href of [
-    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively5",
+    "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively6",
     "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3",
   ]) {
     const link = document.createElement("link");
@@ -153,9 +153,9 @@ let ghostBossPct = 100;
 let lastHudTime = 0;
 
 function paletteLabel(mode: PaletteMode) {
-  if (mode === "twilight") return t("暮色", "TWILIGHT");
+  if (mode === "twilight") return t("夜色", "NIGHT");
   if (mode === "blueprint") return t("蓝图", "BLUEPRINT");
-  return t("晨纸", "PARCHMENT");
+  return t("纸色", "PAPER");
 }
 
 function syncThemeAttributes() {
@@ -185,11 +185,11 @@ function syncMoodButtonLabel() {
   millHud.moodBtn.setAttribute("aria-pressed", String(pressed));
   millHud.moodBtn.textContent = saoRaidActive
     ? pressed
-      ? t("暮光攻略", "SUNSET RAID")
-      : t("天光圣殿", "DAYLIGHT")
+      ? t("黄昏", "SUNSET")
+      : t("白天", "DAYLIGHT")
     : pressed
-      ? t("林深暮夜", "DEEP WOODS")
-      : t("林间晴昼", "FOREST SUN");
+      ? t("夜晚", "NIGHT")
+      : t("白天", "DAY");
 }
 
 function showWildernessToast(notice: { zh: string; en: string }) {
@@ -437,8 +437,8 @@ function syncSaoAudioControls() {
   if (millHud) {
     millHud.audioLabel.textContent = sharedSaoAudio.enabled
       ? saoRaidActive
-        ? t("实战声效", "SAO AUDIO")
-        : t("林间电台", "DREAM FM")
+        ? t("音效", "SAO AUDIO")
+        : t("音乐", "AUDIO")
       : t("静音", "MUTED");
     if (millHud.audioWave) {
       millHud.audioWave.style.opacity = sharedSaoAudio.enabled ? "1" : "0.22";
@@ -487,8 +487,8 @@ async function enterSaoHiddenGame() {
     sharedSaoAudio.startArenaAmbience();
   }
   showWildernessToast({
-    zh: "已从千禧 XP 隐藏秘境潜入 · 艾恩葛朗特第 74 层二刀流实战开启（右上角可随时登出返回 XP）",
-    en: "HIDDEN D:\\ FULL-DIVE LAUNCHED · AINCRAD FLOOR 74 RAID ACTIVE (LOG OUT TOP-RIGHT TO RETURN TO XP)",
+    zh: "已进入第 74 层隐藏关卡，点右上角可随时回到老桌面",
+    en: "FLOOR 74 HIDDEN GAME ACTIVE · CLICK TOP-RIGHT TO RETURN TO XP",
   });
 }
 
@@ -511,8 +511,8 @@ async function exitSaoHiddenGame(silent = false) {
     }
     if (!silent) {
       showWildernessToast({
-        zh: "已离开第 74 层秘境 · 回到林间千禧木桌与 Windows XP",
-        en: "RETURNED FROM FLOOR 74 · BACK AT THE WOODLAND WINDOWS XP DESK",
+        zh: "已回到林间老桌面",
+        en: "RETURNED TO THE 2004 WINDOWS XP DESK",
       });
     }
   }
@@ -550,8 +550,8 @@ function launchSaoLinkStartDive() {
         sharedSaoAudio.setDreamcoreBgm(true, bgmTrackIndex, bgmVolume);
       }
       showWildernessToast({
-        zh: "屏幕与客制键盘联动已就绪 · 直接敲击实体键盘或点击 3D 键帽即可在电脑屏幕上打字",
-        en: "SCREEN & 3D KEYBOARD LINKED · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON WINDOWS XP",
+        zh: "直接敲键盘或点桌上的键帽，就能在屏幕记事本里打字",
+        en: "TYPE ON YOUR KEYBOARD OR CLICK 3D KEYCAPS TO WRITE IN NOTEPAD",
       });
     }
   };
@@ -564,8 +564,8 @@ function launchSaoLinkStartDive() {
       welcomeTitle: "Welcome Back, 2004.",
       welcomeSub:
         locale === "zh"
-          ? "CN-2004 // 林间微风与千禧桌面已就绪"
-          : "CN-2004 // WOODLAND BREEZE & MILLENNIUM DESKTOP READY",
+          ? "CN-2004 // 树林里的 2004 老电脑已开机"
+          : "CN-2004 // 2004 WOODLAND DESKTOP READY",
       soundEngine: sharedSaoAudio,
       onAudioToggle: () => {
         syncSaoAudioControls();
@@ -589,8 +589,8 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
   if (millHud) {
     const camLabel =
       proj.viewMode !== "focus"
-        ? t("贴近屏幕", "FOCUS SCREEN")
-        : t("屏幕与键盘", "DESK & SCREEN");
+        ? t("拉近屏幕", "ZOOM SCREEN")
+        : t("看回桌面", "DESK VIEW");
     if (millHud.cameraToggleBtn.textContent !== camLabel) {
       millHud.cameraToggleBtn.textContent = camLabel;
     }
@@ -601,8 +601,8 @@ function updateMillenniumFrame(snap: SaoGameSnapshot) {
 
     const vistaLabel =
       proj.viewMode === "desk"
-        ? t("屏幕与键盘", "DESK & SCREEN")
-        : t("远眺林间", "FOREST VISTA");
+        ? t("看回桌面", "DESK VIEW")
+        : t("树林全景", "WIDE VIEW");
     if (millHud.vistaToggleBtn.textContent !== vistaLabel) {
       millHud.vistaToggleBtn.textContent = vistaLabel;
     }
@@ -1047,10 +1047,10 @@ function render() {
   document.title = `MHR — ${profile.tagline}`;
   const entry = document.querySelector<HTMLAnchorElement>("#project-entry");
   if (entry) {
-    entry.innerHTML = `${t("工坊与项目", "WORKS & ATLAS")} <span aria-hidden="true">↗</span>`;
+    entry.innerHTML = `${t("项目与服务", "PROJECTS")} <span aria-hidden="true">↗</span>`;
     entry.setAttribute(
       "aria-label",
-      t("打开工坊与云端服务索引", "Open cloud works and project index"),
+      t("打开自建服务与项目列表", "Open self-hosted services and projects"),
     );
   }
 
@@ -1069,16 +1069,18 @@ function render() {
 
       <!-- Volume I: Urban City Editorial Chrome -->
       <header class="hud-header">
-        <button class="menu-button" aria-label="${t("打开卷目", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("卷目", "INDEX")}</span></button>
+        <button class="menu-button" aria-label="${t("打开目录", "Open index")}" aria-haspopup="dialog"><span class="menu-glyph"><i></i><i></i></span><span>${t("目录", "INDEX")}</span></button>
         <button class="wordmark" data-home aria-label="${t("返回城市总览", "Return to city overview")}"><span>${esc(profile.name[locale])}</span><small>${profile.tagline}</small></button>
         <div class="header-right">
-          <button class="enter-palace-top" aria-label="${t("潜入下卷 · 林间旧梦", "Enter Volume II · Woodland 2004")}">${t("潜入旧梦", "ENTER 2004")}<span class="dive-name">· ${t("林间千禧", "WOODLAND")}</span><span aria-hidden="true">↗</span></button>
-          <span class="separator"></span>
-          <a class="enter-palace-top" href="./old-world/" style="text-decoration:none" aria-label="${t("打开旧世界活插画壁纸独立页", "Open Old World Living Illustration Study")}">${t("旧世界壁纸", "OLD WORLD")}<span aria-hidden="true">↗</span></a>
+          <div class="header-portals">
+            <button class="enter-palace-top" data-enter-wilderness aria-label="${t("去 2004 林间旧电脑", "Open 2004 Woodland PC")}">${t("林间电脑", "2004 PC")}<span class="dive-name"> · 2004</span><span aria-hidden="true">↗</span></button>
+            <span class="portal-sep" aria-hidden="true"></span>
+            <a class="enter-palace-top" href="./old-world/" style="text-decoration:none" aria-label="${t("打开溪畔旧键盘独立页面", "Open Old World Keyboard Pond")}">${t("溪畔键盘", "OLD WORLD")}<span aria-hidden="true">↗</span></a>
+          </div>
           <span class="separator"></span>
           <button class="language-button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
           <span class="separator"></span>
-          <button class="map-button" aria-pressed="false"><span>${t("舆图", "MAP")}</span><svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="m1 4 8-3 10 3 8-3v13l-8 3-10-3-8 3V4Zm8-3v13m10-10v13" stroke="currentColor" stroke-width=".8"/></svg></button>
+          <button class="map-button" aria-pressed="false"><span>${t("地图", "MAP")}</span><svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="m1 4 8-3 10 3 8-3v13l-8 3-10-3-8 3V4Zm8-3v13m10-10v13" stroke="currentColor" stroke-width=".8"/></svg></button>
         </div>
       </header>
 
@@ -1165,33 +1167,33 @@ function render() {
 
         <!-- Shared Frameless Top-Right Editorial Bar -->
         <div class="palace-top-right">
-          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("贴近屏幕", "FOCUS SCREEN")}</button>
+          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("拉近屏幕", "ZOOM SCREEN")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("远眺林间", "FOREST VISTA")}</button>
+          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("树林全景", "WIDE VIEW")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌面伙伴", "BUDDIES")}</button>
+          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌宠", "BUDDIES")}</button>
           <span class="sao-hud-sep xp-desk-only"></span>
-          <a class="sao-top-link xp-desk-only" href="./old-world/" style="text-decoration:none">${t("旧世界壁纸", "OLD WORLD")} ↗</a>
+          <a class="sao-top-link xp-desk-only" href="./old-world/" style="text-decoration:none">${t("溪畔键盘", "OLD WORLD")} ↗</a>
           <span class="sao-hud-sep xp-desk-only"></span>
 
           <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
           <span class="sao-hud-sep sao-raid-only"></span>
-          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("返回千禧桌面", "BACK TO XP")}</button>
+          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("回到老桌面", "BACK TO XP")}</button>
           <span class="sao-hud-sep sao-raid-only"></span>
 
-          <button class="sao-top-link sao-replay-dive" type="button">${t("重温序幕", "REPLAY INTRO")}</button>
+          <button class="sao-top-link sao-replay-dive" type="button">${t("重播片头", "REPLAY INTRO")}</button>
           <span class="sao-hud-sep"></span>
-          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换林间电台与声效", "Toggle Woodland Dream FM & audio")}">
+          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换背景音乐与音效", "Toggle background music & audio")}">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
               <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z"/>
               <path class="sao-hud-audio-wave" style="opacity:${sharedSaoAudio.enabled ? "1" : "0.22"}" d="M11.2 5.4C12.2 6.6 12.2 9.4 11.2 10.6M13.2 3.8C14.9 6.0 14.9 10.0 13.2 12.2"/>
             </svg>
-            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("林间电台", "DREAM FM") : t("静音", "MUTED")}</span>
+            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("音乐", "AUDIO") : t("静音", "MUTED")}</span>
           </button>
           <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("林深暮夜", "DEEP WOODS") : t("林间晴昼", "FOREST SUN")}</button>
+          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("夜晚", "NIGHT") : t("白天", "DAY")}</button>
           <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回返城廓", "CITY")}</button>
+          <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回城市", "CITY")}</button>
           <span class="sao-hud-sep"></span>
           <button class="sao-top-link palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
         </div>
@@ -1210,10 +1212,10 @@ function render() {
         <div class="wilderness-stream-veil xp-desk-only" data-visible="false" role="status" aria-live="polite">
           <div class="wsv-inner">
             <div class="wsv-meta">
-              <span class="wsv-kicker">WOODLAND 2004 // STREAMING CLEARING</span>
+              <span class="wsv-kicker">2004 WOODLAND DESK</span>
               <span class="wsv-pct">4%</span>
             </div>
-            <div class="wsv-title">${t("林间微风与千禧桌面正在显影", "Unveiling the Sunlit Woodland Desk")}</div>
+            <div class="wsv-title">${t("正在加载林间书桌与老电脑…", "Loading the 2004 woodland desk…")}</div>
             <div class="wsv-track"><div class="wsv-fill"></div></div>
           </div>
         </div>
@@ -1316,21 +1318,21 @@ function render() {
         </div>
       </section>
 
-      <div class="loading" role="status"><span>INKING THE ATLAS</span><i></i><small>${t("墨线铺陈，微缩之城正在显影", "Inking lines across the miniature city")}</small></div>
-      <div class="landmark-pins" aria-label="${t("城中四处坐标", "Four coordinates in the city")}">${locations.map((l, i) => `<button class="landmark-pin" data-place="${i}" aria-label="${t("前往", "Explore")} ${l.name[locale]}"><span class="pin-ring"><i></i></span><span class="pin-name">${l.name[locale]}<small>${l.english}</small></span><span class="pin-line"></span></button>`).join("")}</div>
+      <div class="loading" role="status"><span>LOADING CITY</span><i></i><small>${t("正在加载手绘城市场景…", "Loading miniature city…")}</small></div>
+      <div class="landmark-pins" aria-label="${t("城中四站", "Four stops in the city")}">${locations.map((l, i) => `<button class="landmark-pin" data-place="${i}" aria-label="${t("前往", "Explore")} ${l.name[locale]}"><span class="pin-ring"><i></i></span><span class="pin-name">${l.name[locale]}<small>${l.english}</small></span><span class="pin-line"></span></button>`).join("")}</div>
       <section class="chapter-title" aria-live="polite">
         <p class="chapter-kicker"></p>
         <h1></h1>
         <p class="chapter-subtitle"></p>
-        <button class="discover">${t("展读本章手记", "READ FIELD NOTES")}<span>↓</span></button>
+        <button class="discover">${t("展开随笔", "READ NOTES")}<span>↓</span></button>
         <p class="chapter-memory"></p>
         <button class="scene-action" hidden><span class="action-play" aria-hidden="true">▷</span><span class="action-label"></span></button>
         <button class="portal-button" hidden></button>
         <p class="action-status" role="status"></p>
       </section>
-      <div class="world-caption"><span class="tiny-cross" aria-hidden="true">${atlasMark}</span><p>${t("以钢笔与淡彩绘一座微缩之城，<br>收录求索、远行、深耕与影像的四段光阴。", "An architectural miniature in ink and wash—<br>four chapters of study, flight, craft, and film.")}</p></div>
-      <div class="map-grid" aria-hidden="true"><span class="map-grid-title">${t("微缩城廓测绘图 · 四幕坐标", "CARTOGRAPHIC SURVEY · 04 COORDINATES")}</span><span class="map-scale">0 ───── 100 ───── 200 m</span></div>
-      <aside class="content-panel" aria-label="${t("章节手记", "Chapter field notes")}" hidden><button class="panel-close" aria-label="${t("合上手记", "Close notes")}">×</button><div class="panel-content"></div></aside>
+      <div class="world-caption"><span class="tiny-cross" aria-hidden="true">${atlasMark}</span><p>${t("一座钢笔淡彩画出的小城，<br>记下校园、试飞、日常工作与拍片的四段经历。", "A small city drawn in ink and wash—<br>four stops across school, fieldwork, workdays, and video.")}</p></div>
+      <div class="map-grid" aria-hidden="true"><span class="map-grid-title">${t("城市平面图 · 四处站点", "CITY PLAN · 04 STOPS")}</span><span class="map-scale">0 ───── 100 ───── 200 m</span></div>
+      <aside class="content-panel" aria-label="${t("站点随笔", "Chapter notes")}" hidden><button class="panel-close" aria-label="${t("关闭随笔", "Close notes")}">×</button><div class="panel-content"></div></aside>
       <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 60 60" fill="none"><circle cx="30" cy="30" r="23" stroke="currentColor" stroke-width=".5"/><path d="M30 3v54M3 30h54" stroke="currentColor" stroke-width=".5"/><path d="m30 8 4 26-4-4-4 4 4-26Z" fill="currentColor"/><path d="m30 52-4-26 4 4 4-4-4 26Z" stroke="currentColor" stroke-width=".5"/></svg></div>
       <div class="scene-controls">
         <button class="palette-button" data-palette="${palette}" aria-label="${t("切换画卷意境", "Cycle shader mood")}"><span class="palette-dot" aria-hidden="true"></span><span class="palette-label">${paletteLabel(palette)}</span></button>
@@ -1420,15 +1422,15 @@ function render() {
     </dialog>
 
     <dialog class="index-dialog" aria-labelledby="index-title">
-      <button class="index-close" aria-label="${t("关闭卷目", "Close index")}">×</button>
+      <button class="index-close" aria-label="${t("关闭目录", "Close index")}">×</button>
       <div class="index-inner">
-        <p class="eyebrow">CITY &amp; WOODLAND REVERIE 2004</p>
-        <h2 id="index-title">${t("人间城廓 · 林间旧梦", "Urban Chapters & Woodland 2004")}</h2>
-        <p class="index-section-label">${t("上卷 · 人间城廓", "VOLUME I · URBAN CHAPTERS")}</p>
+        <p class="eyebrow">CITY STOPS &amp; 2004 WOODLAND PC</p>
+        <h2 id="index-title">${t("城市四站 · 林间旧电脑", "City Stops & 2004 Woodland PC")}</h2>
+        <p class="index-section-label">${t("第一部分 · 城市四站", "PART I · CITY STOPS")}</p>
         <nav>${locations.map((l, i) => `<button data-index-realm="city" data-index="${i}"><small>${l.number}</small><span>${l.name[locale]}</span><em>${l.english}</em>${arrow}</button>`).join("")}</nav>
-        <p class="index-section-label">${t("下卷 · 林间旧梦（千禧木桌与森林微风）", "VOLUME II · WOODLAND REVERIE (2004 DESKTOP)")}</p>
+        <p class="index-section-label">${t("第二部分 · 2004 林间木桌", "PART II · 2004 WOODLAND DESK")}</p>
         <nav><button data-index-realm="celestial" data-index="0"><small>2004</small><span>${esc(wildernessMeta.title[locale])}</span><em>WOODLAND</em>${arrow}</button></nav>
-        <p class="index-foot">${t("自「04 入镜」继续下翻或点按右上角「潜入旧梦」，即可步入雾霭林间的 2004 千禧木桌：操作完整的 Windows XP 系统、收听林间梦核电台、与桌面伙伴互动，或开启 D 盘深处的第 74 层隐藏彩蛋。", "Scroll past Chapter 04 or click ENTER 2004 top-right to step into a sun-dappled woodland clearing with a working 2004 Windows XP desktop, Dreamcore FM, 3D desktop buddies, and a hidden SAO Floor 74 action game on Drive D:.")}</p>
+        <p class="index-foot">${t("从「04 拍片」继续往下滚，或点右上角「林间电脑」，就能切到树林里的那张老书桌：里面有一台能直接敲字操作的 Windows XP、几首老歌和桌宠，D 盘里还藏着个小游戏。", "Scroll past Stop 04 or click 2004 PC top-right to visit an old oak desk in the woods running Windows XP, with music, desktop figures, and a hidden game on Drive D:.")}</p>
       </div>
     </dialog>`;
 
@@ -1656,8 +1658,8 @@ function ensureXpSystem() {
     onZoomToMonitor: () => {
       world?.setWildernessWalk(0.52);
       showWildernessToast({
-        zh: "已回到「屏幕与键盘」联动视角 · 可直接敲击键盘或点按 3D 键帽在屏幕上打字",
-        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE LIVE ON SCREEN",
+        zh: "已回到桌前，敲键盘或点桌上的键帽都能在记事本里打字",
+        en: "BACK AT DESK · TYPE OR CLICK 3D KEYCAPS TO WRITE IN NOTEPAD",
       });
     },
     onConfigureKeyboard: (cmd) => {
@@ -1794,7 +1796,7 @@ function updateUI(animate = false) {
     const portal = q<HTMLButtonElement>(".portal-button");
     if (!mapMode && chapter === 3 && !failed) {
       portal.hidden = false;
-      portal.innerHTML = `${t("继续下翻 · 潜入林间旧梦", "SCROLL DOWN · ENTER WOODLAND 2004")} <span aria-hidden="true">↓</span>`;
+      portal.innerHTML = `${t("继续往下 · 去 2004 林间电脑", "SCROLL DOWN · 2004 WOODLAND PC")} <span aria-hidden="true">↓</span>`;
     } else {
       portal.hidden = true;
     }
@@ -1818,19 +1820,19 @@ function updateUI(animate = false) {
     String(mapMode),
   );
   q(".map-button span").textContent = mapMode
-    ? t("返回漫游", "JOURNEY")
-    : t("舆图", "MAP");
+    ? t("回漫游", "ROAM")
+    : t("地图", "MAP");
   q(".interaction-hint").textContent = mapMode
     ? t(
-        "点选地标 · 滚轮缩放 · 拖拽俯瞰",
-        "SELECT A LANDMARK · SCROLL TO ZOOM · DRAG TO ORBIT",
+        "点选站点 · 滚轮缩放 · 按住拖拽",
+        "SELECT A STOP · SCROLL TO ZOOM · DRAG TO PAN",
       )
     : chapter === 3
       ? t(
-          "再向下一步 · 穿过记忆回廊步入林间千禧桌面",
-          "SCROLL DOWN ONCE MORE · STEP INTO THE WOODLAND 2004 DESKTOP",
+          "再往下滚一步，切到林间那台老电脑",
+          "SCROLL DOWN ONCE MORE FOR THE 2004 WOODLAND PC",
         )
-      : t("滚轮漫游 · 拖拽环视", "SCROLL TO TRAVEL · DRAG TO ORBIT");
+      : t("滚轮切换站点 · 按住拖拽视角", "SCROLL TO MOVE · DRAG TO LOOK AROUND");
   if (failed)
     q(".interaction-hint").textContent = t(
       "通过下方章节导航浏览",
@@ -1842,13 +1844,13 @@ function panelContent() {
   const story = journey[chapter];
   const isLast = chapter === 3;
   const nextLabel = isLast
-    ? t("潜入下卷 · 林间旧梦", "VOLUME II · WOODLAND 2004")
-    : t("下一幕 · ", "NEXT · ") + locations[chapter + 1].name[locale];
+    ? t("去 2004 林间旧电脑", "2004 WOODLAND PC")
+    : t("下一站 · ", "NEXT · ") + locations[chapter + 1].name[locale];
   return `<p class="eyebrow">${story.footnote[locale]}</p>
     <h2 tabindex="-1">${esc(story.title[locale]).replace(/\n/g, "<br>")}</h2>
     <p>${esc(story.intro[locale])}</p>
     <div class="memory-vignette"><span class="memory-number">${locations[chapter].number}</span><p>${esc(story.memory[locale])}</p></div>
-    <p class="eyebrow scene-inventory-title">${t("微缩场景里的风物", "MINIATURE SCENE DETAILS")}</p>
+    <p class="eyebrow scene-inventory-title">${t("场景里的小物件", "THINGS IN THIS SCENE")}</p>
     <ul class="scene-inventory">${story.objects[locale].map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
     <button class="panel-next" data-next="${isLast ? "portal" : String(chapter + 1)}">${nextLabel} ${arrow}</button>`;
 }
@@ -1961,9 +1963,9 @@ function bind() {
     ensureXpSystem();
     world?.preloadWilderness();
   };
-  q(".enter-palace-top").addEventListener("pointerenter", prewarmWilderness);
-  q(".enter-palace-top").addEventListener("focus", prewarmWilderness);
-  q(".enter-palace-top").addEventListener("click", () =>
+  q("[data-enter-wilderness]").addEventListener("pointerenter", prewarmWilderness);
+  q("[data-enter-wilderness]").addEventListener("focus", prewarmWilderness);
+  q("[data-enter-wilderness]").addEventListener("click", () =>
     switchRealm("celestial", 0),
   );
   q(".portal-button").addEventListener("pointerenter", prewarmWilderness);
@@ -1980,12 +1982,12 @@ function bind() {
     showWildernessToast(
       focusing
         ? {
-            zh: "已贴近千禧屏幕 · 可全屏操作 Windows XP，点击银色边框回到屏幕与键盘联动视角",
-            en: "FULL SCREEN FOCUS · CLICK SILVER BEZEL FOR SCREEN & 3D KEYBOARD LINKAGE VIEW",
+            zh: "已拉近屏幕，点显示器银色外框可退回桌面视角",
+            en: "SCREEN ZOOMED IN · CLICK SILVER BEZEL TO STEP BACK",
           }
         : {
-            zh: "已回到「屏幕与键盘」默认联动视角 · 按下按键将同步驱动 3D 键帽与屏幕打字",
-            en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · PRESS KEYS TO DRIVE BOTH 3D KEYCAPS & XP SCREEN",
+            zh: "已回到桌面视角，敲键盘会同步带动桌上的键帽",
+            en: "DESK VIEW · TYPING DRIVES BOTH 3D KEYCAPS & XP NOTEPAD",
           },
     );
   });
@@ -2002,14 +2004,14 @@ function bind() {
     if (cur < 0.35) {
       world?.setWildernessWalk(0.52);
       showWildernessToast({
-        zh: "已回到「屏幕与键盘」默认联动视角 · 直接敲击键盘或点按 3D 键帽即可在屏幕打字",
-        en: "SCREEN & 3D KEYBOARD LINKAGE VIEW · TYPE OR CLICK 3D KEYCAPS TO TYPE ON SCREEN",
+        zh: "已回到桌前，敲键盘或点桌上的键帽都能在记事本里打字",
+        en: "BACK AT DESK · TYPE OR CLICK 3D KEYCAPS TO WRITE IN NOTEPAD",
       });
     } else {
       world?.setWildernessWalk(0.12);
       showWildernessToast({
-        zh: "已退入林间湖畔全景 · 拖拽可环视古橡树、风浪草甸与湖光，点击键盘可回工作台",
-        en: "WOODLAND LAKE VISTA · DRAG TO ORBIT OAKS, MEADOW & LAKE; CLICK KEYBOARD FOR WORKSTATION",
+        zh: "已拉远到树林全景，按住鼠标可转动视角，点键盘回到桌前",
+        en: "WIDE FOREST VIEW · DRAG TO LOOK AROUND, CLICK KEYBOARD FOR DESK",
       });
     }
   });
@@ -2076,12 +2078,12 @@ function bind() {
             }
         : nextState
           ? {
-              zh: "林深暮夜已降临 · 薄雾松林流萤微亮，桌面摇臂暖灯映照键盘",
-              en: "DEEP WOODS TWILIGHT · FIREFLIES DRIFT THROUGH MISTY PINES & WARM DESK LAMP",
+              zh: "已切到夜晚，台灯和林间萤火亮起",
+              en: "SWITCHED TO NIGHT · DESK LAMP & FIREFLIES ON",
             }
           : {
-              zh: "林间晴昼已恢复 · 午后斜阳穿过树冠与蕨叶洒在老木桌上",
-              en: "WOODLAND SUNLIGHT RESTORED · DAPPLED CANOPY RAYS ACROSS THE OAK DESK",
+              zh: "已切回白天日光",
+              en: "SWITCHED TO DAYLIGHT",
             },
     );
   });

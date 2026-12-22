@@ -12,23 +12,23 @@ export interface WildernessMeta {
 export const wildernessMeta: WildernessMeta = {
   id: "wilderness",
   seal: {
-    zh: "下卷 · 林间旧梦 · 千禧木桌与森林微风",
-    en: "VOLUME II · WOODLAND REVERIE · 2004 DESK & FOREST BREEZE",
+    zh: "第二部分 · 2004 林间木桌与老电脑",
+    en: "PART II · 2004 WOODLAND DESK & XP PC",
   },
   title: {
-    zh: "林间旧梦 · 2004",
-    en: "Woodland Reverie · 2004",
+    zh: "林间旧电脑 · 2004",
+    en: "2004 Woodland Desk",
   },
   poem: {
-    zh: "穿过光影交织的记忆长廊，午后林间的斜阳越过树冠与蕨叶，落在老木桌与 2004 年的银框显示器上；风声与电钢琴轻响，旧日桌面依然在此守候。",
-    en: "Beyond the corridor of memory, afternoon sunlight filters through tall forest canopies onto a weathered oak desk and a 2004 silver-bezel monitor—wind and soft Rhodes drift among the ferns.",
+    zh: "树林空地上摆着一张老橡木书桌和 2004 年的银框显示器，后台放着老歌，直接敲键盘就能在屏幕记事本里打字。",
+    en: "An old oak desk and a 2004 silver-bezel Windows XP monitor set out in a quiet forest clearing, with music playing and a live mechanical keyboard.",
   },
   hint: {
-    zh: "双击桌面图标开启千禧应用 · 点击显示器边框退入林间全景 · 滚轮自由推进",
-    en: "DOUBLE-CLICK XP ICONS · CLICK MONITOR BEZEL FOR WOODLAND VIEW · SCROLL TO DOLLY",
+    zh: "双击桌面图标打开程序 · 点显示器银色外框拉远视角 · 滚轮缩放",
+    en: "DOUBLE-CLICK XP ICONS · CLICK MONITOR BEZEL FOR WIDE VIEW · SCROLL TO ZOOM",
   },
   mobileHint: {
-    zh: "点按图标开启应用 · 点击屏幕边缘退入林间全景",
-    en: "TAP XP ICONS · TAP OUTSIDE SCREEN FOR WOODLAND CLEARING",
+    zh: "点图标打开程序 · 点屏幕外侧拉远视角",
+    en: "TAP XP ICONS · TAP OUTSIDE SCREEN FOR WIDE VIEW",
   },
 };

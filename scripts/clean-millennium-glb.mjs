@@ -119,11 +119,27 @@ function readIndices(accIdx) {
   return out;
 }
 
-// 1. Strip unused COLOR_0, COLOR_1, TEXCOORD_1 attributes across all primitives
+// 1. Strip unused COLOR_0, COLOR_1, and unreferenced TEXCOORD_1 attributes across primitives
+const matsUsingUv1 = new Set();
+(gltf.materials || []).forEach((mat, mIdx) => {
+  const pbr = mat.pbrMetallicRoughness || {};
+  for (const texInfo of [
+    pbr.baseColorTexture,
+    pbr.metallicRoughnessTexture,
+    mat.normalTexture,
+    mat.occlusionTexture,
+    mat.emissiveTexture,
+  ]) {
+    if (texInfo && texInfo.texCoord === 1) matsUsingUv1.add(mIdx);
+  }
+});
+
 let strippedAttrs = 0;
 for (const mesh of gltf.meshes || []) {
   for (const prim of mesh.primitives || []) {
+    const keepUv1 = prim.material !== undefined && matsUsingUv1.has(prim.material);
     for (const deadAttr of ["COLOR_0", "COLOR_1", "TEXCOORD_1"]) {
+      if (deadAttr === "TEXCOORD_1" && keepUv1) continue;
       if (prim.attributes && deadAttr in prim.attributes) {
         delete prim.attributes[deadAttr];
         strippedAttrs++;

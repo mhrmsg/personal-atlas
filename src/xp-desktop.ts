@@ -612,10 +612,10 @@ export class MillenniumXpSystem {
           <!-- Pale-Yellow System Tray Balloon -->
           <div class="xp-tray-balloon" hidden>
             <div class="xp-balloon-head">
-              <span>${this.t("2004 林间旧梦 · 千禧桌面已唤醒", "2004 Woodland Reverie · Windows XP Ready")}</span>
+              <span>${this.t("本地连接 已连接 (100.0 Mbps)", "Local Area Connection (100.0 Mbps)")}</span>
               <button type="button" class="xp-balloon-close" aria-label="Close">×</button>
             </div>
-            <div>${this.t("林间微风与梦核电台正在流淌，4 位 AI 桌面玩偶已在老木桌面上绕着机械键盘漫步（点击显示器银色边框可退入树林全景，D 盘还藏着第 74 层隐藏彩蛋）。", "Woodland breeze & Dreamcore FM playing! Your 4 3D AI companions are strolling across the oak desk around the keyboard (click the silver bezel anytime to pull back into the forest clearing).")}</div>
+            <div>${this.t("RealPlayer 正在后台放歌。直接敲键盘就能在记事本里打字；点显示器外框可拉远看整张木桌，D 盘里还存着老游戏。", "RealPlayer is playing in the background. Type on your keyboard to write in Notepad, or click the monitor bezel to pull back.")}</div>
           </div>
 
           <!-- Right-Click Desktop Context Menu -->
@@ -2091,15 +2091,15 @@ export class MillenniumXpSystem {
         <div class="xp-chat-log">
           <div class="xp-chat-msg">
             <header style="color:#1b66c9">DeepSeek娘 · 蓝发大肥鱼女仆 (15:00:02)</header>
-            <p>主人下午好呀～大肥鱼女仆给您端来热腾腾的大白米饭啦！对了，我在 D 盘发现了藏起来的《刀剑神域·第74层》程序哦！</p>
+            <p>下午好！刚盛好一碗热米饭，对了，刚才翻我的电脑 D 盘的时候看到里面还装了几个老游戏。</p>
           </div>
           <div class="xp-chat-msg">
             <header style="color:#b85230">Claude娘 · 橘金傲娇大小姐 (15:00:05)</header>
-            <p>哼，本小姐刚合上手里的红皮法典。松林与蕨叶间的丁达尔阳光洒在老木桌和银框 HP 显示器上，倒确实有 2004 年林间夏天的静谧味道。</p>
+            <p>这台老银框显示器和机械键盘配在一起还挺顺眼的嘛。茶壶里刚泡了茶，打字别敲太快敲错键哦。</p>
           </div>
           <div class="xp-chat-msg">
             <header style="color:#0d8a6a">GPT娘 · 银发白龙大前辈 (15:00:08)</header>
-            <p>微风吹得龙角痒痒的呢～随时点下面的快捷话题跟我们聊天，或者潜入隐藏的艾恩葛朗特第 74 层玩一局吧！</p>
+            <p>RealPlayer 里存了几首千禧年的曲子，点下面的快捷话题聊聊，或者去 D 盘开一局游戏都可以～</p>
           </div>
         </div>
         <div class="xp-chat-quick">
@@ -2169,12 +2169,12 @@ export class MillenniumXpSystem {
         appendMsg(
           "GPT白龙前辈",
           "#0d8a6a",
-          "松树与阔叶树冠筛下斑驳的林间阳光，青苔石、蕨类草丛边摆着一张 2004 年的老木桌和冒着热气的咖啡……真是安静又温柔的旧梦呀。",
+          "把 2004 年的银框液晶、磁带随身听和茶具直接搬到树林里吹风，比闷在机房里舒服多啦。",
         );
         this.mascots3D.pokeMascotById(
           "gpt",
-          "白龙前辈好喜欢这阵 2004 夏日梦核微风～",
-          "Dragon-Senpai adores this 2004 Dreamcore summer breeze~",
+          "树林里吹着风听老歌真舒服～",
+          "Listening to 2004 tracks out in the breeze feels great~",
         );
       } else if (topic === "dance") {
         appendMsg(
@@ -2615,10 +2615,10 @@ export class MillenniumXpSystem {
         </aside>
         <div style="flex:1;background:#ffffff;padding:12px 16px;overflow-y:auto;color:#111;">
           <h3 style="margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid #aaa;font-family:Georgia,serif;font-weight:400;font-size:18px;">
-            MHR — ${this.t("千禧神经桌面与微缩城廓图志", "Millennium Neural Desktop & Personal Atlas")}
+            MHR — ${this.t("自建服务与站点备忘", "Personal Sites & Self-Hosted Services")}
           </h3>
           <p style="margin:0 0 10px;line-height:1.55;color:#252525;">
-            ${this.t("欢迎来到 MHRpedia（自由的千禧个人百科）。上卷以钢笔淡彩构筑四幕微缩城廓，下卷经 NerveGear 跃迁进入 2004 千禧书房电脑：搭载梦核合成器 BGM、线上云端工坊与破屏跳出的四位三维伙伴（大肥鱼、Claude、GPT 与 Gemini）。", "Welcome to MHRpedia. Volume I paints a miniature urban atlas; Volume II dives into a 2004 Dreamcore bedroom computer running Windows XP, procedural Dreamcore BGM, live cloud works, and 3D pop-out AI buddies.")}
+            ${this.t("这里用老版维基百科的样式做了一页便签：前面是一座手绘微缩城市，这边是一台摆在树林里的 2004 老电脑，顺手把平时自己在用的几个线上服务收在下面。", "A quick index styled after 2004 Wikipedia, linking our ink-and-wash city, this woodland Windows XP machine, and everyday self-hosted tools below.")}
           </p>
           <p class="xp-group-heading">${this.t("线上云端服务与开源基建", "Live Cloud Infrastructure & Works")}</p>
           <div class="xp-drive-grid">
@@ -2720,7 +2720,7 @@ export class MillenniumXpSystem {
 
         <div class="xp-np-paper" tabindex="0" aria-label="${this.t("屏幕打字区", "Screen typing paper")}">
           <div class="xp-np-free-view">
-            <span class="xp-np-free-hint">${this.t("直接敲击实体键盘或用鼠标点按下方 3D 机械键帽，文字将实时输入到屏幕：", "Type on your keyboard or click the 3D keycaps below to type live on screen:")}</span>
+            <span class="xp-np-free-hint">${this.t("直接敲键盘，或用鼠标点桌上的机械键帽，都能在这里打字：", "Type on your keyboard or click the 3D keycaps on the desk:")}</span>
             <pre class="xp-np-free-sheet"><span class="xp-np-free-content"></span><i class="xp-np-caret"></i></pre>
           </div>
           <div class="xp-np-verse-stage" hidden>
@@ -2892,8 +2892,8 @@ export class MillenniumXpSystem {
       const col = (lines[lines.length - 1]?.length ?? 0) + 1;
       statusLeft.textContent =
         this.npMode === "free"
-          ? this.t(`第 ${ln} 行，第 ${col} 列 · 3D 机械键盘实时联机中`, `Ln ${ln}, Col ${col} · 3D Mechanical Keyboard Linked`)
-          : this.t(`跟打第 ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length} 句 · 进度 ${this.npVerseCursor} 字符`, `Verse ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length}`);
+          ? this.t(`第 ${ln} 行，第 ${col} 列`, `Ln ${ln}, Col ${col}`)
+          : this.t(`跟打第 ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length} 句 · 已输入 ${this.npVerseCursor} 字`, `Line ${this.npVerseIdx + 1}/${MillenniumXpSystem.SWITCHLAB_VERSES.length}`);
     }
   }
 

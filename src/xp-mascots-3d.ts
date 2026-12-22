@@ -352,10 +352,10 @@ export class XpMascotStage3D {
         accent: "#1b68d6",
         startWp: 0, // Front-left of 3D keyboard
         quotesZh: [
-          "主人饿了吗？大肥鱼端着热腾腾的大白米饭在木桌上巡逻啦！",
-          "只要三碗大白米饭就能满血开源推理！看我身后的大鲸鱼尾巴一摇一摇～",
-          "你可以直接敲击机械键盘在屏幕上打字，或者用鼠标拎着我在木桌上散步哦！",
-          "偷偷告诉你，去「金山游侠V」把女仆手办改成 1.9x，我会变成超大号桌面看板娘！",
+          "刚盛了碗热米饭在桌边溜达，别拿鼠标突然拎我呀！",
+          "三碗大白米饭管够！你看我身后的鲸鱼尾巴还在摇呢～",
+          "直接敲键盘就能在上面记事本里打字，也可以拽着我们在桌上走。",
+          "去屏幕里的「金山游侠V」改一下倍率，我能变成 1.9 倍超大号手办！",
         ],
         quotesEn: [
           "Master, DeepSeek Maid is patrolling your oak desk with a steaming bowl of white rice!",
@@ -372,9 +372,9 @@ export class XpMascotStage3D {
         accent: "#c4562d",
         startWp: 9, // Left oak promenade beside keyboard
         quotesZh: [
-          "哼，本小姐只是觉得这蜜色老橡木桌面的树影很舒服，才下来走走的✳",
-          "把千禧年的机械键盘和银框液晶搬进这片树林里，这份品味总算及格了呢！",
-          "小心别敲错键帽吵到本小姐散步哦～我正绕着键盘检查你的打字速度呢。",
+          "这地方树荫挺凉快的，本小姐才勉强下来走两步✳",
+          "老银框显示器配客制机械键盘，审美勉强算你过关啦。",
+          "我在键盘边看着呢，打字可别敲错键。",
         ],
         quotesEn: [
           "Hmph! I only came down onto the honey-oak desk because the dappled leaf light is nice✳",
@@ -390,9 +390,9 @@ export class XpMascotStage3D {
         accent: "#0e8f6e",
         startWp: 3, // Front-right of 3D keyboard
         quotesZh: [
-          "林间的午后微风吹过木桌，连龙角和龙翼都暖洋洋的～需要白龙前辈陪你写点什么吗？",
-          "你看桌上的客制机械键盘、双铃闹钟和冒热气的咖啡杯，像不像 2004 年夏天的林荫午后？",
-          "打开千千静听或者 RealPlayer 切歌，我们四个会在木桌上跟着旋律一起跳舞哦！",
+          "树林里吹着风真舒服，写累了就歇会儿喝口热茶吧～",
+          "旁边的双铃闹钟、茶壶和老随身听，一下子就有 2004 年的感觉了。",
+          "去千千静听或者 RealPlayer 切首歌，我们几个会跟着拍子跳舞哦！",
         ],
         quotesEn: [
           "This sunlit woodland breeze across the oak desk feels so warm on my dragon horns & wings~",
@@ -408,8 +408,8 @@ export class XpMascotStage3D {
         accent: "#3f5ce0",
         startWp: 6, // Rear-right oak space near alarm clock & keyboard
         quotesZh: [
-          "双子星同步完毕✦ 点击显示器银色边框或右上角「远眺林间」，就能拉开镜头俯瞰整张木桌与草甸！",
-          "点桌面的 ACDSee 5.0 可以切换千禧经典壁纸，D 盘里还藏着第 74 层彩蛋哦！",
+          "点显示器银色外框或者右上角「树林全景」，就能拉远看整张木桌！",
+          "点屏幕里的 ACDSee 5.0 能换老壁纸，我的电脑 D 盘里还装了老游戏。",
         ],
         quotesEn: [
           "Gemini synced✦ Click the silver bezel or 'Forest Vista' top-right to survey the whole desk & meadow!",
@@ -652,8 +652,8 @@ export class XpMascotStage3D {
       const maid = this.actors[0];
       this._speakFromActor(
         maid,
-        "欢迎回到 2004 的林间木桌！大肥鱼端着白米饭和伙伴们在木桌面上散步陪你打字啦～",
-        "Welcome back to the 2004 oak desk! DeepSeek Maid & friends are strolling around your keyboard!",
+        "下午好！刚盛了碗热米饭过来，直接敲键盘就能在上面的记事本里打字～",
+        "Afternoon! Grabbed a fresh bowl of rice—just type on your keyboard to write in Notepad!",
       );
     }, 650);
   }
@@ -682,8 +682,8 @@ export class XpMascotStage3D {
     const speaker = this.actors[Math.floor(Math.random() * this.actors.length)];
     this._speakFromActor(
       speaker,
-      "桌面伙伴全员在木桌上集合啦！伴着林间微风与机械轴体声一起摇摆咯✦",
-      "All 3D desk companions assembled on the oak tabletop! Swaying to the woodland breeze!",
+      "全员集合啦！点播放器切首歌，我们几个给你跳段舞～",
+      "Everyone's here! Switch tracks in the player and we'll dance along!",
     );
   }
 

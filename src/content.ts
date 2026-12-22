@@ -8,134 +8,134 @@ export const profile = {
   tagline: "A Life’s Journey",
 };
 
-// Curated narrative chapters: tactile, literary copy free of personal identifiers.
+// Curated narrative chapters: natural, grounded copy free of personal identifiers or dates.
 export const journey = [
   {
     title: {
-      zh: "合上书页，\n推开旷野。",
-      en: "Close the page.\nStep into the open.",
+      zh: "收拾书包，\n走出校门。",
+      en: "Pack the bag.\nWalk out the gate.",
     },
     intro: {
-      zh: "在林荫道与阅览室之间度过的岁月，终会在某个晴朗午后收束成行囊。课本里的定理渐渐退居幕后，留下来的是追问世界的方法。",
-      en: "Years spent between quiet reading rooms and tree-lined walks eventually gather into one bright afternoon. Textbooks fade into memory; the habit of questioning stays.",
+      zh: "在图书馆和教学楼之间待了几年，临走那天下午反而很安静。课本上的公式慢慢记不清了，留下来的是查资料、拆问题和自己动手的习惯。",
+      en: "After years between the library and lecture halls, the last afternoon felt surprisingly quiet. Formulas fade, but the habit of digging into problems stays.",
     },
     memory: {
-      zh: "钟楼投下斜长的日影，高抛的学士帽在半空定格。石阶旁斜靠着单车，长椅上的旧书还留着折角——告别无需喧哗，转身便是山海。",
-      en: "Long shadows fall from the clocktower as mortarboards rise into clear air. A bicycle rests by the steps, a dog-eared book waits on the bench—a quiet farewell before the horizon widens.",
+      zh: "钟楼的影子拉得很长，抛起来的学士帽停在半空。台阶边靠着常骑的单车，长椅上放着翻旧的书，拍完照就该去下一站了。",
+      en: "Long shadows stretch from the clocktower while mortarboards hang mid-air. My old bike leans by the steps beside a worn paperback—one last photo before moving on.",
     },
     objects: {
       zh: [
-        "钟楼拱廊、庭院水池与石阶日影",
-        "高抛定格的学士礼帽与毕业卷轴",
-        "长椅旧书、暖黄街灯与单车",
+        "钟楼拱廊、庭院水池与台阶树影",
+        "抛在半空的学士帽与毕业卷轴",
+        "长椅上的旧书、街灯与单车",
       ],
       en: [
-        "Clocktower arcade, courtyard basin & sunlit steps",
-        "Mortarboards tossed skyward & diplomas",
-        "Dog-eared book, warm streetlamps & bicycle",
+        "Clocktower arcade, courtyard pool & step shadows",
+        "Tossed mortarboards & rolled diplomas",
+        "Worn paperback, streetlamps & bicycle",
       ],
     },
-    action: { zh: "扬起学士帽", en: "TOSS THE CAPS" },
+    action: { zh: "抛起学士帽", en: "TOSS THE CAPS" },
     activity: {
-      zh: "帽穗掠过晴空，下一程已然铺展。",
-      en: "Tassels catch the wind; the next road unfolds.",
+      zh: "学士帽抛向半空，校园这一站告一段落。",
+      en: "Caps in the air—time for the next stop.",
     },
-    footnote: { zh: "01 / 序章 · 启程", en: "01 / ON DEPARTURE" },
+    footnote: { zh: "01 / 校园 · 启程", en: "01 / DEPARTURE" },
   },
   {
     title: {
-      zh: "借一阵长风，\n丈量未知的尺度。",
-      en: "Borrow the wind.\nMeasure a wider sky.",
+      zh: "带上设备，\n去户外试飞。",
+      en: "Pack the gear.\nTest it in the wind.",
     },
     intro: {
-      zh: "投身工程与技术现场后，思考不再只停留于屏幕。每一组参数都要经受真实风速与地形的检验，在反复校准中，将抽象逻辑化作可靠的航迹。",
-      en: "Stepping into engineering fieldwork meant testing every line of logic against real wind and terrain—turning abstract parameters into steady, dependable flight.",
+      zh: "真正去现场跑测试才发现，桌上调通的参数到了风里完全是两回事。改代码、调飞控、盯着波形一遍遍重飞，慢慢才把航线跑稳。",
+      en: "Field testing teaches quickly that numbers working on a desk behave differently in real wind—rewriting code, tuning flight loops, and flying the route again until it holds.",
     },
     memory: {
-      zh: "起降坪上旋翼轻鸣，四旋翼在测绘光束中稳稳悬停。外场终端跳动着遥测波形，风向袋顺着气流舒展，记录着代码与天空交汇的一瞬。",
-      en: "Rotors hum above the pad as the quadcopter holds steady over its survey beam. Telemetry ripples across the field monitor while the windsock leans into the breeze.",
+      zh: "起降坪上桨叶一直在响，四旋翼顶着侧风悬在半空。地面的便携屏跳着回传数据，旁边的风向袋被吹得笔直。",
+      en: "Rotors hum over the pad as the quadcopter holds against a crosswind. Live telemetry scrolls across the field screen while the windsock pulls straight.",
     },
     objects: {
       zh: [
-        "四旋翼飞行器与地面测绘扫描光束",
-        "外场遥测终端、信标灯与器材箱",
-        "H 字起降坪、测风仪与风向袋",
+        "悬停的四旋翼与地面扫描光束",
+        "外场便携终端、信标灯与设备箱",
+        "H 字起降坪、风速计与风向袋",
       ],
       en: [
-        "Quadcopter & ground survey scan beam",
-        "Field telemetry terminal, beacons & flight case",
+        "Hovering quadcopter & ground scan beam",
+        "Field laptop, beacons & equipment case",
         "Helipad markings, anemometer & windsock",
       ],
     },
-    action: { zh: "升空巡航", en: "LAUNCH SURVEY" },
+    action: { zh: "起飞测试", en: "START FLIGHT" },
     activity: {
-      zh: "旋翼破风升起，测绘光束掠过街巷经纬。",
-      en: "Rising into the slipstream to scan the streets below.",
+      zh: "无人机迎风升空，开始沿着街区跑航线。",
+      en: "Lifting off into the breeze to run the survey pass.",
     },
-    footnote: { zh: "02 / 实境 · 逐风", en: "02 / ON ALTITUDE" },
+    footnote: { zh: "02 / 外场 · 试飞", en: "02 / FIELDWORK" },
   },
   {
     title: {
-      zh: "于寻常朝夕，\n搭起秩序与默契。",
-      en: "In daily cadence,\nwe shape what endures.",
+      zh: "守着长桌，\n把事做扎实。",
+      en: "At the long table,\nbuilding things right.",
     },
     intro: {
-      zh: "真正扎实的作品，往往诞生于无数个看似寻常的工作日：独自面对复杂系统时的拆解推演，以及长桌两侧碰撞出的更优解。",
-      en: "Lasting work rarely arrives in a flash; it is built across ordinary days—unraveling complex systems alone at a desk, then sharpening ideas around a shared table.",
+      zh: "大多数能留下来的东西，都是平时一天天磨出来的：自己对着棘手故障一行行排查，或者几个人围在白板前把方案推翻重来。",
+      en: "Most things worth keeping come from ordinary workdays—tracing stubborn bugs line by line alone, or reworking a design together around the whiteboard.",
     },
     memory: {
-      zh: "白板前的柱状图表渐次铺展，长桌两侧键盘声错落。摊开的笔记本记录着推演脉络，暖黄台灯与墙上的指针不疾不徐地丈量着专注。",
-      en: "Charts unfold across the whiteboard while keys click around the long table. Open notebooks, warm desk lamps, and an unhurried wall clock frame the focus of the room.",
+      zh: "白板上画满了框图和数据，长桌两边全是敲键盘的声音。手边放着记了一半的本子和凉掉的咖啡，台灯一直亮到傍晚。",
+      en: "Diagrams fill the whiteboard while keyboards clatter along the table. Half-filled notebooks, cooled coffee, and warm desk lamps carry the room toward evening.",
     },
     objects: {
       zh: [
-        "白板前的讲解与动态数据图表",
-        "长桌协作、便携电脑与马克杯",
-        "原木书架、暖光台灯与步进挂钟",
+        "白板手绘框图与动态柱状图",
+        "长桌边的笔记本电脑与咖啡杯",
+        "木书架、暖黄台灯与墙上挂钟",
       ],
       en: [
-        "Whiteboard briefing & animated bar charts",
-        "Shared table, laptops & ceramic mugs",
-        "Open bookshelves, warm desk lamps & wall clock",
+        "Whiteboard diagrams & live bar charts",
+        "Shared table, laptops & coffee mugs",
+        "Wooden bookshelves, warm desk lamps & wall clock",
       ],
     },
-    action: { zh: "演示这组方案", en: "PRESENT THE PLAN" },
+    action: { zh: "推演白板方案", en: "RUN THE BOARD" },
     activity: {
-      zh: "散落的构想彼此咬合，化作清晰的脉络。",
-      en: "Scattered thoughts align into clean architecture.",
+      zh: "白板上的图表刷新了一轮，思路终于顺了。",
+      en: "Charts update on the board as the pieces click together.",
     },
-    footnote: { zh: "03 / 案头 · 朝夕", en: "03 / ON CADENCE" },
+    footnote: { zh: "03 / 案头 · 日常", en: "03 / WORKDAY" },
   },
   {
     title: {
-      zh: "取一格光影，\n剪辑生活的热望。",
-      en: "Frame the light.\nCut a living story.",
+      zh: "架好灯光，\n拍几段短片。",
+      en: "Set the lights.\nCut a short reel.",
     },
     intro: {
-      zh: "工程之外，也曾把表达交给竖屏镜头。从构思分镜、布光收音，到深夜在轨道上反复校准呼吸与切点——理性与叙事在此殊途同归。",
-      en: "Beyond engineering, expression found another medium through the vertical lens—sketching storyboards, shaping light, and pacing every cut on the midnight timeline.",
+      zh: "写代码之余也喜欢折腾相机和剪辑。从写脚本、布光收音，到半夜对着时间线卡准每一处换气和切点，导出成片那一刻总是最开心。",
+      en: "Outside of code, I spend nights with cameras and timelines—setting up lights, recording clean audio, and trimming every cut until the rhythm feels right.",
     },
     memory: {
-      zh: "柔光箱与环形灯照亮一隅布景，场记板清脆合拢。摄影滑轨平稳推进，不远处的剪辑屏上，波形与画面正沿着游标汇成完整的故事。",
-      en: "Softboxes and a ring light warm the backdrop as the clapperboard snaps shut. Nearby, audio peaks and color-graded clips lock together beneath the moving playhead.",
+      zh: "柔光箱把背景照得暖洋洋的，场记板啪地合上。滑轨慢慢往前推，旁边屏幕上音轨波形和画面正好卡在同一拍上。",
+      en: "Softboxes warm the backdrop as the clapperboard snaps shut. The slider glides forward while audio peaks and clips line up under the playhead.",
     },
     objects: {
       zh: [
-        "竖屏摄影云台、轨道与双灯布光",
-        "清脆合拢的场记板与分镜手稿板",
-        "多轨非线性剪辑台与监听设备",
+        "竖屏相机云台、滑轨与柔光灯",
+        "合拢的场记板与分镜卡片",
+        "双屏剪辑桌与监听音箱",
       ],
       en: [
-        "Vertical camera rig, dolly rail & studio lights",
+        "Vertical camera rig, slider & softboxes",
         "Clapperboard & pinned storyboard cards",
-        "Multi-track editing desk & studio monitors",
+        "Dual-screen editing desk & studio monitors",
       ],
     },
     action: { zh: "打板开拍", en: "SNAP THE SLATE" },
     activity: {
-      zh: "场记板落声，光影与节奏定格成章。",
-      en: "Slate down—light and rhythm lock into frame.",
+      zh: "场记板落下，摄影滑轨开始往前推。",
+      en: "Slate down—the camera dolly begins its roll.",
     },
-    footnote: { zh: "04 / 片场 · 入镜", en: "04 / ON MONTAGE" },
+    footnote: { zh: "04 / 片场 · 拍片", en: "04 / STUDIO" },
   },
 ] as const;
