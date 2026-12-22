@@ -19,7 +19,7 @@
     />
     <link
       rel="preload"
-      href="/assets/wilderness/old_world_deepseek_angler.glb?v=ow12"
+      href="/assets/wilderness/old_world_deepseek_angler.glb?v=ow13"
       as="fetch"
       crossorigin="anonymous"
     />
@@ -68,6 +68,53 @@
       <main class="ow-stage-wrap" id="ow-stage-wrap">
         <div class="ow-canvas-frame" id="ow-canvas-frame">
           <canvas id="ow-canvas" aria-label="旧世界苔藓机械键盘与锦鲤水景三维活插画"></canvas>
+
+          <!-- Whisper-Minimal Architectural Creekside Fishing Hairline Strip (Hidden in Clean Wallpaper Mode) -->
+          <aside class="ow-fishing-hud" id="ow-fishing-hud" aria-label="溪畔垂钓交互状态">
+            <div class="ow-fish-left">
+              <span class="ow-fish-pip" id="ow-fish-pip" aria-hidden="true"></span>
+              <span class="ow-fish-index" id="ow-fish-index">01 / 溪畔垂钓</span>
+              <span class="ow-sep" aria-hidden="true"></span>
+              <span class="ow-fish-prompt" id="ow-fish-prompt">点击溪水任意处抛竿，静候锦鲤黑漂咬钩</span>
+              <span class="ow-sep" aria-hidden="true"></span>
+              <button type="button" class="ow-fish-action" id="ow-btn-cast">
+                抛竿 · SPACE
+              </button>
+            </div>
+
+            <div class="ow-fish-gauges" id="ow-fish-gauges" aria-hidden="true">
+              <div class="ow-gauge-item">
+                <span class="ow-gauge-label">张力</span>
+                <div class="ow-gauge-track">
+                  <div class="ow-gauge-fill is-tension" id="ow-gauge-tension" style="transform: scaleX(0)"></div>
+                </div>
+                <span class="ow-gauge-num"><span id="ow-tension-val">00</span><span class="ow-fish-unit">%</span></span>
+              </div>
+              <span class="ow-sep" aria-hidden="true"></span>
+              <div class="ow-gauge-item">
+                <span class="ow-gauge-label">收线</span>
+                <div class="ow-gauge-track">
+                  <div class="ow-gauge-fill" id="ow-gauge-reel" style="transform: scaleX(0)"></div>
+                </div>
+                <span class="ow-gauge-num"><span id="ow-reel-val">00</span><span class="ow-fish-unit">%</span></span>
+              </div>
+            </div>
+
+            <div class="ow-fish-right">
+              <span class="ow-fish-specimen" id="ow-fish-specimen"></span>
+              <span class="ow-fish-stat">
+                <span class="ow-stat-label">渔获</span>
+                <span class="ow-stat-num" id="ow-catch-count">00</span>
+                <span class="ow-fish-unit">尾</span>
+              </span>
+              <span class="ow-sep" aria-hidden="true"></span>
+              <span class="ow-fish-stat">
+                <span class="ow-stat-label">最长</span>
+                <span class="ow-stat-num" id="ow-best-len">—</span>
+                <span class="ow-fish-unit">cm</span>
+              </span>
+            </div>
+          </aside>
 
           <!-- 0ms First-Paint Daylight Ruyao-Celadon Architectural Loading Veil -->
           <div class="ow-boot-loader" id="ow-boot-loader" role="status" aria-live="polite">

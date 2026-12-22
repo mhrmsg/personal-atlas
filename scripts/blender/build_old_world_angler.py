@@ -114,13 +114,21 @@ for wr_i, wr_sgn in [(0, 1.0), (1, -1.0)]:
         rotate_pose_bone_world(f"WaistRibbon_{wr_i}_01", (1, 0, 0), wr_sgn * 24.0)
         rotate_pose_bone_world(f"WaistRibbon_{wr_i}_02", (0, 1, 0), 14.0)
 
-# D) WhaleTail curled gracefully forward-left along the front moss bezel (lifted +26 deg so it rides ON TOP of the moss cushion without diving into ALT/WIN!)
-rotate_pose_bone_world("WhaleTail_01", (0, 1, 0), 26.0)
-rotate_pose_bone_world("WhaleTail_01", (0, 0, 1), 64.0)
-rotate_pose_bone_world("WhaleTail_02", (0, 1, 0), 10.0)
-rotate_pose_bone_world("WhaleTail_02", (0, 0, 1), 28.0)
-rotate_pose_bone_world("WhaleTail_03", (0, 0, 1), 16.0)
-rotate_pose_bone_world("WhaleTail_04", (1, 0, 0), 14.0)
+# D) WhaleTail Gravity-Draped S-Curve onto the Front Mossy Keyboard Bezel Shelf:
+#    1) FIRST articulate pitch in the tail's native Y=0 symmetry plane around `(0, 1, 0)` (+angle lifts `-X/-Z` toward horizontal `-X`),
+#       preserving 100% horizontal, untwisted whale flukes (`±Y` stays level with the keyboard surface!):
+#       - `WhaleTail_01`: curves downward from her tailbone under gravity onto the shelf
+#       - `WhaleTail_02..03`: cushions & levels out horizontally along the mossy bezel top
+#       - `WhaleTail_04`: wide flukes rest flat on the moss with a gentle organic tip curl
+#    2) THEN swing around vertical `(0, 0, 1)` (`+66 deg` + `+8 deg`) so the entire S-draped tail lies snugly along
+#       the front mossy bezel shelf (`z_world in [0.195, 0.230]`), 100% clear of `ALT`/`WIN` (`z <= 0.178`) AND inside the `0.238` front cliff!
+rotate_pose_bone_world("WhaleTail_01", (0, 1, 0), 6.0)
+rotate_pose_bone_world("WhaleTail_02", (0, 1, 0), 17.0)
+rotate_pose_bone_world("WhaleTail_03", (0, 1, 0), 19.0)
+rotate_pose_bone_world("WhaleTail_04", (0, 1, 0), 9.0)
+rotate_pose_bone_world("WhaleTail_01", (0, 0, 1), 66.0)
+rotate_pose_bone_world("WhaleTail_02", (0, 0, 1), 8.0)
+rotate_pose_bone_world("WhaleTail_03", (0, 0, 1), 4.0)
 
 # E) Serene contemplative forward angler lean (+10 deg gentle gaze toward bobber & koi!)
 rotate_pose_bone_world("mixamorig:Spine", (0, 1, 0), 4.5)
@@ -174,7 +182,34 @@ pb_rf = arm.matrix_world @ arm.pose.bones["mixamorig:RightToeBase"].head
 pb_hips = arm.matrix_world @ arm.pose.bones["mixamorig:Hips"].head
 pb_spine = arm.matrix_world @ arm.pose.bones["mixamorig:Spine1"].head
 pb_head = arm.matrix_world @ arm.pose.bones["mixamorig:Neck"].head
-pb_wt = arm.matrix_world @ (arm.pose.bones["WhaleTail_01"].head if "WhaleTail_01" in arm.pose.bones else pb_hips)
+pb_wt1 = arm.matrix_world @ (arm.pose.bones["WhaleTail_01"].head if "WhaleTail_01" in arm.pose.bones else pb_hips)
+pb_wt2 = arm.matrix_world @ (arm.pose.bones["WhaleTail_02"].head if "WhaleTail_02" in arm.pose.bones else pb_wt1)
+pb_wt3 = arm.matrix_world @ (arm.pose.bones["WhaleTail_03"].head if "WhaleTail_03" in arm.pose.bones else pb_wt2)
+pb_wt4 = arm.matrix_world @ (arm.pose.bones["WhaleTail_04"].head if "WhaleTail_04" in arm.pose.bones else pb_wt3)
+pb_wt_end = arm.matrix_world @ (arm.pose.bones["WhaleTail_04"].tail if "WhaleTail_04" in arm.pose.bones else pb_wt4)
+
+# Record original 4-segment smooth skinning weights on `WhaleTail_Tripo_V7` before applying pose & mild decimation!
+tail_vg_lookup = {vg.index: vg.name for vg in tail.vertex_groups}
+orig_tail_pts = []
+orig_tail_w = []
+for v in tail.data.vertices:
+    w4 = [0.0, 0.0, 0.0, 0.0]
+    for g in v.groups:
+        gnm = tail_vg_lookup.get(g.group, "")
+        if gnm == "WhaleTail_01":
+            w4[0] += g.weight
+        elif gnm == "WhaleTail_02":
+            w4[1] += g.weight
+        elif gnm == "WhaleTail_03":
+            w4[2] += g.weight
+        elif gnm == "WhaleTail_04":
+            w4[3] += g.weight
+    s_w = sum(w4)
+    if s_w < 1e-4:
+        w4 = [1.0, 0.0, 0.0, 0.0]
+    else:
+        w4 = [x / s_w for x in w4]
+    orig_tail_w.append(w4)
 
 # 3. Record animation vertex groups AND full leg/thigh vs skirt/apron masks before baking pose
 vg_lookup = {vg.index: vg.name.lower() for vg in body.vertex_groups}
@@ -351,8 +386,16 @@ for o_uv in (body, tail):
         o_uv.data.uv_layers.remove(o_uv.data.uv_layers[-1])
     o_uv.data.uv_layers[0].name = "UVMap"
 
-# Preserve full original 29.8k mesh fidelity on DeepSeek娘's skirt lace, pleats & fingers (NO 11k decimation tearing!)
-for obj_d, lim in [(tail, 2400)]:
+# Preserve full original 29.8k mesh fidelity on DeepSeek娘's skirt lace, pleats & fingers,
+# AND transfer exact 4-bone smooth tail weights (`Angler_Tail_01..04`) onto `tail` before gentle 6,400-poly clean!
+tail.vertex_groups.clear()
+for b_i, b_nm in enumerate(("Angler_Tail_01", "Angler_Tail_02", "Angler_Tail_03", "Angler_Tail_04")):
+    vg_t = tail.vertex_groups.new(name=b_nm)
+    for vi_t, w4 in enumerate(orig_tail_w):
+        if w4[b_i] > 0.002:
+            vg_t.add([vi_t], float(w4[b_i]), "REPLACE")
+
+for obj_d, lim in [(tail, 6400)]:
     if len(obj_d.data.polygons) > lim:
         bpy.ops.object.select_all(action="DESELECT")
         obj_d.select_set(True)
@@ -389,7 +432,11 @@ p_rf = xform_pt(pb_rf)
 p_hips = xform_pt(pb_hips)
 p_spine = xform_pt(pb_spine)
 p_head = xform_pt(pb_head)
-p_wt = xform_pt(pb_wt)
+p_wt1 = xform_pt(pb_wt1)
+p_wt2 = xform_pt(pb_wt2)
+p_wt3 = xform_pt(pb_wt3)
+p_wt4 = xform_pt(pb_wt4)
+p_wt_end = xform_pt(pb_wt_end)
 
 seat_x = p_hips.x
 seat_y = p_hips.y - 0.03
@@ -412,20 +459,128 @@ p_rf += offset
 p_hips += offset
 p_spine += offset
 p_head += offset
-p_wt += offset
+p_wt1 += offset
+p_wt2 += offset
+p_wt3 += offset
+p_wt4 += offset
+p_wt_end += offset
 
-# Also smoothly tuck any low back-skirt / lace hem vertices that flare too far backward (+Y_bl > 0.135 = Z_fwd < -0.135)
-# so her seated back skirt rests compactly on the front bezel ledge and NEVER reaches back into ALT or Spacebar!
-for o_tuck in (body, tail):
-    for v in o_tuck.data.vertices:
-        # Below shoulder height (v.co.z < 0.22) and behind back-bezel plane (v.co.y > 0.130):
-        if v.co.z < 0.22 and v.co.y > 0.130:
-            excess = v.co.y - 0.130
-            v.co.y = 0.130 + excess * 0.22
-        # Ensure skirt/buttock bottom (strictly behind calves v.co.y > -0.055 and near seat plane z > -0.065!) never dips below z = -0.004!
-        if v.co.y > -0.055 and -0.065 < v.co.z < -0.004:
-            v.co.z = -0.004 + (v.co.z + 0.004) * 0.15
-    o_tuck.data.update()
+# Tuck ONLY low back-skirt / lace hem vertices on `body` (NEVER flat-wall-crush `tail`!)
+for v in body.data.vertices:
+    if v.co.z < 0.22 and v.co.y > 0.130:
+        excess = v.co.y - 0.130
+        v.co.y = 0.130 + excess * 0.22
+    if v.co.y > -0.055 and -0.065 < v.co.z < -0.004:
+        v.co.z = -0.004 + (v.co.z + 0.004) * 0.15
+body.data.update()
+
+# Physical Keyboard-Bezel Surface Contact & ALT/WIN Keycap Collision Solver on `tail`:
+# Maps each tail vertex to exact Three.js world space (`HOLDER_POS = (-0.235, 0.0382, 0.231)`, `rotY = 0.14`, `sc = 0.154`),
+# smoothly draping the lower half & horizontal flukes ON TOP of the mossy front bezel shelf (`wy >= 0.0368m`, `wz in [0.194, 0.234]`)
+# so zero vertices ever clip backward into `ALT` (`wz <= 0.178`) or dive through the stone bezel!
+H_POS_T = (-0.235, 0.0382, 0.231)
+H_RY_T = 0.14
+H_SC_T = 0.154
+c_ry, s_ry = cos(H_RY_T), sin(H_RY_T)
+
+def local_bl_to_three_world(v_bl):
+    lx, ly, lz = v_bl.x, v_bl.z, -v_bl.y
+    rx = lx * c_ry + lz * s_ry
+    rz = -lx * s_ry + lz * c_ry
+    return Vector((H_POS_T[0] + H_SC_T * rx, H_POS_T[1] + H_SC_T * ly, H_POS_T[2] + H_SC_T * rz))
+
+def three_world_to_local_bl(vw):
+    rx = (vw.x - H_POS_T[0]) / H_SC_T
+    ly = (vw.y - H_POS_T[1]) / H_SC_T
+    rz = (vw.z - H_POS_T[2]) / H_SC_T
+    lx = rx * c_ry - rz * s_ry
+    lz = rx * s_ry + rz * c_ry
+    return Vector((lx, -lz, ly))
+
+vg_t_idx = {nm: tail.vertex_groups[nm].index for nm in ("Angler_Tail_01", "Angler_Tail_02", "Angler_Tail_03", "Angler_Tail_04")}
+tail_w_world = [local_bl_to_three_world(v.co) for v in tail.data.vertices]
+tail_dist_w = []
+for v in tail.data.vertices:
+    gw = {g.group: g.weight for g in v.groups}
+    s_arc = (
+        0.05 * gw.get(vg_t_idx["Angler_Tail_01"], 0.0)
+        + 0.36 * gw.get(vg_t_idx["Angler_Tail_02"], 0.0)
+        + 0.72 * gw.get(vg_t_idx["Angler_Tail_03"], 0.0)
+        + 1.00 * gw.get(vg_t_idx["Angler_Tail_04"], 0.0)
+    )
+    tail_dist_w.append(float(np.clip(s_arc, 0.0, 1.0)))
+
+# Compute pre-clamp bottom envelope along tail so preserving cross-section thickness keeps the tail plump when resting on moss!
+for vi_t, pw in enumerate(tail_w_world):
+    s_arc = tail_dist_w[vi_t]
+    # 1) Gravity settle curve: gently pull mid/distal tail down onto the mossy front bezel shelf (y_moss = 0.0372..0.0410)
+    target_rest_drop = 0.0135 * (s_arc ** 1.05)
+    pw.y -= target_rest_drop
+    # 2) Keep clear of Row-5 keycaps (`ALT`/`WIN`/`CTRL` front skirt at z = 0.178, top y = 0.0465) AND inside the `z = 0.236` front bezel lip!
+    if pw.x < -0.225 and pw.y < 0.066 and pw.z < 0.194:
+        push_z = (0.194 - pw.z) * (0.72 + 0.28 * min(1.0, s_arc * 1.6))
+        pw.z += push_z
+    if pw.x < -0.235 and pw.z > 0.233:
+        pw.z = 0.233 + (pw.z - 0.233) * 0.22
+    # 3) Soft mossy keyboard bezel floor cushion (`y_floor`: 0.0372m on moss shelf `z in [0.180, 0.242]`)
+    if -0.485 < pw.x < 0.540 and 0.180 < pw.z < 0.250:
+        moss_floor = 0.0374
+        if pw.y < moss_floor:
+            # Soft elastomeric cushion compression (preserves rounded plump tail cross-section on the moss!)
+            pw.y = moss_floor + (pw.y - moss_floor) * 0.10
+
+# 3 passes of light 3D Laplacian mesh relaxation on `tail` so surface contact transition is 100% organic & crease-free
+t_adj = {i: [] for i in range(len(tail.data.vertices))}
+for e in tail.data.edges:
+    a, b = e.vertices[0], e.vertices[1]
+    t_adj[a].append(b)
+    t_adj[b].append(a)
+for _ in range(3):
+    nxt_tw = []
+    for i, pw in enumerate(tail_w_world):
+        nbrs = t_adj[i]
+        if not nbrs:
+            nxt_tw.append(pw.copy())
+            continue
+        avg = Vector((
+            sum(tail_w_world[j].x for j in nbrs) / len(nbrs),
+            sum(tail_w_world[j].y for j in nbrs) / len(nbrs),
+            sum(tail_w_world[j].z for j in nbrs) / len(nbrs),
+        ))
+        blended = pw * 0.72 + avg * 0.28
+        if -0.485 < blended.x < 0.540 and 0.180 < blended.z < 0.246:
+            blended.y = max(0.0372, blended.y)
+        if blended.x < -0.225 and blended.y < 0.064:
+            blended.z = max(0.193, min(0.234, blended.z))
+        nxt_tw.append(blended)
+    tail_w_world = nxt_tw
+
+for vi_t, v in enumerate(tail.data.vertices):
+    v.co = three_world_to_local_bl(tail_w_world[vi_t])
+tail.data.update()
+
+# Re-compute exact 4-segment bone joint centroids from the draped tail vertex groups so bones sit dead-center inside the tail!
+def tail_vg_centroid(vg_name, prefer_tip=False):
+    gid = vg_t_idx[vg_name]
+    num = Vector((0.0, 0.0, 0.0))
+    den = 0.0
+    for v in tail.data.vertices:
+        for g in v.groups:
+            if g.group == gid and g.weight > (0.45 if prefer_tip else 0.15):
+                w = g.weight ** (2.5 if prefer_tip else 1.5)
+                num += v.co * w
+                den += w
+    return (num / den) if den > 1e-5 else p_wt1.copy()
+
+c_wt2 = tail_vg_centroid("Angler_Tail_02")
+c_wt3 = tail_vg_centroid("Angler_Tail_03")
+c_wt4 = tail_vg_centroid("Angler_Tail_04")
+c_wt_tip = tail_vg_centroid("Angler_Tail_04", prefer_tip=True)
+p_wt2 = p_wt1 * 0.20 + c_wt2 * 0.80
+p_wt3 = c_wt2 * 0.25 + c_wt3 * 0.75
+p_wt4 = c_wt3 * 0.25 + c_wt4 * 0.75
+p_wt_end = c_wt_tip
+print("TAIL_DRAPED_WORLD_Y:", round(min(p.y for p in tail_w_world), 4), round(max(p.y for p in tail_w_world), 4), "WORLD_Z:", round(min(p.z for p in tail_w_world), 4), round(max(p.z for p in tail_w_world), 4), flush=True)
 
 print("TOE_L_THREE:", (round(p_lf.x, 4), round(p_lf.z, 4), round(-p_lf.y, 4)), flush=True)
 print("TOE_R_THREE:", (round(p_rf.x, 4), round(p_rf.z, 4), round(-p_rf.y, 4)), flush=True)
@@ -753,6 +908,9 @@ for r_i in range(len(rings) - 1):
         f.smooth = True
 
 rod_tip = rod_pts[-1][0]
+rod_j1 = rod_pts[6][0].copy()
+rod_j2 = rod_pts[13][0].copy()
+rod_j3 = rod_pts[19][0].copy()
 print("ROD_TIP_THREE:", (round(rod_tip.x, 4), round(rod_tip.z, 4), round(-rod_tip.y, 4)), flush=True)
 
 m_rod = bpy.data.meshes.new("Angler_BambooRod_Mesh")
@@ -827,13 +985,36 @@ def add_zbone(nm, head_v, length=0.10, parent_b=None):
         b.parent = parent_b
     return b
 
+def add_chain_bone(nm, head_v, tail_v, parent_b=None):
+    b = eb.new(nm)
+    b.head = (head_v.x, head_v.y, head_v.z)
+    dv = tail_v - head_v
+    if dv.length < 0.015:
+        dv = Vector((0.0, 0.0, 0.04))
+    b.tail = (head_v.x + dv.x, head_v.y + dv.y, head_v.z + dv.z)
+    b.roll = 0.0
+    if parent_b is not None:
+        b.parent = parent_b
+    return b
+
 b_hips = add_zbone("Angler_Hips", p_hips, 0.08)
 b_spine = add_zbone("Angler_Spine", p_spine, 0.10, b_hips)
 b_head = add_zbone("Angler_Head", p_head, 0.12, b_spine)
 b_kl = add_zbone("Angler_Knee_L", p_lk, 0.10, b_hips)
 b_kr = add_zbone("Angler_Knee_R", p_rk, 0.10, b_hips)
 b_arms = add_zbone("Angler_Arms", Vector((p_spine.x, p_spine.y - 0.04, p_spine.z + 0.06)), 0.10, b_spine)
-b_tail = add_zbone("Angler_WhaleTail", p_wt, 0.10, b_hips)
+
+# 4-Segment Articulated Physics Whale-Tail Bone Chain (`Angler_Tail_01..04`)
+b_tail1 = add_chain_bone("Angler_Tail_01", p_wt1, p_wt2, b_hips)
+b_tail2 = add_chain_bone("Angler_Tail_02", p_wt2, p_wt3, b_tail1)
+b_tail3 = add_chain_bone("Angler_Tail_03", p_wt3, p_wt4, b_tail2)
+b_tail4 = add_chain_bone("Angler_Tail_04", p_wt4, p_wt_end, b_tail3)
+
+# 3-Segment Elastic Flexing Bamboo Fishing Rod Bone Chain + Exact `Angler_RodTip` Anchor Bone!
+b_rod1 = add_chain_bone("Angler_Rod_01", rod_j1, rod_j2, b_arms)
+b_rod2 = add_chain_bone("Angler_Rod_02", rod_j2, rod_j3, b_rod1)
+b_rod3 = add_chain_bone("Angler_Rod_03", rod_j3, rod_tip, b_rod2)
+b_rodtip = add_zbone("Angler_RodTip", rod_tip, 0.025, b_rod3)
 
 bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -842,8 +1023,6 @@ body.parent = arm_new
 body.modifiers.new(name="Armature", type="ARMATURE").object = arm_new
 
 tail.name = "Angler_DeepSeek_WhaleTail"
-tail.vertex_groups.clear()
-tail.vertex_groups.new(name="Angler_WhaleTail").add(list(range(len(tail.data.vertices))), 1.0, "REPLACE")
 tail.parent = arm_new
 tail.modifiers.new(name="Armature", type="ARMATURE").object = arm_new
 
@@ -862,7 +1041,34 @@ petti_obj.parent = arm_new
 petti_obj.modifiers.new(name="Armature", type="ARMATURE").object = arm_new
 
 rod_obj.vertex_groups.clear()
-rod_obj.vertex_groups.new(name="Angler_Arms").add(list(range(len(rod_obj.data.vertices))), 1.0, "REPLACE")
+vg_r0 = rod_obj.vertex_groups.new(name="Angler_Arms")
+vg_r1 = rod_obj.vertex_groups.new(name="Angler_Rod_01")
+vg_r2 = rod_obj.vertex_groups.new(name="Angler_Rod_02")
+vg_r3 = rod_obj.vertex_groups.new(name="Angler_Rod_03")
+rod_y0 = rod_pts[0][0].y
+rod_y1 = rod_pts[-1][0].y
+for vi_r, vr in enumerate(rod_obj.data.vertices):
+    u_r = float(np.clip((vr.co.y - rod_y0) / (rod_y1 - rod_y0), 0.0, 1.0))
+    if u_r < 0.25:
+        w0, w1, w2, w3 = 1.0 - (u_r / 0.25) * 0.5, (u_r / 0.25) * 0.5, 0.0, 0.0
+    elif u_r < 0.54:
+        t_r = (u_r - 0.25) / 0.29
+        w0, w1, w2, w3 = 0.5 * (1.0 - t_r), 0.5 + 0.3 * (1.0 - abs(t_r - 0.5) * 2.0), 0.65 * t_r, 0.0
+    elif u_r < 0.78:
+        t_r = (u_r - 0.54) / 0.24
+        w0, w1, w2, w3 = 0.0, 0.35 * (1.0 - t_r), 0.65 * (1.0 - t_r * 0.45), 0.55 * t_r
+    else:
+        t_r = (u_r - 0.78) / 0.22
+        w0, w1, w2, w3 = 0.0, 0.0, 0.35 * (1.0 - t_r), 0.65 + 0.35 * t_r
+    s_rw = w0 + w1 + w2 + w3
+    if w0 > 0.002:
+        vg_r0.add([vi_r], w0 / s_rw, "REPLACE")
+    if w1 > 0.002:
+        vg_r1.add([vi_r], w1 / s_rw, "REPLACE")
+    if w2 > 0.002:
+        vg_r2.add([vi_r], w2 / s_rw, "REPLACE")
+    if w3 > 0.002:
+        vg_r3.add([vi_r], w3 / s_rw, "REPLACE")
 rod_obj.parent = arm_new
 rod_obj.modifiers.new(name="Armature", type="ARMATURE").object = arm_new
 
@@ -878,7 +1084,7 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_skins=True,
     export_image_format="WEBP",
-    export_image_quality=90,
+    export_image_quality=96,
 )
 print(f"[{time.time()-t0:.1f}s] EXPORTED {out_glb} ({os.path.getsize(out_glb)/1024:.1f} KB)", flush=True)
 
@@ -920,6 +1126,26 @@ for idx_v, yaw_deg in enumerate([18.0, 45.8, 74.0]):
     sv.collection.objects.link(piv)
     for o in added:
         o.parent = piv
+    # Add keyboard front bezel shelf (y_local <= 0.0) & ALT/WIN keycap proxy blocks in local model space so drape contact is 100% verifiable!
+    mat_kb_ref = bpy.data.materials.get("Mat_KB_Ref") or bpy.data.materials.new("Mat_KB_Ref")
+    mat_kb_ref.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.34, 0.50, 0.24, 1.0)
+    mat_key_ref = bpy.data.materials.get("Mat_Key_Ref") or bpy.data.materials.new("Mat_Key_Ref")
+    mat_key_ref.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.86, 0.81, 0.64, 1.0)
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    shelf = bpy.context.active_object
+    shelf.scale = (1.35, 0.34, 0.08)
+    shelf.location = (-0.25, 0.14, -0.042)
+    shelf.data.materials.append(mat_kb_ref)
+    shelf.parent = piv
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    alt_cap = bpy.context.active_object
+    alt_cap.scale = (0.95, 0.30, 0.09)
+    alt_cap.location = (-0.36, 0.50, 0.025)
+    alt_cap.data.materials.append(mat_key_ref)
+    alt_cap.parent = piv
+
     piv.location = ((idx_v - 1) * 0.86, 0.0, 0.0)
     piv.rotation_euler = (0.0, 0.0, radians(yaw_deg))
 

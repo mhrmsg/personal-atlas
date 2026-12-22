@@ -242,6 +242,215 @@ body[data-clean="true"] .ow-topbar {
   pointer-events: none;
 }
 
+body[data-clean="true"] .ow-fishing-hud {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+}
+
+/* Whisper-Minimal Architectural Creekside Fishing Strip (Zero Cards, Zero Pills, >=12px) */
+.ow-fishing-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 32px 16px;
+  background: linear-gradient(0deg, rgba(16, 31, 29, 0.56) 0%, rgba(16, 31, 29, 0.22) 62%, rgba(16, 31, 29, 0) 100%);
+  color: var(--hud-ink);
+  pointer-events: none;
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ow-fish-left,
+.ow-fish-right,
+.ow-fish-gauges {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ow-fish-left {
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.ow-fish-right {
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ow-fish-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hud-accent);
+  flex-shrink: 0;
+  transition: background-color 0.25s ease, transform 0.25s ease;
+}
+
+.ow-fishing-hud[data-phase="bite"] .ow-fish-pip {
+  background: #d44734;
+  transform: scale(1.32);
+}
+
+.ow-fishing-hud[data-phase="reeling"] .ow-fish-pip {
+  background: #e39a4c;
+  transform: scale(1.18);
+}
+
+.ow-fishing-hud[data-phase="landed"] .ow-fish-pip {
+  background: #8fd19e;
+}
+
+.ow-fish-index {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: var(--hud-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-fish-prompt {
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--hud-ink);
+  opacity: 0.92;
+}
+
+.ow-fishing-hud[data-phase="bite"] .ow-fish-prompt {
+  color: #fff6e8;
+  opacity: 1;
+}
+
+.ow-fish-action {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid var(--hud-hairline);
+  background: none;
+  padding: 2px 0;
+  margin: 0;
+  color: var(--hud-accent);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.ow-fish-action:hover {
+  opacity: 1;
+  color: #fff8ea;
+  border-bottom-color: #fff8ea;
+}
+
+.ow-fish-action:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+}
+
+.ow-fish-gauges {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ow-fishing-hud[data-phase="reeling"] .ow-fish-gauges {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ow-gauge-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-gauge-label {
+  color: var(--hud-ink-muted);
+}
+
+.ow-gauge-track {
+  width: 74px;
+  height: 2px;
+  background: rgba(244, 239, 225, 0.22);
+  overflow: hidden;
+}
+
+.ow-gauge-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--hud-accent);
+  transform-origin: left center;
+  transition: background-color 0.18s ease;
+}
+
+.ow-gauge-fill.is-tension.is-danger {
+  background: #d44734;
+}
+
+.ow-gauge-num {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 300;
+  color: var(--hud-ink);
+}
+
+.ow-fish-specimen {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--hud-accent);
+  margin-right: 4px;
+}
+
+.ow-fish-specimen:empty {
+  display: none;
+}
+
+.ow-fish-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+}
+
+.ow-stat-label {
+  color: var(--hud-ink-muted);
+}
+
+.ow-stat-num {
+  font-size: 14px;
+  font-weight: 300;
+  color: var(--hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-fish-unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--hud-accent);
+  margin-left: 1px;
+}
+
 .ow-restore-clean {
   position: fixed;
   top: 16px;
@@ -277,6 +486,19 @@ body[data-clean="true"] .ow-restore-clean:hover {
   }
   .ow-provenance {
     display: none;
+  }
+  .ow-fishing-hud {
+    padding: 10px 16px 12px;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .ow-fish-gauges {
+    display: none;
+  }
+  .ow-fishing-hud[data-phase="reeling"] .ow-fish-gauges {
+    display: flex;
+    width: 100%;
+    order: 3;
   }
 }
 

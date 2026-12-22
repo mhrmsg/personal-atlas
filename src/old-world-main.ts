@@ -517,8 +517,8 @@ const GOUACHE_FRAG = /* glsl */ `
     float outAlpha = 1.0;
 
     #if KIND_ID == 0
-      // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar!
-      float inkMask = 1.0 - smoothstep(0.46, 0.82, dot(texSample.rgb, vec3(0.333)));
+      // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar (2048x2048 Crisp Legends!)
+      float inkMask = 1.0 - smoothstep(0.53, 0.71, dot(texSample.rgb, vec3(0.3333)));
 
       float macroWash = fbmWarped2(vWorldPos.xz * 13.5 + vec2(2.4, -1.7));
       float washCloud = fbmWarped2(vWorldPos.xz * 34.0 + vec2(vWorldPos.y * 18.0, 3.1));
@@ -1087,7 +1087,7 @@ const COMPOSITE_FRAG = /* glsl */ `
     return (2.0 * uNear * uFar) / (uFar + uNear - zNdc * (uFar - uNear));
   }
 
-  // Evaluate final Living Illustration frame at uv (with G-buffer Normal+Depth charcoal contours & paper tooth)
+  // Evaluate final Living Illustration frame at uv (with G-buffer Normal+Depth charcoal contours & crisp 2K gouache clarity)
   vec3 evalFinalIllustration(vec2 uv, vec2 px, float paperTooth, float fineGrain) {
     vec4 sceneSample = texture2D(tScene, uv);
     vec3 col = sceneSample.rgb;
@@ -1101,6 +1101,14 @@ const COMPOSITE_FRAG = /* glsl */ `
     float dryBR = step(0.60, texture2D(tScene, uv + px * vec2( 1.0, -1.0)).a);
     // Allow silhouette outline right along the dry-to-water boundary while blocking 100% of underwater-only G-buffer lines!
     float anyDryNeighbor = max(dryC, max(max(dryTL, dryTR), max(dryBL, dryBR)));
+
+    // 5-Tap Contrast-Adaptive Gouache Micro-Detail Sharpening (restores crisp hair strands, keycap legends, apron lace & koi scales!)
+    vec3 shN = texture2D(tScene, clamp(uv + vec2(0.0, px.y * 0.92), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shS = texture2D(tScene, clamp(uv - vec2(0.0, px.y * 0.92), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shE = texture2D(tScene, clamp(uv + vec2(px.x * 0.92, 0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shW = texture2D(tScene, clamp(uv - vec2(px.x * 0.92, 0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 detailBoost = col - 0.25 * (shN + shS + shE + shW);
+    col = clamp(col + clamp(detailBoost * mix(0.20, 0.34, dryC), vec3(-0.065), vec3(0.065)), 0.0, 1.0);
 
     // 4-Tap Roberts-Cross on True G-Buffer Surface Normals + Relative Eye-Depth Discontinuity!
     vec4 naTL = texture2D(tNormalAo, uv + px * vec2(-0.85,  0.85));
@@ -1128,10 +1136,10 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 inkCol = mix(localPigment, vec3(0.135, 0.168, 0.138), 0.34);
     col = mix(col, inkCol, clamp(inkAmt, 0.0, 0.74));
 
-    // Soft Warm Golden-Hour Gouache Sunlight Halation / Atmospheric Bloom (@lifelikeone sunlit buttermilk glow!)
+    // High-Threshold Specular Sunlight Glint Halation (zero muddy midtone fog over keycaps or character face!)
     vec3 glowAcc = vec3(0.0);
-    vec2 bR1 = px * 5.5;
-    vec2 bR2 = px * 13.0;
+    vec2 bR1 = px * 4.2;
+    vec2 bR2 = px * 9.5;
     vec3 s0 = texture2D(tScene, clamp(uv + vec2( bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s1 = texture2D(tScene, clamp(uv + vec2(-bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s2 = texture2D(tScene, clamp(uv + vec2( bR1.x, -bR1.y), vec2(0.002), vec2(0.998))).rgb;
@@ -1140,16 +1148,16 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 s5 = texture2D(tScene, clamp(uv + vec2(-bR2.x,  0.0),   vec2(0.002), vec2(0.998))).rgb;
     vec3 s6 = texture2D(tScene, clamp(uv + vec2( 0.0,    bR2.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s7 = texture2D(tScene, clamp(uv + vec2( 0.0,   -bR2.y), vec2(0.002), vec2(0.998))).rgb;
-    glowAcc += max(vec3(0.0), s0 - vec3(0.60)) + max(vec3(0.0), s1 - vec3(0.60))
-             + max(vec3(0.0), s2 - vec3(0.60)) + max(vec3(0.0), s3 - vec3(0.60));
-    glowAcc += (max(vec3(0.0), s4 - vec3(0.62)) + max(vec3(0.0), s5 - vec3(0.62))
-             +  max(vec3(0.0), s6 - vec3(0.62)) + max(vec3(0.0), s7 - vec3(0.62))) * 0.65;
-    col += (glowAcc / 6.6) * vec3(0.46, 0.40, 0.24);
+    glowAcc += max(vec3(0.0), s0 - vec3(0.86)) + max(vec3(0.0), s1 - vec3(0.86))
+             + max(vec3(0.0), s2 - vec3(0.86)) + max(vec3(0.0), s3 - vec3(0.86));
+    glowAcc += (max(vec3(0.0), s4 - vec3(0.88)) + max(vec3(0.0), s5 - vec3(0.88))
+             +  max(vec3(0.0), s6 - vec3(0.88)) + max(vec3(0.0), s7 - vec3(0.88))) * 0.55;
+    col += (glowAcc / 6.2) * vec3(0.16, 0.14, 0.08);
 
-    // Cold-press watercolor cotton paper tooth + subtle Ghibli warm-sun / cool-forest split toning
+    // Subtle cold-press watercolor cotton paper tooth + Ghibli warm-sun / cool-forest split toning (clean HD clarity!)
     float lumaOut = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col * vec3(0.96, 1.01, 1.03), col * vec3(1.03, 1.01, 0.96), smoothstep(0.28, 0.68, lumaOut));
-    col += (paperTooth - 0.5) * 0.024 + (fineGrain - 0.5) * 0.011;
+    col = mix(col * vec3(0.965, 1.008, 1.025), col * vec3(1.025, 1.008, 0.965), smoothstep(0.28, 0.68, lumaOut));
+    col += (paperTooth - 0.5) * 0.013 + (fineGrain - 0.5) * 0.0038;
 
     // Gentle deep-forest canopy vignette around outer edges
     vec2 vd = uv - vec2(0.5);
@@ -1516,20 +1524,29 @@ class OldWorldSoundEngine {
     src.start();
   }
 
-  playKeyThockAndRipple(pitchSeed = 0.5, isWaterRipple = false): void {
+  private _ensureInteractiveCtx(): AudioContext | null {
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return null;
       this.ctx = new AC();
       this._startGentleStream();
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
-    const now = this.ctx.currentTime;
+    return this.ctx;
+  }
+
+  playKeyThockAndRipple(pitchSeed = 0.5, isWaterRipple = false): void {
+    const ctx = this._ensureInteractiveCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
 
     // Warm POM / Vintage PBT mechanical switch thock
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
     osc.type = "triangle";
     const baseFreq = isWaterRipple ? 420 : 165 + pitchSeed * 52;
     osc.frequency.setValueAtTime(baseFreq * 1.45, now);
@@ -1539,9 +1556,122 @@ class OldWorldSoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + (isWaterRipple ? 0.14 : 0.065));
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.15);
+  }
+
+  playCastSwish(): void {
+    const ctx = this._ensureInteractiveCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.22);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.075, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  playBobberPlop(fromGesture = false): void {
+    const ctx = fromGesture ? this._ensureInteractiveCtx() : this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.085);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  playNibblePlink(): void {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.06);
+    gain.gain.setValueAtTime(0.042, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.08);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  playBitePlunge(): void {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    for (const [delay, f0, f1] of [
+      [0.0, 480, 220],
+      [0.065, 620, 880],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f0, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + delay + 0.10);
+      gain.gain.setValueAtTime(0.085, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + delay + 0.13);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.14);
+    }
+  }
+
+  playReelClick(tension: number): void {
+    const ctx = this._ensureInteractiveCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    const f = 520 + tension * 340;
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.026);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.036);
+  }
+
+  playCatchChime(): void {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    // Gentle Oriental pentatonic celadon bell arpeggio (D5 - F#5 - A5 - D6)
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      const t0 = now + idx * 0.068;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.068, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.42);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.45);
+    });
   }
 }
 
@@ -1554,6 +1684,8 @@ interface KeyRuntime {
   capMesh: THREE.Mesh | null;
   stemObj: THREE.Object3D | null;
   hitMesh: THREE.Mesh;
+  cx: number;
+  cz: number;
   restY: number;
   stemRestY: number;
   travel: number;
@@ -1578,6 +1710,7 @@ interface DuckweedPad {
 
 interface LivingKoiActor {
   id: string;
+  speciesCn: string;
   variant: "Koi_Kohaku" | "Koi_Sanke" | "Koi_Yamabuki";
   scale: number;
   baseDepthY: number;
@@ -1588,6 +1721,12 @@ interface LivingKoiActor {
   loopLength: number;
   arcDist: number;
   speed: number;
+
+  // Free-steering & fishing mini-game state (100% continuous blend with closed spline circuit!)
+  freeBlend: number;
+  freeX: number;
+  freeZ: number;
+  freeHeading: number;
 
   thrust: number;
   kickTimer: number;
@@ -1610,6 +1749,19 @@ interface LivingKoiActor {
   mesh: THREE.Mesh | null;
   mat: THREE.ShaderMaterial | null;
 }
+
+interface ArticulatedWorldAxisJoint {
+  bone: THREE.Object3D;
+  restQuat: THREE.Quaternion;
+  axisA: THREE.Vector3; // Parent-local axis corresponding to World Primary Axis (Lift for Tail, Down-Bend for Rod)
+  axisB: THREE.Vector3; // Parent-local axis corresponding to World Secondary Axis (Horizontal Wag for Tail, Yaw for Rod)
+  angA: number;
+  velA: number;
+  angB: number;
+  velB: number;
+}
+
+type FishingPhase = "casting" | "waiting" | "bite" | "reeling" | "landed";
 
 class OldWorldIllustrationApp {
   private canvas: HTMLCanvasElement;
@@ -1662,11 +1814,53 @@ class OldWorldIllustrationApp {
     kneeR?: THREE.Object3D;
     arms?: THREE.Object3D;
     whaleTail?: THREE.Object3D;
+    rodTip?: THREE.Object3D;
   } = {};
+  private tailJoints: ArticulatedWorldAxisJoint[] = [];
+  private rodJoints: ArticulatedWorldAxisJoint[] = [];
+  private _tmpQuatA = new THREE.Quaternion();
+  private _tmpQuatB = new THREE.Quaternion();
+  private tailCurlTimer = 3.2;
+  private tailPatTimer = 0;
+
+  // Creekside Koi Fishing Mini-Game State (`溪畔垂钓`)
   private bobberGroup = new THREE.Group();
-  private fishingLinePos = new Float32Array(9);
+  private fishingLinePos = new Float32Array(33); // 11-vertex catenary / taut vibrating line
   private fishingLineGeo = new THREE.BufferGeometry();
   private bitePulse = 0;
+  private fishPhase: FishingPhase = "waiting";
+  private bobberHomeX = -0.105;
+  private bobberHomeZ = 0.375;
+  private castFrom = new THREE.Vector3(-0.18, 0.14, 0.34);
+  private castTo = new THREE.Vector2(-0.105, 0.375);
+  private castElapsed = 0;
+  private castDuration = 0.46;
+  private rodCastWhip = 0;
+  private rodBendVel = 0;
+  private rodBendCur = 0;
+  private rodYawCur = 0;
+
+  private stalkingKoiIdx = -1;
+  private waitLureTimer = 1.6;
+  private nibblesLeft = 2;
+  private nibbleTimer = 0.9;
+  private nibbleDip = 0;
+  private biteWindowTimer = 0;
+  private hookedKoiIdx = -1;
+  private reelInputPointer = false;
+  private reelInputSpace = false;
+  private lineTension = 0;
+  private reelProgress = 0;
+  private overloadTimer = 0;
+  private koiSurgeTimer = 1.1;
+  private koiSurgeActive = false;
+  private fightAngle = 0;
+  private reelClickAccum = 0;
+  private landedTimer = 0;
+  private catchCount = 0;
+  private bestLengthCm = 0;
+  private lastHudPhase = "";
+  private lastHudPrompt = "";
 
   private koiActors: LivingKoiActor[] = [];
   private koiWakeUniforms: THREE.Vector4[] = [
@@ -1755,14 +1949,15 @@ class OldWorldIllustrationApp {
       depthTexture: depthTex,
     });
 
+    const maxSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
     this.normalAoTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
+      samples: maxSamples,
       depthBuffer: true,
     });
 
-    const maxSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
     this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
@@ -1931,10 +2126,10 @@ class OldWorldIllustrationApp {
   }
 
   private _paintVintageKeycapAtlas(keyList: { def: KeyDef; cellIdx: number }[]): THREE.CanvasTexture {
-    // Fast <5ms 1024x1024 atlas with 128x128 pre-tiled paper-tooth pattern (replaces 18,000 synchronous fillRect string allocations!)
+    // Crisp 2048x2048 High-DPI dye-sub keycap legend atlas with 16x anisotropic filtering!
     const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 1024;
+    canvas.width = 2048;
+    canvas.height = 2048;
     const ctx = canvas.getContext("2d")!;
 
     const COLS = 12;
@@ -1960,7 +2155,7 @@ class OldWorldIllustrationApp {
         d[i] = light ? 255 : 110;
         d[i + 1] = light ? 252 : 104;
         d[i + 2] = light ? 240 : 78;
-        d[i + 3] = 9;
+        d[i + 3] = 8;
       }
     }
     tctx.putImageData(imgData, 0, 0);
@@ -1988,39 +2183,39 @@ class OldWorldIllustrationApp {
       grad.addColorStop(0, "rgba(232,226,208,0.22)");
       grad.addColorStop(1, "rgba(255,253,246,0.16)");
       ctx.fillStyle = grad;
-      ctx.fillRect(x0 + 3, y0 + 3, cw - 6, ch - 6);
+      ctx.fillRect(x0 + 6, y0 + 6, cw - 12, ch - 12);
 
       ctx.fillStyle = "#f4efe2";
       ctx.fillRect(x0 + cw * 0.80, y0 + ch * 0.80, cw * 0.20, ch * 0.20);
 
       ctx.save();
-      ctx.fillStyle = "#2b3026";
+      ctx.fillStyle = "#22271e";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const aspectComp = 1.0 / Math.max(1.0, k.u * 0.88);
-      ctx.translate(x0 + 13, y0 + 12);
+      ctx.translate(x0 + 26, y0 + 24);
       ctx.scale(aspectComp, 1.0);
 
       if (k.topLabel) {
-        ctx.font = `600 16px "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.topLabel, 1, 0);
-        ctx.font = `600 19px "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.mainLabel, 1, 21);
+        ctx.font = `600 32px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.topLabel, 2, 0);
+        ctx.font = `600 38px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.mainLabel, 2, 42);
       } else if (k.mainLabel) {
         const isWord = k.mainLabel.length >= 3;
-        ctx.font = `${isWord ? "600 17px" : "600 27px"} "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.mainLabel, 1, isWord ? 5 : 2);
+        ctx.font = `${isWord ? "600 34px" : "600 54px"} "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.mainLabel, 2, isWord ? 10 : 4);
       }
       ctx.restore();
 
       if (k.code === "KeyF" || k.code === "KeyJ") {
-        ctx.fillStyle = "rgba(43,48,38,0.48)";
-        ctx.fillRect(x0 + cw * 0.32, y0 + ch * 0.72, cw * 0.32, 2.5);
+        ctx.fillStyle = "rgba(34,39,30,0.56)";
+        ctx.fillRect(x0 + cw * 0.32, y0 + ch * 0.72, cw * 0.32, 5.0);
       }
     }
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.needsUpdate = true;
     return tex;
   }
@@ -2125,6 +2320,8 @@ class OldWorldIllustrationApp {
         capMesh,
         stemObj: null,
         hitMesh,
+        cx: entry.cx,
+        cz: entry.cz,
         restY,
         stemRestY: 0.011,
         travel: 0,
@@ -2615,9 +2812,17 @@ class OldWorldIllustrationApp {
 
       const tan0 = curve.getTangentAt(sp.startFrac);
       const heading0 = Math.atan2(tan0.x, tan0.z);
+      const pt0 = backbone[0];
+      const speciesMap: Record<string, string> = {
+        hero_kohaku: "丹顶红白锦鲤",
+        right_kohaku: "绯衣红白锦鲤",
+        feet_sanke: "大正三色锦鲤",
+        upper_yamabuki: "山吹黄金锦鲤",
+      };
 
       this.koiActors.push({
         id: sp.id,
+        speciesCn: speciesMap[sp.id] ?? "红白锦鲤",
         variant: sp.variant,
         scale: sp.scale,
         baseDepthY: sp.depthY,
@@ -2627,6 +2832,10 @@ class OldWorldIllustrationApp {
         loopLength,
         arcDist,
         speed: sp.baseSpeed * 0.75,
+        freeBlend: 0,
+        freeX: pt0.x,
+        freeZ: pt0.z,
+        freeHeading: heading0,
         thrust: 0.45,
         kickTimer: 0.6 + idx * 0.85,
         kickDuration: 0.38,
@@ -2716,7 +2925,7 @@ class OldWorldIllustrationApp {
           const stdMat = m.material as THREE.MeshStandardMaterial;
           if (stdMat?.map && !sharedKoiTex) {
             sharedKoiTex = stdMat.map;
-            sharedKoiTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            sharedKoiTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
           }
           const kGeo = m.geometry.clone();
           const posAttr = kGeo.getAttribute("position");
@@ -2813,9 +3022,13 @@ class OldWorldIllustrationApp {
     this.hitMeshes.push(this.anglerHitMesh);
 
     loader.load(
-      "/assets/wilderness/old_world_deepseek_angler.glb?v=ow12",
+      "/assets/wilderness/old_world_deepseek_angler.glb?v=ow13",
       (gltf) => {
       const model = gltf.scene;
+      const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+      const rawTailBones: (THREE.Object3D | undefined)[] = [undefined, undefined, undefined, undefined];
+      const rawRodBones: (THREE.Object3D | undefined)[] = [undefined, undefined, undefined];
+
       model.traverse((obj) => {
         obj.frustumCulled = false;
         const n = obj.name;
@@ -2825,6 +3038,14 @@ class OldWorldIllustrationApp {
         else if (n.startsWith("Angler_Knee_R")) this.anglerBones.kneeR = obj;
         else if (n.startsWith("Angler_Arms")) this.anglerBones.arms = obj;
         else if (n.startsWith("Angler_WhaleTail")) this.anglerBones.whaleTail = obj;
+        else if (n.startsWith("Angler_RodTip")) this.anglerBones.rodTip = obj;
+        else if (n.startsWith("Angler_Tail_01")) rawTailBones[0] = obj;
+        else if (n.startsWith("Angler_Tail_02")) rawTailBones[1] = obj;
+        else if (n.startsWith("Angler_Tail_03")) rawTailBones[2] = obj;
+        else if (n.startsWith("Angler_Tail_04")) rawTailBones[3] = obj;
+        else if (n.startsWith("Angler_Rod_01")) rawRodBones[0] = obj;
+        else if (n.startsWith("Angler_Rod_02")) rawRodBones[1] = obj;
+        else if (n.startsWith("Angler_Rod_03")) rawRodBones[2] = obj;
 
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
@@ -2834,6 +3055,9 @@ class OldWorldIllustrationApp {
           }
           const origMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
           const mapTex = origMat?.map ?? null;
+          if (mapTex) {
+            mapTex.anisotropy = maxAniso;
+          }
           const baseHex = origMat?.color ? origMat.color.getHex() : 0xffffff;
           const gouacheCharMat = this._makeGouacheMaterial({
             kind: 5,
@@ -2845,6 +3069,54 @@ class OldWorldIllustrationApp {
         }
       });
       this.anglerHolder.add(model);
+      this.anglerHolder.updateMatrixWorld(true);
+
+      // Build exact world-axis articulated joints for the 4-bone whale tail & 3-bone elastic bamboo fishing rod!
+      const makeWorldJoint = (
+        bone: THREE.Object3D,
+        worldAxisA: THREE.Vector3,
+        worldAxisB: THREE.Vector3,
+        initAngA = 0,
+      ): ArticulatedWorldAxisJoint => {
+        const parentWorldQ = new THREE.Quaternion();
+        if (bone.parent) bone.parent.getWorldQuaternion(parentWorldQ);
+        const invParentQ = parentWorldQ.clone().invert();
+        return {
+          bone,
+          restQuat: bone.quaternion.clone(),
+          axisA: worldAxisA.clone().applyQuaternion(invParentQ).normalize(),
+          axisB: worldAxisB.clone().applyQuaternion(invParentQ).normalize(),
+          angA: initAngA,
+          velA: 0,
+          angB: 0,
+          velB: 0,
+        };
+      };
+
+      // Whale tail extends along `-X_world`: rotating around `(0, 0, -1)` lifts tail UP (`+Y_world`) off keyboard; `(0, 1, 0)` wags horizontally!
+      // Start slightly lifted (`0.18..0.34 rad`) so on boot the tail physically drops under gravity and settles softly onto the mossy keyboard!
+      const wTailLift = new THREE.Vector3(0, 0, -1);
+      const wTailWag = new THREE.Vector3(0, 1, 0);
+      this.tailJoints = [];
+      const initTailDrop = [0.16, 0.22, 0.28, 0.34];
+      for (let ti = 0; ti < 4; ti++) {
+        const tb = rawTailBones[ti];
+        if (tb) {
+          this.tailJoints.push(makeWorldJoint(tb, wTailLift, wTailWag, initTailDrop[ti]));
+        }
+      }
+
+      // Bamboo rod extends along `+Z_world`: rotating around `(1, 0, 0)` bends rod tip DOWN (`-Y_world`) toward water; `(0, 1, 0)` yaws left/right!
+      const wRodBend = new THREE.Vector3(1, 0, 0);
+      const wRodYaw = new THREE.Vector3(0, 1, 0);
+      this.rodJoints = [];
+      for (let ri = 0; ri < 3; ri++) {
+        const rb = rawRodBones[ri];
+        if (rb) {
+          this.rodJoints.push(makeWorldJoint(rb, wRodBend, wRodYaw, 0));
+        }
+      }
+
       anglerLoadedBytes = anglerTotalBytes;
       reportStreamProgress();
       markAssetSettled();
@@ -2863,18 +3135,205 @@ class OldWorldIllustrationApp {
     this.bitePulse = 1.0;
   }
 
+  private _impartTailBounce(upImpulse: number, wagImpulse = 0): void {
+    for (let i = 0; i < this.tailJoints.length; i++) {
+      const scale = 0.55 + i * 0.26;
+      this.tailJoints[i].velA = Math.min(2.6, this.tailJoints[i].velA + upImpulse * scale);
+      this.tailJoints[i].velB += wagImpulse * (0.45 + i * 0.30);
+    }
+  }
+
   private _pressKey(rt: KeyRuntime, fromPhysical: boolean): void {
     if (!rt.held || !fromPhysical) {
       if (fromPhysical) rt.held = true;
       rt.travel = fromPhysical ? rt.travel : 0.0085;
       rt.vel = fromPhysical ? -0.22 : -0.09;
       this.sound.playKeyThockAndRipple(rt.pitchSeed, false);
-      this._triggerBiteAndRipple();
+      this.bitePulse = Math.max(this.bitePulse, 0.38);
+
+      // Physical mechanical keyboard shockwave transmitted to DeepSeek娘's whale tail resting on the front-left bezel!
+      const distToTail = Math.hypot(rt.cx - (-0.315), rt.cz - 0.208);
+      const proximity = Math.exp(-Math.pow(distToTail / 0.22, 2.0));
+      const shock = 0.24 + 1.05 * proximity;
+      this._impartTailBounce(shock, (rt.pitchSeed - 0.5) * 0.65 * (0.4 + proximity));
     }
   }
 
+  private _updateFishingHud(force = false): void {
+    const hud = document.getElementById("ow-fishing-hud");
+    if (!hud) return;
+
+    let phaseAttr = "waiting";
+    let idxLabel = "01 / 溪畔垂钓";
+    let prompt = "点击溪水任意处抛竿，静候锦鲤黑漂咬钩";
+    let btnText = "抛竿 · SPACE";
+
+    if (this.fishPhase === "casting") {
+      phaseAttr = "casting";
+      idxLabel = "01 / 挥竿落漂";
+      prompt = "浮漂划过溪面…";
+      btnText = "抛竿中";
+    } else if (this.fishPhase === "waiting") {
+      phaseAttr = "waiting";
+      if (this.stalkingKoiIdx >= 0) {
+        const koi = this.koiActors[this.stalkingKoiIdx];
+        idxLabel = "02 / 游鲤试探";
+        prompt = `${koi.speciesCn}正靠近浮漂试探，静候黑漂沉水…`;
+      } else {
+        idxLabel = "01 / 溪畔垂钓";
+        prompt = "点击溪水任意处抛竿，静候锦鲤黑漂咬钩";
+      }
+      btnText = "重抛 · SPACE";
+    } else if (this.fishPhase === "bite") {
+      phaseAttr = "bite";
+      idxLabel = "03 / 黑漂咬钩";
+      prompt = "浮漂沉水！立即点击水面或按住空格提竿！";
+      btnText = "提竿 · SPACE";
+    } else if (this.fishPhase === "reeling") {
+      phaseAttr = "reeling";
+      idxLabel = "04 / 溜鱼博弈";
+      prompt = this.koiSurgeActive
+        ? "锦鲤发力冲刺！暂松鼠标或空格卸去张力"
+        : "按住鼠标左键或空格收线，留意鱼线张力";
+      btnText = "按住收线";
+    } else if (this.fishPhase === "landed") {
+      phaseAttr = "landed";
+      idxLabel = "05 / 溪畔鱼拓";
+      prompt = "已拓印鱼获并温柔放归溪水，点击水面继续垂钓";
+      btnText = "再抛一竿 · SPACE";
+    }
+
+    if (force || phaseAttr !== this.lastHudPhase || prompt !== this.lastHudPrompt) {
+      this.lastHudPhase = phaseAttr;
+      this.lastHudPrompt = prompt;
+      hud.setAttribute("data-phase", phaseAttr);
+      const idxEl = document.getElementById("ow-fish-index");
+      const prmEl = document.getElementById("ow-fish-prompt");
+      const btnEl = document.getElementById("ow-btn-cast");
+      if (idxEl) idxEl.textContent = idxLabel;
+      if (prmEl) prmEl.textContent = prompt;
+      if (btnEl) btnEl.textContent = btnText;
+    }
+
+    if (this.fishPhase === "reeling") {
+      const tFill = document.getElementById("ow-gauge-tension");
+      const rFill = document.getElementById("ow-gauge-reel");
+      const tVal = document.getElementById("ow-tension-val");
+      const rVal = document.getElementById("ow-reel-val");
+      const tPct = Math.round(THREE.MathUtils.clamp(this.lineTension, 0, 1) * 100);
+      const rPct = Math.round(THREE.MathUtils.clamp(this.reelProgress, 0, 1) * 100);
+      if (tFill) {
+        tFill.style.transform = `scaleX(${(tPct / 100).toFixed(3)})`;
+        tFill.classList.toggle("is-danger", tPct >= 76);
+      }
+      if (rFill) {
+        rFill.style.transform = `scaleX(${(rPct / 100).toFixed(3)})`;
+      }
+      if (tVal) tVal.textContent = tPct < 10 ? `0${tPct}` : String(tPct);
+      if (rVal) rVal.textContent = rPct < 10 ? `0${rPct}` : String(rPct);
+    }
+  }
+
+  private _releaseKoiToCircuit(koiIdx: number, burstThrust = 1.12): void {
+    if (koiIdx < 0 || koiIdx >= this.koiActors.length) return;
+    const koi = this.koiActors[koiIdx];
+    // Snap `arcDist` to the closest forward point on `koi.curve` so blend-back is 100% seamless!
+    let bestU = 0;
+    let bestD = Infinity;
+    const SAMPLES = 36;
+    for (let s = 0; s < SAMPLES; s++) {
+      const u = s / SAMPLES;
+      koi.curve.getPointAt(u, this._koiPtTmp);
+      const d = Math.hypot(this._koiPtTmp.x - koi.freeX, this._koiPtTmp.z - koi.freeZ);
+      if (d < bestD) {
+        bestD = d;
+        bestU = u;
+      }
+    }
+    koi.arcDist = ((bestU + 0.04) % 1.0) * koi.loopLength;
+    koi.thrust = burstThrust;
+    koi.kickDuration = 0.55;
+    koi.kickTimer = 2.4;
+    koi.curiosityBrake = 0;
+    koi.bobberCooldown = 3.2;
+  }
+
+  private _castBobberTo(rawX: number, rawZ: number, fromGesture = true): void {
+    if (this.hookedKoiIdx >= 0) {
+      this._releaseKoiToCircuit(this.hookedKoiIdx, 1.15);
+      this.hookedKoiIdx = -1;
+    }
+    if (this.stalkingKoiIdx >= 0) {
+      this._releaseKoiToCircuit(this.stalkingKoiIdx, 0.85);
+      this.stalkingKoiIdx = -1;
+    }
+
+    // Clamp target inside scenic sunlit open pond waters safely in front of keyboard bezel & dangling shoes!
+    let tx = THREE.MathUtils.clamp(rawX, -0.48, 0.48);
+    let tz = THREE.MathUtils.clamp(rawZ, 0.282, 0.545);
+    if (Math.hypot(tx - (-0.23), tz - 0.272) < 0.068) {
+      tz = 0.335;
+    }
+
+    this.anglerHolder.updateMatrixWorld(true);
+    const tipObj = this.anglerBones.rodTip ?? this.rodTipAnchor;
+    tipObj.getWorldPosition(this.castFrom);
+
+    this.castTo.set(tx, tz);
+    this.castElapsed = 0;
+    this.castDuration = 0.44;
+    this.fishPhase = "casting";
+    this.rodCastWhip = -0.34;
+    this.rodBendVel = 2.4;
+    this.nibbleDip = 0;
+    this.lineTension = 0;
+    this.reelProgress = 0;
+    this.reelInputPointer = false;
+    this.reelInputSpace = false;
+
+    if (fromGesture) {
+      this.sound.playCastSwish();
+    }
+    this._impartTailBounce(0.42, 0.28);
+    this._updateFishingHud(true);
+  }
+
+  private _castToScenicPondSpot(): void {
+    const spots: [number, number][] = [
+      [-0.105, 0.378],
+      [0.065, 0.395],
+      [-0.285, 0.392],
+      [0.195, 0.365],
+      [-0.025, 0.455],
+    ];
+    const pick = spots[Math.floor(Math.random() * spots.length)];
+    this._castBobberTo(
+      pick[0] + (Math.random() - 0.5) * 0.04,
+      pick[1] + (Math.random() - 0.5) * 0.03,
+      true,
+    );
+  }
+
+  private _setHookOnBitingKoi(): void {
+    if (this.fishPhase !== "bite" || this.stalkingKoiIdx < 0) return;
+    this.hookedKoiIdx = this.stalkingKoiIdx;
+    this.stalkingKoiIdx = -1;
+    this.fishPhase = "reeling";
+    this.lineTension = 0.28;
+    this.reelProgress = 0.12;
+    this.overloadTimer = 0;
+    this.koiSurgeActive = false;
+    this.koiSurgeTimer = 1.05;
+    this.fightAngle = Math.random() * Math.PI * 2;
+    this.bitePulse = 1.0;
+    this.rodBendVel += 1.85;
+    this.sound.playKeyThockAndRipple(0.82, true);
+    this._impartTailBounce(0.85, 0.55);
+    this._updateFishingHud(true);
+  }
+
   private _bindInteractionsAndUi(): void {
-    // Physical keyboard typing -> depresses sculpted 3D keycaps & exposed missing-cap switches!
+    // Physical keyboard typing -> depresses sculpted 3D keycaps & controls Spacebar fishing!
     window.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === "KeyH" && !e.repeat) {
@@ -2882,17 +3341,30 @@ class OldWorldIllustrationApp {
         const isClean = document.body.dataset.clean === "true";
         document.body.dataset.clean = String(!isClean);
       }
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (this.fishPhase === "bite") {
+          this.reelInputSpace = true;
+          this._setHookOnBitingKoi();
+        } else if (this.fishPhase === "reeling") {
+          this.reelInputSpace = true;
+        } else if (!e.repeat && (this.fishPhase === "waiting" || this.fishPhase === "landed")) {
+          this._castToScenicPondSpot();
+        }
+      }
       let rt = this.keyByCode.get(e.code);
       if (!rt && e.key.length === 1) {
         rt = this.keyByChar.get(e.key.toLowerCase());
       }
       if (rt) {
-        if (e.code === "Space") e.preventDefault();
         this._pressKey(rt, true);
       }
     });
 
     window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") {
+        this.reelInputSpace = false;
+      }
       let rt = this.keyByCode.get(e.code);
       if (!rt && e.key.length === 1) {
         rt = this.keyByChar.get(e.key.toLowerCase());
@@ -2900,12 +3372,33 @@ class OldWorldIllustrationApp {
       if (rt) rt.held = false;
     });
 
-    // Pointer hover, subtle damped orbit drag & 3D keycap/koi/angler click
+    // Pointer hover, tactile fishing hook/reel hold, subtle damped orbit drag & 3D keycap/angler click
     this.canvas.addEventListener("pointerdown", (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      this.pointerNdc.y = -(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+
+      if (this.fishPhase === "bite") {
+        this.reelInputPointer = true;
+        this.dragging = false;
+        this._setHookOnBitingKoi();
+        return;
+      }
+      if (this.fishPhase === "reeling") {
+        this.reelInputPointer = true;
+        this.dragging = false;
+        return;
+      }
+
       this.dragging = true;
       this.dragMoved = false;
       this.dragStart.x = e.clientX;
       this.dragStart.y = e.clientY;
+    });
+
+    window.addEventListener("pointercancel", () => {
+      this.reelInputPointer = false;
+      this.dragging = false;
     });
 
     window.addEventListener("pointermove", (e) => {
@@ -2932,11 +3425,22 @@ class OldWorldIllustrationApp {
       } else {
         this.raycaster.setFromCamera(this.pointerNdc, this.camera);
         const hits = this.raycaster.intersectObjects(this.hitMeshes, false);
-        this.canvas.classList.toggle("is-interactive", hits.length > 0);
+        let overPond = false;
+        if (hits.length === 0) {
+          const wHits = this.raycaster.intersectObject(this.waterMesh, false);
+          if (wHits.length > 0 && wHits[0].point.z > 0.258) {
+            overPond = true;
+          }
+        }
+        this.canvas.classList.toggle(
+          "is-interactive",
+          hits.length > 0 || overPond || this.fishPhase === "bite" || this.fishPhase === "reeling",
+        );
       }
     });
 
     window.addEventListener("pointerup", (e) => {
+      this.reelInputPointer = false;
       const wasClick = this.dragging && !this.dragMoved;
       this.dragging = false;
       if (!wasClick) return;
@@ -2957,7 +3461,9 @@ class OldWorldIllustrationApp {
         const obj = hits[0].object;
         if (obj === this.anglerHitMesh) {
           this.sound.playKeyThockAndRipple(0.7, true);
-          this.bitePulse = 1.0;
+          this.bitePulse = 0.85;
+          this.tailPatTimer = 1.15;
+          this._impartTailBounce(1.15, 0.48);
           return;
         }
         const rt = this.keyByHitMesh.get(obj);
@@ -2967,21 +3473,15 @@ class OldWorldIllustrationApp {
         }
       }
 
-      // Clicking open water ripples the bobber AND playfully startles any nearby koi into a crisp tail-flick dart!
+      // Clicking open pond water casts the fishing bobber right to that spot in the stream!
       const waterHits = this.raycaster.intersectObject(this.waterMesh, false);
       if (waterHits.length > 0) {
         const hitPt = waterHits[0].point;
-        this.sound.playKeyThockAndRipple(0.5, true);
-        this.bitePulse = 0.85;
-        for (const koi of this.koiActors) {
-          const head = koi.backbone[0];
-          if (Math.hypot(head.x - hitPt.x, head.z - hitPt.z) < 0.19) {
-            koi.thrust = 1.35;
-            koi.curiosityBrake = 0;
-            koi.bobberCooldown = 3.5;
-            koi.kickDuration = 0.52;
-            koi.kickTimer = 2.4;
-          }
+        if (hitPt.z > 0.252) {
+          this._castBobberTo(hitPt.x, hitPt.z, true);
+        } else {
+          this.sound.playKeyThockAndRipple(0.5, true);
+          this.bitePulse = 0.75;
         }
       }
     });
@@ -3035,18 +3535,35 @@ class OldWorldIllustrationApp {
       btnWipe.setAttribute("aria-pressed", String(nextIsWipe));
       btnWipe.textContent = nextIsWipe ? "返回终版" : "过程扫掠";
     });
+
+    const btnCast = document.getElementById("ow-btn-cast") as HTMLButtonElement | null;
+    btnCast?.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (this.fishPhase === "bite") {
+        this.reelInputPointer = true;
+        this._setHookOnBitingKoi();
+      } else if (this.fishPhase === "reeling") {
+        this.reelInputPointer = true;
+      } else {
+        this._castToScenicPondSpot();
+      }
+    });
+    this._updateFishingHud(true);
   }
 
   private _handleResize(): void {
     const rect = this.frameEl.getBoundingClientRect();
     const w = Math.max(16, Math.round(rect.width));
     const h = Math.max(16, Math.round(rect.height));
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const pw = Math.max(16, Math.round(w * dpr));
-    const ph = Math.max(16, Math.round(h * dpr));
+    const dpr = Math.min(2.25, Math.max(1, window.devicePixelRatio || 1));
+    // Supersample internal FBOs at >=1.4x even on 1.0x displays so gouache edges & 2048px keycap legends are razor-sharp!
+    const fboScale = Math.min(2.25, Math.max(1.4, dpr));
+    const pw = Math.max(16, Math.round(w * fboScale));
+    const ph = Math.max(16, Math.round(h * fboScale));
 
-    this.renderer.setSize(w, h, false);
+    // MUST call setPixelRatio BEFORE setSize so Three.js allocates full native Retina drawingBuffer width/height!
     this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
@@ -3114,16 +3631,239 @@ class OldWorldIllustrationApp {
       this.bitePulse = Math.max(0, this.bitePulse - dt * 1.25);
     }
 
-    // 2. Calm, Restrained Living-Illustration Micro-Motion on Seated DeepSeek娘 (forward-only calf swing so calves NEVER swing back toward bezel!)
+    // 1B. Creekside Koi-Pond Fishing Mini-Game State Machine (`casting` -> `waiting` -> `bite` -> `reeling` -> `landed`)
+    let bobX = this.bobberHomeX + Math.sin(now * 1.7) * 0.0012;
+    let bobZ = this.bobberHomeZ + Math.cos(now * 1.4) * 0.0012;
+    let bobY = 0.0008 + Math.sin(now * 2.6) * 0.0007;
+
+    if (this.fishPhase === "casting") {
+      this.castElapsed += dt;
+      const tCast = THREE.MathUtils.clamp(this.castElapsed / Math.max(0.1, this.castDuration), 0, 1);
+      const easeOut = 1 - Math.pow(1 - tCast, 1.85);
+      bobX = THREE.MathUtils.lerp(this.castFrom.x, this.castTo.x, easeOut);
+      bobZ = THREE.MathUtils.lerp(this.castFrom.z, this.castTo.y, easeOut);
+      bobY =
+        THREE.MathUtils.lerp(this.castFrom.y, 0.001, tCast) +
+        Math.sin(tCast * Math.PI) * 0.082;
+      this.rodCastWhip = THREE.MathUtils.lerp(this.rodCastWhip, 0.08, 1 - Math.exp(-dt * 12.0));
+
+      if (tCast >= 1.0) {
+        this.bobberHomeX = this.castTo.x;
+        this.bobberHomeZ = this.castTo.y;
+        bobX = this.bobberHomeX;
+        bobZ = this.bobberHomeZ;
+        bobY = -0.0035;
+        this.fishPhase = "waiting";
+        this.waitLureTimer = 0.85;
+        this.nibblesLeft = 1 + (Math.random() < 0.55 ? 1 : 0);
+        this.nibbleTimer = 0.72;
+        this.bitePulse = 0.95;
+        this.rodCastWhip = 0;
+        this.sound.playBobberPlop(false);
+
+        // Gently part floating duckweed pads around the freshly landed bobber!
+        for (let di = 0; di < this.duckweeds.length; di++) {
+          const dw = this.duckweeds[di];
+          const dxD = dw.baseX + dw.offX - bobX;
+          const dzD = dw.baseZ + dw.offZ - bobZ;
+          const distD = Math.hypot(dxD, dzD);
+          if (distD < 0.068 && distD > 1e-4) {
+            const push = (1 - distD / 0.068) * 0.095;
+            dw.vx += (dxD / distD) * push;
+            dw.vz += (dzD / distD) * push;
+          }
+        }
+        this._updateFishingHud(true);
+      }
+    } else if (this.fishPhase === "waiting") {
+      this.nibbleDip = Math.max(0, this.nibbleDip - dt * 3.6);
+      this.waitLureTimer -= dt;
+
+      if (this.waitLureTimer <= 0 && this.stalkingKoiIdx < 0 && this.koiActors.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let ki = 0; ki < this.koiActors.length; ki++) {
+          const cand = this.koiActors[ki];
+          const h = cand.backbone[0];
+          const penalty = cand.bobberCooldown > 0 ? 0.28 : 0.0;
+          const d = Math.hypot(h.x - this.bobberHomeX, h.z - this.bobberHomeZ) + penalty;
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = ki;
+          }
+        }
+        const chosen = this.koiActors[bestIdx];
+        chosen.freeX = chosen.backbone[0].x;
+        chosen.freeZ = chosen.backbone[0].z;
+        chosen.freeHeading = chosen.prevHeading;
+        this.stalkingKoiIdx = bestIdx;
+        this.nibblesLeft = 1 + (Math.random() < 0.5 ? 1 : 0);
+        this.nibbleTimer = 0.65;
+        this._updateFishingHud(true);
+      }
+
+      if (this.stalkingKoiIdx >= 0) {
+        const sk = this.koiActors[this.stalkingKoiIdx];
+        const dSnout = Math.hypot(
+          sk.backbone[0].x - this.bobberHomeX,
+          sk.backbone[0].z - this.bobberHomeZ,
+        );
+        if (dSnout < 0.052) {
+          this.nibbleTimer -= dt;
+          if (this.nibbleTimer <= 0) {
+            if (this.nibblesLeft > 0) {
+              this.nibblesLeft -= 1;
+              this.nibbleTimer = 0.56 + Math.random() * 0.28;
+              this.nibbleDip = 1.0;
+              this.bitePulse = Math.max(this.bitePulse, 0.62);
+              this.sound.playNibblePlink();
+              // Alert distal fluke perk on DeepSeek娘's whale tail!
+              for (let ti = 2; ti < this.tailJoints.length; ti++) {
+                this.tailJoints[ti].velA = Math.min(1.8, this.tailJoints[ti].velA + 0.44 * (ti - 1));
+              }
+            } else {
+              // Full `黑漂` Bite Plunge!
+              this.fishPhase = "bite";
+              this.biteWindowTimer = 1.95;
+              this.bitePulse = 1.0;
+              this.rodBendVel += 1.15;
+              this.sound.playBitePlunge();
+              this._impartTailBounce(0.58, 0.38);
+              this._updateFishingHud(true);
+            }
+          }
+        }
+      }
+      bobY -= this.nibbleDip * 0.0046;
+    } else if (this.fishPhase === "bite") {
+      this.biteWindowTimer -= dt;
+      this.bitePulse = Math.max(this.bitePulse, 0.76);
+      // Classic `黑漂`: bobber plunges cleanly beneath the water surface with rapid tug micro-tremor!
+      bobY = -0.0138 + Math.sin(now * 19.0) * 0.0016;
+      bobX = this.bobberHomeX + Math.sin(now * 14.0) * 0.0022;
+      bobZ = this.bobberHomeZ + Math.cos(now * 15.0) * 0.0022;
+
+      if (this.biteWindowTimer <= 0) {
+        // Peaceful wallpaper fallback: koi releases unharmed if viewer is passively watching
+        if (this.stalkingKoiIdx >= 0) {
+          this._releaseKoiToCircuit(this.stalkingKoiIdx, 0.92);
+          this.stalkingKoiIdx = -1;
+        }
+        this.fishPhase = "waiting";
+        this.waitLureTimer = 3.4;
+        this._updateFishingHud(true);
+      }
+    } else if (this.fishPhase === "reeling") {
+      const reelingNow = this.reelInputPointer || this.reelInputSpace;
+      this.koiSurgeTimer -= dt;
+      if (this.koiSurgeTimer <= 0) {
+        this.koiSurgeActive = !this.koiSurgeActive;
+        this.koiSurgeTimer = this.koiSurgeActive
+          ? 0.65 + Math.random() * 0.35
+          : 1.15 + Math.random() * 0.55;
+        this._updateFishingHud(true);
+      }
+
+      if (reelingNow) {
+        const tGain = this.koiSurgeActive ? 0.62 : 0.20;
+        const pGain = this.koiSurgeActive ? 0.16 : 0.39;
+        this.lineTension = Math.min(1.04, this.lineTension + tGain * dt);
+        this.reelProgress = Math.min(1.0, this.reelProgress + pGain * dt);
+        this.reelClickAccum += dt * (7.5 + this.lineTension * 9.0);
+        if (this.reelClickAccum >= 1.0) {
+          this.reelClickAccum -= 1.0;
+          this.sound.playReelClick(this.lineTension);
+        }
+      } else {
+        this.lineTension = Math.max(0.08, this.lineTension - 0.54 * dt);
+        this.reelProgress = Math.max(
+          0.04,
+          this.reelProgress - (this.koiSurgeActive ? 0.075 : 0.025) * dt,
+        );
+      }
+
+      this.bitePulse = Math.max(this.bitePulse, 0.55 + this.lineTension * 0.42);
+      if (this.hookedKoiIdx >= 0) {
+        const hk = this.koiActors[this.hookedKoiIdx];
+        bobX = hk.backbone[0].x;
+        bobZ = hk.backbone[0].z;
+        bobY = -0.0095 + Math.sin(now * 21.0) * 0.0014;
+      }
+
+      this.overloadTimer =
+        this.lineTension >= 0.98
+          ? this.overloadTimer + dt
+          : Math.max(0, this.overloadTimer - dt * 2.2);
+
+      if (this.overloadTimer > 0.34) {
+        if (this.hookedKoiIdx >= 0) {
+          this._releaseKoiToCircuit(this.hookedKoiIdx, 1.38);
+          this.hookedKoiIdx = -1;
+        }
+        this.reelInputPointer = false;
+        this.reelInputSpace = false;
+        this.lineTension = 0;
+        this.reelProgress = 0;
+        this.overloadTimer = 0;
+        this.rodBendVel -= 2.1;
+        this.fishPhase = "waiting";
+        this.waitLureTimer = 2.6;
+        this._updateFishingHud(true);
+        const prmEl = document.getElementById("ow-fish-prompt");
+        if (prmEl) prmEl.textContent = "鱼线张力满载，锦鲤摆尾脱钩游入浮萍深处…";
+      } else if (this.reelProgress >= 1.0 && this.hookedKoiIdx >= 0) {
+        const caught = this.koiActors[this.hookedKoiIdx];
+        const rawCm = 20.4 + caught.scale * 16.4 + (Math.random() - 0.32) * 2.4;
+        const lenCm = Math.round(rawCm * 10) / 10;
+        this.catchCount += 1;
+        if (lenCm > this.bestLengthCm) this.bestLengthCm = lenCm;
+
+        const cntEl = document.getElementById("ow-catch-count");
+        const bestEl = document.getElementById("ow-best-len");
+        const specEl = document.getElementById("ow-fish-specimen");
+        if (cntEl) cntEl.textContent = this.catchCount < 10 ? `0${this.catchCount}` : String(this.catchCount);
+        if (bestEl) bestEl.textContent = this.bestLengthCm.toFixed(1);
+        if (specEl) specEl.textContent = `鱼拓 · ${caught.speciesCn} ${lenCm.toFixed(1)} cm`;
+
+        this.sound.playCatchChime();
+        this.bitePulse = 1.0;
+        this.tailPatTimer = 1.75;
+        this._impartTailBounce(1.18, 0.68);
+        this._releaseKoiToCircuit(this.hookedKoiIdx, 1.26);
+        this.hookedKoiIdx = -1;
+        this.reelInputPointer = false;
+        this.reelInputSpace = false;
+        this.lineTension = 0;
+        this.reelProgress = 0;
+        this.rodBendVel -= 1.45;
+        this.fishPhase = "landed";
+        this.landedTimer = 3.6;
+        this._updateFishingHud(true);
+      } else {
+        this._updateFishingHud(false);
+      }
+    } else if (this.fishPhase === "landed") {
+      this.landedTimer -= dt;
+      if (this.landedTimer <= 0) {
+        this.fishPhase = "waiting";
+        this.waitLureTimer = 1.8;
+        this._updateFishingHud(true);
+      }
+    }
+
+    // 2. Seated DeepSeek娘 Micro-Motion + 4-Bone Gravity/Keyboard-Contact Whale-Tail Physics + 3-Bone Elastic Bamboo Rod!
     const breath = Math.sin(now * 1.35);
     const toeSwingL = -(0.5 + 0.5 * Math.sin(now * 1.65)) * 0.024;
     const toeSwingR = -(0.5 + 0.5 * Math.sin(now * 1.65 + 2.4)) * 0.024;
+    const reelLean = this.fishPhase === "reeling" ? 0.055 + this.lineTension * 0.065 : 0;
 
     if (this.anglerBones.spine) {
-      this.anglerBones.spine.rotation.x = breath * 0.014 - Math.sin(this.bitePulse * Math.PI) * 0.038;
+      this.anglerBones.spine.rotation.x =
+        breath * 0.014 - Math.sin(this.bitePulse * Math.PI) * 0.032 - reelLean;
     }
     if (this.anglerBones.head) {
-      this.anglerBones.head.rotation.y = Math.sin(now * 0.65) * 0.035;
+      const lookBobX = THREE.MathUtils.clamp((bobX - (-0.20)) * 0.22, -0.10, 0.12);
+      this.anglerBones.head.rotation.y = Math.sin(now * 0.65) * 0.028 + lookBobX;
       this.anglerBones.head.rotation.x = Math.sin(now * 0.95 + 0.5) * 0.018;
     }
     if (this.anglerBones.kneeL) {
@@ -3134,10 +3874,109 @@ class OldWorldIllustrationApp {
     }
     if (this.anglerBones.arms) {
       this.anglerBones.arms.rotation.x =
-        Math.sin(now * 1.4) * 0.012 - Math.sin(this.bitePulse * Math.PI) * 0.085;
+        Math.sin(now * 1.4) * 0.012 -
+        Math.sin(this.bitePulse * Math.PI) * 0.065 -
+        reelLean * 1.35 +
+        this.rodCastWhip * 0.45;
     }
-    if (this.anglerBones.whaleTail) {
-      this.anglerBones.whaleTail.rotation.y = Math.sin(now * 1.6) * 0.055;
+
+    // 2B. 4-Segment Whale-Tail Gravity & Mossy-Keyboard-Surface Contact Physics (`Angler_Tail_01..04`)
+    if (this.tailPatTimer > 0) {
+      this.tailPatTimer = Math.max(0, this.tailPatTimer - dt);
+    }
+    this.tailCurlTimer -= dt;
+    if (this.tailCurlTimer <= 0 && this.fishPhase === "waiting") {
+      this.tailCurlTimer = 4.8 + Math.random() * 2.8;
+      // Lazy cat-like distal fluke curl that lifts slightly off the moss and settles back under gravity!
+      for (let ti = 2; ti < this.tailJoints.length; ti++) {
+        this.tailJoints[ti].velA = Math.min(1.4, this.tailJoints[ti].velA + 0.34 * (ti - 1.1));
+      }
+    }
+
+    const wagExcitement =
+      this.fishPhase === "bite"
+        ? 0.85
+        : this.fishPhase === "reeling"
+          ? 0.65 + this.lineTension * 0.35
+          : this.tailPatTimer > 0
+            ? Math.min(1.0, this.tailPatTimer * 0.95)
+            : 0.0;
+
+    for (let ti = 0; ti < this.tailJoints.length; ti++) {
+      const tj = this.tailJoints[ti];
+      const gravityAcc = -(5.4 + ti * 1.15); // Downward gravity pulling tail onto the mossy keyboard shelf!
+      const parentLift = ti > 0 ? this.tailJoints[ti - 1].angA : 0;
+      const coupleLift = (parentLift * 0.56 - tj.angA) * (15.0 - ti * 1.7);
+      const liftWave =
+        wagExcitement > 0.01
+          ? (0.5 + 0.5 * Math.sin(now * 9.4 - ti * 0.85)) * wagExcitement * (1.8 + ti * 0.85)
+          : 0;
+
+      tj.velA += (gravityAcc + coupleLift + liftWave - tj.velA * 5.6) * dt;
+      tj.angA += tj.velA * dt;
+
+      // Physical keyboard bezel moss cushion floor (`angA = -0.008`) with soft elastomeric bounce restitution (`0.27`)!
+      const mossFloorA = -0.008;
+      if (tj.angA <= mossFloorA) {
+        tj.angA = mossFloorA;
+        if (tj.velA < -0.045) {
+          tj.velA = -tj.velA * 0.27;
+        } else {
+          tj.velA = 0;
+        }
+      }
+      tj.angA = Math.min(0.44, tj.angA);
+
+      // Horizontal sweep across the mossy bezel shelf (higher moss contact friction when resting on surface!)
+      const onSurface = tj.angA <= 0.016;
+      const dampB = onSurface ? 9.2 : 4.8;
+      const parentWag = ti > 0 ? this.tailJoints[ti - 1].angB : 0;
+      const idleFlukeBreath = Math.sin(now * 1.25 - ti * 0.65) * (0.008 + ti * 0.007);
+      const wagWave =
+        wagExcitement > 0.01
+          ? Math.sin(now * 7.6 - ti * 0.78) * wagExcitement * (2.5 + ti * 1.05)
+          : 0;
+
+      tj.velB += ((idleFlukeBreath + parentWag * 0.36 - tj.angB) * 18.0 + wagWave - tj.velB * dampB) * dt;
+      tj.angB = THREE.MathUtils.clamp(tj.angB + tj.velB * dt, -0.18, 0.17);
+
+      this._tmpQuatA.setFromAxisAngle(tj.axisA, tj.angA);
+      this._tmpQuatB.setFromAxisAngle(tj.axisB, tj.angB);
+      this._tmpQuatA.multiply(this._tmpQuatB);
+      tj.bone.quaternion.multiplyQuaternions(this._tmpQuatA, tj.restQuat);
+    }
+
+    // 2C. 3-Segment Elastic Bamboo Fishing Rod Flex (`Angler_Rod_01..03`)
+    let targetRodBend = Math.sin(now * 1.4) * 0.010;
+    if (this.fishPhase === "casting") {
+      targetRodBend = this.rodCastWhip;
+    } else if (this.fishPhase === "bite") {
+      targetRodBend = 0.15 + Math.sin(now * 18.5) * 0.032;
+    } else if (this.fishPhase === "reeling") {
+      targetRodBend =
+        0.13 +
+        this.lineTension * 0.35 +
+        (this.koiSurgeActive ? Math.sin(now * 22.0) * 0.032 : Math.sin(now * 9.0) * 0.012);
+    }
+    const rodForce = (targetRodBend - this.rodBendCur) * 185.0 - this.rodBendVel * 18.5;
+    this.rodBendVel += rodForce * dt;
+    this.rodBendCur = THREE.MathUtils.clamp(this.rodBendCur + this.rodBendVel * dt, -0.36, 0.56);
+
+    const targetRodYaw = THREE.MathUtils.clamp(
+      Math.atan2(bobX - (-0.195), Math.max(0.10, bobZ - 0.255)) - 0.16,
+      -0.38,
+      0.38,
+    );
+    this.rodYawCur = THREE.MathUtils.lerp(this.rodYawCur, targetRodYaw, 1 - Math.exp(-dt * 8.0));
+
+    const rodFlexWeights = [0.22, 0.36, 0.48];
+    const rodYawWeights = [0.42, 0.34, 0.24];
+    for (let ri = 0; ri < this.rodJoints.length; ri++) {
+      const rj = this.rodJoints[ri];
+      this._tmpQuatA.setFromAxisAngle(rj.axisA, this.rodBendCur * (rodFlexWeights[ri] ?? 0.33));
+      this._tmpQuatB.setFromAxisAngle(rj.axisB, this.rodYawCur * (rodYawWeights[ri] ?? 0.33));
+      this._tmpQuatA.multiply(this._tmpQuatB);
+      rj.bone.quaternion.multiplyQuaternions(this._tmpQuatA, rj.restQuat);
     }
 
     // Track exact world-space positions of DeepSeek娘's left & right shoes so concentric ripples lock 1:1 onto her feet!
@@ -3153,94 +3992,214 @@ class OldWorldIllustrationApp {
       this._tmpToeR.z - toeSwingR * 0.025,
     );
 
-    // 3. Biomechanical 4-Koi Swimming Ecosystem:
-    //    - Closed C2 Catmull-Rom pond circuits (ZERO teleportation!)
-    //    - Authentic Kick-and-Glide cadence (pulsed tail kicks -> silky spread-pectoral momentum glides!)
-    //    - Curiosity hover & pectoral sculling beside the red bobber (-0.105, 0.375)
-    //    - 8-Joint inextensible follow-the-leader backbone + carangiform travelling muscle wave!
+    // 3. Biomechanical 4-Koi Swimming Ecosystem + Seamless Free-Steering Lure & Figure-8 Hooked Duel!
     let koiNearBob = 0;
     for (let ki = 0; ki < this.koiActors.length; ki++) {
       const koi = this.koiActors[ki];
+      const isStalking =
+        ki === this.stalkingKoiIdx && (this.fishPhase === "waiting" || this.fishPhase === "bite");
+      const isHooked = ki === this.hookedKoiIdx && this.fishPhase === "reeling";
 
       if (koi.bobberCooldown > 0) {
         koi.bobberCooldown = Math.max(0, koi.bobberCooldown - dt);
       }
 
       const headNow = koi.backbone[0];
-      const distBob = Math.hypot(headNow.x - (-0.105), headNow.z - 0.375);
+      const distBob = Math.hypot(headNow.x - bobX, headNow.z - bobZ);
+      koiNearBob = Math.max(koiNearBob, Math.exp(-Math.pow(distBob / 0.068, 2.0)));
 
-      if (koi.inspectsBobber) {
-        koiNearBob = Math.max(koiNearBob, Math.exp(-Math.pow(distBob / 0.068, 2.0)));
-        if (distBob < 0.088 && koi.bobberCooldown <= 0 && koi.curiosityBrake < 0.05) {
-          // Enter serene 1.7s curiosity pause & pectoral sculling inspection right beside the bobber!
-          koi.curiosityBrake = 0.78;
-          koi.bobberCooldown = 7.5;
-          koi.kickDuration = 0;
-          koi.kickTimer = 1.65;
+      let headPosX = 0;
+      let headPosZ = 0;
+      let heading = koi.prevHeading;
+
+      if (isHooked) {
+        koi.freeBlend = 1.0;
+        this.fightAngle += dt * (this.koiSurgeActive ? 2.95 : 1.42);
+        const anchorX = THREE.MathUtils.lerp(this.bobberHomeX, -0.175, this.reelProgress * 0.82);
+        const anchorZ = THREE.MathUtils.lerp(this.bobberHomeZ, 0.296, this.reelProgress * 0.82);
+        const sweepAmp = 0.135 * (1.0 - this.reelProgress * 0.55);
+        const goalX = THREE.MathUtils.clamp(
+          anchorX + Math.sin(this.fightAngle) * sweepAmp,
+          -0.46,
+          0.46,
+        );
+        const goalZ = THREE.MathUtils.clamp(
+          anchorZ + Math.sin(this.fightAngle * 2.0) * 0.048,
+          0.282,
+          0.555,
+        );
+
+        const dxG = goalX - koi.freeX;
+        const dzG = goalZ - koi.freeZ;
+        const desiredYaw = Math.hypot(dxG, dzG) > 1e-4 ? Math.atan2(dxG, dzG) : koi.freeHeading;
+        let diff = desiredYaw - koi.freeHeading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        koi.freeHeading += THREE.MathUtils.clamp(diff, -3.6 * dt, 3.6 * dt);
+
+        koi.thrust = THREE.MathUtils.lerp(
+          koi.thrust,
+          this.koiSurgeActive ? 1.42 : 1.04,
+          1 - Math.exp(-dt * 10.0),
+        );
+        koi.curiosityBrake = 0;
+        const fightSpd = koi.baseSpeed * (this.koiSurgeActive ? 2.05 : 1.38);
+        koi.speed = THREE.MathUtils.lerp(koi.speed, fightSpd, 1 - Math.exp(-dt * 7.0));
+
+        koi.freeX = THREE.MathUtils.clamp(
+          koi.freeX + Math.sin(koi.freeHeading) * koi.speed * dt,
+          -0.52,
+          0.52,
+        );
+        koi.freeZ = THREE.MathUtils.clamp(
+          koi.freeZ + Math.cos(koi.freeHeading) * koi.speed * dt,
+          0.278,
+          0.57,
+        );
+        // Pull gently toward landing anchor when player holds reel!
+        if (this.reelInputPointer || this.reelInputSpace) {
+          koi.freeX = THREE.MathUtils.lerp(koi.freeX, goalX, 1 - Math.exp(-dt * 3.6));
+          koi.freeZ = THREE.MathUtils.lerp(koi.freeZ, goalZ, 1 - Math.exp(-dt * 3.6));
         }
-      }
 
-      if (koi.curiosityBrake > 0) {
-        koi.curiosityBrake = Math.max(0, koi.curiosityBrake - dt * 0.46);
-        if (koi.curiosityBrake <= 0.04) {
-          // Finish inspecting bobber -> graceful tail-flick burst away through the duckweed!
-          koi.curiosityBrake = 0;
-          koi.thrust = 1.08;
-          koi.kickDuration = 0.48;
-          koi.kickTimer = 2.6;
+        headPosX = koi.freeX;
+        headPosZ = koi.freeZ;
+        heading = koi.freeHeading;
+        this._koiTanTmp.set(Math.sin(heading), 0, Math.cos(heading));
+      } else if (isStalking) {
+        koi.freeBlend = THREE.MathUtils.lerp(koi.freeBlend, 1.0, 1 - Math.exp(-dt * 4.2));
+        const dxB = this.bobberHomeX - koi.freeX;
+        const dzB = this.bobberHomeZ - koi.freeZ;
+        const dToBob = Math.hypot(dxB, dzB);
+        const desiredYaw = dToBob > 1e-4 ? Math.atan2(dxB, dzB) : koi.freeHeading;
+        let diff = desiredYaw - koi.freeHeading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        koi.freeHeading += THREE.MathUtils.clamp(diff, -2.25 * dt, 2.25 * dt);
+
+        if (this.fishPhase === "bite") {
+          koi.curiosityBrake = 0.55;
+          koi.thrust = 0.88;
+          koi.speed = THREE.MathUtils.lerp(koi.speed, koi.baseSpeed * 0.25, 1 - Math.exp(-dt * 6.0));
+        } else if (dToBob < 0.038) {
+          koi.curiosityBrake = THREE.MathUtils.lerp(koi.curiosityBrake, 0.86, 1 - Math.exp(-dt * 6.0));
+          koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.26, 1 - Math.exp(-dt * 5.0));
+          koi.speed = THREE.MathUtils.lerp(koi.speed, koi.baseSpeed * 0.14, 1 - Math.exp(-dt * 6.0));
+        } else {
+          koi.curiosityBrake = THREE.MathUtils.lerp(koi.curiosityBrake, 0.0, 1 - Math.exp(-dt * 4.0));
+          koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.86, 1 - Math.exp(-dt * 6.0));
+          koi.speed = THREE.MathUtils.lerp(koi.speed, koi.baseSpeed * 1.18, 1 - Math.exp(-dt * 5.0));
         }
-      }
 
-      // Natural Nishikigoi Kick -> Glide state rhythm
-      koi.kickTimer -= dt;
-      if (koi.kickTimer <= 0 && koi.curiosityBrake < 0.15) {
-        koi.kickDuration = 0.36 + ((ki * 0.13) % 0.22);
-        koi.kickTimer = 2.1 + ((ki * 0.73 + Math.sin(now * 0.7 + ki)) * 0.5 + 0.5) * 1.6;
-      }
-      if (koi.kickDuration > 0) {
-        koi.kickDuration -= dt;
-        koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.96, 1 - Math.exp(-dt * 11.0));
+        koi.freeX = THREE.MathUtils.clamp(
+          koi.freeX + Math.sin(koi.freeHeading) * koi.speed * dt,
+          -0.54,
+          0.54,
+        );
+        koi.freeZ = THREE.MathUtils.clamp(
+          koi.freeZ + Math.cos(koi.freeHeading) * koi.speed * dt,
+          0.274,
+          0.58,
+        );
+
+        // Also advance circuit cursor silently so blend stays close
+        koi.arcDist = (koi.arcDist + koi.baseSpeed * 0.4 * dt) % koi.loopLength;
+        koi.curve.getPointAt(koi.arcDist / koi.loopLength, this._koiPtTmp);
+
+        headPosX = THREE.MathUtils.lerp(this._koiPtTmp.x, koi.freeX, koi.freeBlend);
+        headPosZ = THREE.MathUtils.lerp(this._koiPtTmp.z, koi.freeZ, koi.freeBlend);
+        heading = koi.freeHeading;
+        this._koiTanTmp.set(Math.sin(heading), 0, Math.cos(heading));
       } else {
-        // Exponentially relax thrust into a tranquil low-drag glide!
-        koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.14, 1 - Math.exp(-dt * 1.85));
-      }
-
-      let targetSpeed =
-        koi.baseSpeed * (0.38 + 0.96 * koi.thrust) * (1.0 - koi.curiosityBrake * 0.74);
-
-      // Polite school spacing: gently yield if another koi's body is directly ahead along our path (zero koi-to-koi 3D mesh overlap!)
-      const uAhead = ((koi.arcDist + 0.085 * koi.scale) % koi.loopLength) / koi.loopLength;
-      koi.curve.getPointAt(uAhead, this._koiPtTmp);
-      for (let kj = 0; kj < this.koiActors.length; kj++) {
-        if (kj === ki) continue;
-        const other = this.koiActors[kj];
-        const minClear = 0.095 * (koi.scale + other.scale);
-        for (const bj of [0, 3, 6]) {
-          const op = other.backbone[bj];
-          const dPair = Math.hypot(this._koiPtTmp.x - op.x, this._koiPtTmp.z - op.z);
-          if (dPair < minClear) {
-            targetSpeed *= THREE.MathUtils.clamp((dPair / minClear) * 0.45, 0.12, 1.0);
+        if (koi.inspectsBobber && koi.freeBlend < 0.05) {
+          if (distBob < 0.088 && koi.bobberCooldown <= 0 && koi.curiosityBrake < 0.05) {
+            koi.curiosityBrake = 0.78;
+            koi.bobberCooldown = 7.5;
+            koi.kickDuration = 0;
+            koi.kickTimer = 1.65;
           }
         }
+
+        if (koi.curiosityBrake > 0) {
+          koi.curiosityBrake = Math.max(0, koi.curiosityBrake - dt * 0.46);
+          if (koi.curiosityBrake <= 0.04) {
+            koi.curiosityBrake = 0;
+            koi.thrust = 1.08;
+            koi.kickDuration = 0.48;
+            koi.kickTimer = 2.6;
+          }
+        }
+
+        // Natural Nishikigoi Kick -> Glide state rhythm
+        koi.kickTimer -= dt;
+        if (koi.kickTimer <= 0 && koi.curiosityBrake < 0.15) {
+          koi.kickDuration = 0.36 + ((ki * 0.13) % 0.22);
+          koi.kickTimer = 2.1 + ((ki * 0.73 + Math.sin(now * 0.7 + ki)) * 0.5 + 0.5) * 1.6;
+        }
+        if (koi.kickDuration > 0) {
+          koi.kickDuration -= dt;
+          koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.96, 1 - Math.exp(-dt * 11.0));
+        } else {
+          koi.thrust = THREE.MathUtils.lerp(koi.thrust, 0.14, 1 - Math.exp(-dt * 1.85));
+        }
+
+        let targetSpeed =
+          koi.baseSpeed * (0.38 + 0.96 * koi.thrust) * (1.0 - koi.curiosityBrake * 0.74);
+
+        const uAhead = ((koi.arcDist + 0.085 * koi.scale) % koi.loopLength) / koi.loopLength;
+        koi.curve.getPointAt(uAhead, this._koiPtTmp);
+        for (let kj = 0; kj < this.koiActors.length; kj++) {
+          if (kj === ki) continue;
+          const other = this.koiActors[kj];
+          const minClear = 0.095 * (koi.scale + other.scale);
+          for (const bj of [0, 3, 6]) {
+            const op = other.backbone[bj];
+            const dPair = Math.hypot(this._koiPtTmp.x - op.x, this._koiPtTmp.z - op.z);
+            if (dPair < minClear) {
+              targetSpeed *= THREE.MathUtils.clamp((dPair / minClear) * 0.45, 0.12, 1.0);
+            }
+          }
+        }
+
+        koi.speed = THREE.MathUtils.lerp(koi.speed, targetSpeed, 1 - Math.exp(-dt * 4.6));
+        koi.arcDist = (koi.arcDist + koi.speed * dt) % koi.loopLength;
+        const uNorm = koi.arcDist / koi.loopLength;
+        koi.curve.getPointAt(uNorm, this._koiPtTmp);
+        koi.curve.getTangentAt(uNorm, this._koiTanTmp);
+        const circuitHeading = Math.atan2(this._koiTanTmp.x, this._koiTanTmp.z);
+
+        if (koi.freeBlend > 0.002) {
+          koi.freeBlend = Math.max(0, koi.freeBlend - dt * 0.62);
+          koi.freeX += Math.sin(koi.freeHeading) * koi.speed * dt;
+          koi.freeZ = Math.max(0.274, koi.freeZ + Math.cos(koi.freeHeading) * koi.speed * dt);
+          headPosX = THREE.MathUtils.lerp(this._koiPtTmp.x, koi.freeX, koi.freeBlend);
+          headPosZ = THREE.MathUtils.lerp(this._koiPtTmp.z, koi.freeZ, koi.freeBlend);
+          const dxMix = headPosX - headNow.x;
+          const dzMix = headPosZ - headNow.z;
+          heading = Math.hypot(dxMix, dzMix) > 1e-5 ? Math.atan2(dxMix, dzMix) : circuitHeading;
+          this._koiTanTmp.set(Math.sin(heading), 0, Math.cos(heading));
+        } else {
+          koi.freeBlend = 0;
+          headPosX = this._koiPtTmp.x;
+          headPosZ = this._koiPtTmp.z;
+          koi.freeX = headPosX;
+          koi.freeZ = headPosZ;
+          koi.freeHeading = circuitHeading;
+          heading = circuitHeading;
+        }
       }
 
-      koi.speed = THREE.MathUtils.lerp(koi.speed, targetSpeed, 1 - Math.exp(-dt * 4.6));
-
-      koi.arcDist = (koi.arcDist + koi.speed * dt) % koi.loopLength;
-      const uNorm = koi.arcDist / koi.loopLength;
-      koi.curve.getPointAt(uNorm, this._koiPtTmp);
-      koi.curve.getTangentAt(uNorm, this._koiTanTmp);
-
-      const depthBob = Math.sin(now * 1.15 + ki * 1.9) * 0.0011 + koi.curiosityBrake * 0.0020;
+      const depthLift =
+        isHooked ? 0.0065 : isStalking ? 0.0038 : koi.curiosityBrake * 0.0020;
+      const depthBob = Math.sin(now * 1.15 + ki * 1.9) * 0.0011 + depthLift;
       const newHeadY = koi.baseDepthY + depthBob;
 
       // Smooth turn banking roll from angular yaw rate
-      const heading = Math.atan2(this._koiTanTmp.x, this._koiTanTmp.z);
       let dYaw = heading - koi.prevHeading;
-      if (dYaw > Math.PI) dYaw -= Math.PI * 2;
-      if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
       koi.prevHeading = heading;
-      const targetBank = THREE.MathUtils.clamp((dYaw / Math.max(0.004, dt)) * 0.11, -0.24, 0.24);
+      const targetBank = THREE.MathUtils.clamp((dYaw / Math.max(0.004, dt)) * 0.11, -0.26, 0.26);
       koi.bankRoll = THREE.MathUtils.lerp(koi.bankRoll, targetBank, 1 - Math.exp(-dt * 6.5));
 
       // Advance biomechanical fin & spine wave phases — always preserve a supple living S-posture even during slow glides!
@@ -3249,7 +4208,11 @@ class OldWorldIllustrationApp {
         0.52 + 0.58 * koi.thrust,
         1 - Math.exp(-dt * 6.0),
       );
-      const targetGlide = THREE.MathUtils.clamp(1.05 - koi.thrust * 0.88 + koi.curiosityBrake * 0.55, 0.0, 1.0);
+      const targetGlide = THREE.MathUtils.clamp(
+        1.05 - koi.thrust * 0.88 + koi.curiosityBrake * 0.55,
+        0.0,
+        1.0,
+      );
       koi.glideSmooth = THREE.MathUtils.lerp(koi.glideSmooth, targetGlide, 1 - Math.exp(-dt * 5.5));
 
       koi.tailPhase += dt * (1.85 + 4.95 * koi.thrust);
@@ -3257,7 +4220,7 @@ class OldWorldIllustrationApp {
 
       // Update 8-joint inextensible follow-the-leader backbone with anatomical max-bend-angle clamp (<=12.5 deg/joint)!
       const segLen = (0.204 * koi.scale) / 7.0;
-      koi.backbone[0].set(this._koiPtTmp.x, newHeadY, this._koiPtTmp.z);
+      koi.backbone[0].set(headPosX, newHeadY, headPosZ);
       let prevSegAng = heading + Math.PI; // points backward from head along -tangent
       const MAX_JOINT_BEND = 0.22;
       for (let j = 1; j < 8; j++) {
@@ -3402,34 +4365,49 @@ class OldWorldIllustrationApp {
     this.duckweedInst.instanceMatrix.needsUpdate = true;
     this.duckweedShadowInst.instanceMatrix.needsUpdate = true;
 
-    // 5. Bobbing Float + Taut Silver-Cream Fishing Line from Bamboo Rod Tip
-    const effBite = Math.max(this.bitePulse, koiNearBob * 0.55);
-    const bobY =
-      0.0008 +
-      Math.sin(now * 2.6) * 0.0007 -
-      effBite * 0.0032 * (0.5 + 0.5 * Math.cos(now * 11.0));
-    const bobX = -0.105 + Math.sin(now * 1.7) * 0.0012;
-    const bobZ = 0.375 + Math.cos(now * 1.4) * 0.0012;
+    // 5. Bobbing Float + 11-Segment Catenary / Taut Vibrating Fishing Line from Flexing Bamboo Rod Tip!
+    const effBite = Math.max(this.bitePulse, koiNearBob * 0.52);
+    if (this.fishPhase === "waiting" || this.fishPhase === "landed") {
+      bobY -= effBite * 0.0020 * (0.5 + 0.5 * Math.cos(now * 10.5));
+    }
     this.bobberGroup.position.set(bobX, bobY, bobZ);
-    this.bobberGroup.rotation.z = Math.sin(now * 2.2) * 0.07 + effBite * 0.16;
+    const tiltSign = this.fishPhase === "reeling" ? 0.34 : this.fishPhase === "bite" ? 0.24 : 0.07;
+    this.bobberGroup.rotation.z = Math.sin(now * 2.3) * 0.06 + effBite * tiltSign;
+    this.bobberGroup.rotation.x = this.fishPhase === "casting" ? 0.45 : Math.cos(now * 1.9) * 0.05;
     (this.waterMat.uniforms.uBobber.value as THREE.Vector2).set(bobX, bobZ);
 
     this.anglerHolder.updateMatrixWorld(true);
-    this.rodTipAnchor.getWorldPosition(this._tmpTip);
+    const liveRodTip = this.anglerBones.rodTip ?? this.rodTipAnchor;
+    liveRodTip.getWorldPosition(this._tmpTip);
     const tx = this._tmpTip.x;
     const ty = this._tmpTip.y;
     const tz = this._tmpTip.z;
     const by = bobY + 0.009;
 
-    this.fishingLinePos[0] = tx;
-    this.fishingLinePos[1] = ty;
-    this.fishingLinePos[2] = tz;
-    this.fishingLinePos[3] = (tx + bobX) * 0.5;
-    this.fishingLinePos[4] = (ty + by) * 0.5 - 0.0035 * (1.0 - effBite * 0.6);
-    this.fishingLinePos[5] = (tz + bobZ) * 0.5;
-    this.fishingLinePos[6] = bobX;
-    this.fishingLinePos[7] = by;
-    this.fishingLinePos[8] = bobZ;
+    const tautness =
+      this.fishPhase === "reeling"
+        ? THREE.MathUtils.clamp(0.65 + this.lineTension * 0.35, 0, 1)
+        : this.fishPhase === "bite"
+          ? 0.88
+          : this.fishPhase === "casting"
+            ? 0.45
+            : 0.12;
+    const catenarySag = 0.011 * (1.0 - tautness);
+    const stringVibAmp =
+      this.fishPhase === "reeling"
+        ? 0.0016 * this.lineTension
+        : this.fishPhase === "bite"
+          ? 0.0011
+          : 0.0;
+
+    for (let li = 0; li <= 10; li++) {
+      const u = li / 10.0;
+      const arch = Math.sin(u * Math.PI);
+      const vib = stringVibAmp > 0 ? Math.sin(now * 46.0 + li * 1.7) * stringVibAmp * arch : 0;
+      this.fishingLinePos[li * 3 + 0] = THREE.MathUtils.lerp(tx, bobX, u) + vib;
+      this.fishingLinePos[li * 3 + 1] = THREE.MathUtils.lerp(ty, by, u) - catenarySag * arch;
+      this.fishingLinePos[li * 3 + 2] = THREE.MathUtils.lerp(tz, bobZ, u) - vib * 0.5;
+    }
     (this.fishingLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
 
     // 6. Execute 5-Pass Living Illustration Render Pipeline (with Real-Time 2048x2048 Sun Shadow Depth Pass!)
