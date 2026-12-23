@@ -32,7 +32,7 @@ export function createInkMaterial(kind: number, time: THREE.IUniform<number>) {
       }else if(uKind==5.){
         wp.y+=sin(wp.x*1.35+uTime*1.35)*.018+cos(wp.z*1.75-uTime*1.1)*.014;
       }
-      vWorld=wp.xyz;vNormal=normalize(n);vec4 view=viewMatrix*wp;vDepth=-view.z/240.;gl_Position=projectionMatrix*view;}`,
+      vWorld=wp.xyz;vNormal=normalize(n);vec4 view=viewMatrix*wp;vDepth=-view.z/260.;gl_Position=projectionMatrix*view;}`,
     fragmentShader: `uniform float uKind;uniform float uTime;uniform float uDissolve;uniform vec2 uStory;uniform float uFocus;varying vec3 vWorld;varying vec3 vNormal;varying float vDepth;varying vec2 vUv;
       float line(float x,float w){return 1.-smoothstep(w,w+fwidth(x)*1.35,abs(fract(x-.5)-.5));}
       void main(){float dissolve=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);if(dissolve<uDissolve)discard;
@@ -44,8 +44,18 @@ export function createInkMaterial(kind: number, time: THREE.IUniform<number>) {
       float shade=1.-light;
       float density=.97-shade*.36;float h=0.;float tint=1.;
       if(uKind==0.){
-        h=(line(vWorld.x*.4,.01)+line(vWorld.z*.4,.01))*.038;
-        density=.975;
+        if(vWorld.y>.22){
+          // Chartogne-Taillet 15th-century cartographic horizon hills: engraved elevation contours & soft terroir wash
+          float majorContour=line(vWorld.y*.48,.026)*.34;
+          float minorContour=line(vWorld.y*1.44,.015)*.14;
+          float valleyHatch=line((vWorld.x-vWorld.z)*.62,.020)*smoothstep(.44,.84,shade)*.12;
+          h=majorContour+minorContour+valleyHatch;
+          density=.82+light*.16;
+          tint=.86;
+        }else{
+          h=(line(vWorld.x*.4,.01)+line(vWorld.z*.4,.01))*.034;
+          density=.978;
+        }
       }else if(uKind==1.){
         float h1=line(vWorld.x*5.6+vWorld.z*2.8+vWorld.y*1.6,.036);
         float h2=line(vWorld.x*4.2-vWorld.z*4.8+vWorld.y*2.2,.028)*smoothstep(.45,.78,shade);
@@ -153,17 +163,23 @@ export class InkComposer {
       uniform vec2 uResolution;uniform vec3 uPaper;uniform vec3 uInk;uniform vec3 uRed;
       uniform float uReveal;uniform float uWash;uniform float uMap;uniform float uTravel;
       uniform vec2 uOrigin;uniform float uReading;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      float hash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-      float cloud(vec2 p){return noise(p)*.58+noise(p*2.07+19.1)*.28+noise(p*4.13+7.2)*.14;}
+      float cloud(vec2 p){return noise(p)*.56+noise(p*2.07+19.1)*.28+noise(p*4.13+7.2)*.16;}
+      float warpedCloud(vec2 p){vec2 q=vec2(cloud(p),cloud(p+vec2(5.2,1.3)));return cloud(p+1.35*q);}
       float signal(vec2 uv){vec3 s=texture2D(tData,uv).rgb;return s.r*.72-s.g*.18;}
       void main(){
         vec2 px=1./uResolution;
-        float grain=hash(gl_FragCoord.xy);
-        float tooth=cloud(vUv*vec2(68.,92.));
-        vec2 wobble=vec2(noise(vUv*85.+3.1)-.5,noise(vUv*85.+17.4)-.5)*px*1.05;
+        float grain=hash(floor(gl_FragCoord.xy));
+        float tooth=cloud(vUv*vec2(74.,98.))*.65+noise(gl_FragCoord.xy*.24)*.35;
+
+        // Chartogne-Taillet Perlin-perturbed hand-drawn pencil wobble (stronger close up, calmer on distant ridges)
+        vec2 rawWobble=vec2(noise(vUv*92.+3.1)-.5,noise(vUv*92.+17.4)-.5);
+        float centerDepth=texture2D(tData,vUv).b;
+        vec2 wobble=rawWobble*px*mix(1.25,.55,clamp(centerDepth,0.,1.));
         vec2 uv=vUv+wobble;
         vec3 data=texture2D(tData,uv).rgb;
+
         float tl=signal(uv+px*vec2(-1.,1.)),t=signal(uv+px*vec2(0.,1.)),tr=signal(uv+px);
         float l=signal(uv-px*vec2(1.,0.)),r=signal(uv+px*vec2(1.,0.));
         float bl=signal(uv-px),b=signal(uv-px*vec2(0.,1.)),br=signal(uv+px*vec2(1.,-1.));
@@ -172,20 +188,47 @@ export class InkComposer {
         float d2=abs(data.b-texture2D(tData,uv+px*vec2(0.,1.35)).b);
         float depthEdge=max(d1,d2);
         float occupied=1.-step(.999,data.b);
-        float nib=.88+tooth*.24;
-        float ink=((1.-data.r)*.46+data.g*.56+edge*1.16*nib+smoothstep(.0045,.032,depthEdge)*.34)*occupied;
-        float fog=1.-smoothstep(.17,.58,data.b);
-        ink*=mix(fog,.93,uMap);
-        float fade=smoothstep(0.,.11,vUv.x)*smoothstep(0.,.11,1.-vUv.x)*smoothstep(0.,.14,vUv.y);
-        ink*=mix(.26,1.,fade);
-        ink*=.93+grain*.12;
+
+        // Chartogne-Taillet 3-Tier Depth Precision & Organic Perlin Watercolor Mist:
+        //  1) emitFog:   window lights fade FIRST (0.16..0.44) — NEVER leaving floating yellow dots where walls vanished!
+        //  2) detailFog: fine cross-hatching & surface clutter simplify SECOND (0.22..0.55)
+        //  3) washFog:   watercolor pigment washes feather organically into cotton paper THIRD (0.28..0.75)
+        //  4) lineFog:   primary architectural & horizon hill pencil contours reach FURTHEST (0.36..0.91) with graphite breaks
+        float mistCloud=warpedCloud(vUv*vec2(4.2,5.6)+vec2(0.,data.b*1.8));
+        float depthMist=data.b+(mistCloud-.5)*.082;
+        float emitFog=pow(1.-smoothstep(.16,.48,depthMist),1.55);
+        float detailFog=1.-smoothstep(.22,.55,depthMist);
+        float washFog=1.-smoothstep(.28,.76,depthMist);
+        float lineFog=1.-smoothstep(.38,.94,depthMist);
+
+        float effDetailFog=mix(detailFog,.90,uMap);
+        float effWashFog=mix(washFog,.92,uMap);
+        float effLineFog=mix(lineFog,.95,uMap);
+
+        float tint=texture2D(tData,uv).a;
+        float isCartoHill=smoothstep(.84,.852,tint)*(1.-smoothstep(.868,.88,tint));
+
+        // Hand-drawn Perlin graphite stroke-pressure irregularity (natural micro-gaps & organic pencil taper in distance)
+        float strokeNoise=cloud(vUv*vec2(52.,64.)+data.b*6.)*.6+noise(gl_FragCoord.xy*.11)*.4;
+        float pencilPressure=mix(.46,1.22,smoothstep(.18,.84,strokeNoise+.18*effLineFog));
+        float nib=(.84+tooth*.28)*pencilPressure;
+
+        float shadeInk=(1.-data.r)*.44*mix(effWashFog,effLineFog*.65,isCartoHill);
+        float hatchInk=data.g*.54*mix(effDetailFog,effLineFog*.74*pencilPressure,isCartoHill);
+        float contourInk=(edge*1.12*nib*mix(.55,1.,max(effDetailFog,isCartoHill*.75))+smoothstep(.0038,.028,depthEdge)*.44*nib)*effLineFog;
+        float ink=(shadeInk+hatchInk+contourInk)*occupied;
+
+        float fade=smoothstep(0.,.10,vUv.x)*smoothstep(0.,.10,1.-vUv.x)*smoothstep(0.,.13,vUv.y)*smoothstep(0.,.12,1.-vUv.y);
+        ink*=mix(.22,1.,fade);
+        ink*=.93+grain*.11;
 
         float selected=texture2D(tHighlight,uv).r*.42;
         selected+=(texture2D(tHighlight,uv+px*vec2(9.,0.)).r+texture2D(tHighlight,uv-px*vec2(9.,0.)).r+texture2D(tHighlight,uv+px*vec2(0.,9.)).r+texture2D(tHighlight,uv-px*vec2(0.,9.)).r)*.15;
 
-        float tint=texture2D(tData,uv).a;
-        float emission=(1.-smoothstep(.06,.13,tint))*occupied;
-        tint=mix(tint,.55,emission);
+        float rawEmission=(1.-smoothstep(.06,.13,tint))*occupied;
+        // Strictly attenuate emission by emitFog & edge fade so distant invisible walls NEVER spawn disembodied window specks!
+        float emission=rawEmission*mix(emitFog,.45,uMap)*fade;
+        tint=mix(tint,.55,rawEmission);
 
         // Watercolor pigment family: terracotta, sage, cerulean-water/glass, warm skin/ochre, charcoal ink
         vec3 pigmentColor = tint<.38 ? vec3(.61,.26,.16)
@@ -194,12 +237,18 @@ export class InkComposer {
           : tint<.9  ? vec3(.64,.42,.24)
           : uInk;
 
-        // Base substrates across Urban Parchment / Celestial Sky-Jade, Twilight Dusk, and Cyanotype Blueprint
+        // Handmade 15th-century cotton-rag parchment with wet-on-wet watercolor atmosphere wash
+        float paperWashA=warpedCloud(vUv*vec2(3.1,2.6)+vec2(.7,1.4));
+        float paperWashB=cloud(vUv*vec2(8.5,11.0)+4.2);
+        vec3 parchmentCloud=uPaper
+          +vec3(.012,.007,-.006)*(paperWashA-.5)
+          -vec3(.009,.005,.011)*smoothstep(.45,.98,vUv.y)*(1.-paperWashA)*.75
+          -vec3(.011,.010,.008)*(tooth-.5);
         vec3 skyGrad=mix(vec3(.88,.918,.912),vec3(.765,.842,.842),smoothstep(.12,.96,vUv.y));
         vec3 celestialPaper=skyGrad*(.99+grain*.014)-vec3(.004)*tooth;
-        vec3 baseDayPaper=mix(uPaper*(.988+grain*.018)-vec3(.006)*tooth,celestialPaper,uCelestial);
-        vec3 duskPaper=mix(vec3(.115,.142,.188),vec3(.095,.135,.185),uCelestial)*(.96+grain*.05)-vec3(.008)*tooth;
-        vec3 bluePaper=vec3(.102,.218,.318)*(.97+grain*.045)-vec3(.007)*tooth;
+        vec3 baseDayPaper=mix(parchmentCloud*(.991+grain*.015)+(paperWashB-.5)*.005,celestialPaper,uCelestial);
+        vec3 duskPaper=mix(vec3(.115,.142,.188),vec3(.095,.135,.185),uCelestial)*(.96+grain*.04)-vec3(.008)*tooth;
+        vec3 bluePaper=vec3(.102,.218,.318)*(.97+grain*.04)-vec3(.007)*tooth;
 
         // Subtle architectural drafting grid in Blueprint mode
         vec2 gridUv=gl_FragCoord.xy/max(uResolution.y,1.)*22.;
@@ -209,6 +258,15 @@ export class InkComposer {
 
         vec3 paper=mix(baseDayPaper,duskPaper,uTwilight);
         paper=mix(paper,bluePaper,uBlueprint);
+
+        // Whisper-faint 15th-century French cartographic compass-arc & meridian engraving in open parchment sky
+        vec2 mapAspect=vec2(uResolution.x/max(uResolution.y,1.),1.);
+        vec2 cartoP=(vUv-vec2(.5,.18))*mapAspect;
+        float cartoR=length(cartoP);
+        float ring1=1.-smoothstep(.0,.0018,abs(fract(cartoR*3.6)-.5)-.496);
+        float ring2=1.-smoothstep(.0,.0015,abs(cartoR-.74));
+        float openMargin=(1.-occupied*effLineFog)*smoothstep(.38,.88,vUv.y)*(1.-uTwilight*.6)*(1.-uBlueprint*.7);
+        paper=mix(paper,mix(paper,uInk,.16),clamp((ring1*.45+ring2*.75)*openMargin*.22,0.,.045));
 
         vec3 baseInk=mix(pigmentColor,mix(pigmentColor,vec3(.14,.24,.25),.52),uCelestial);
         vec3 morningInk=mix(baseInk,uRed,selected*.38);
@@ -223,22 +281,25 @@ export class InkComposer {
         vec3 strokeColor=mix(morningInk,duskInk,uTwilight);
         strokeColor=mix(strokeColor,blueInk,uBlueprint);
 
-        float absorption=.68+cloud(vUv*vec2(13.,17.))*.64;
-        float baseWash=mix(.24,.56,uReading)*(1.-uBlueprint*.75)*(1.-uTwilight*.35);
-        float tintAmount=(1.-tint)*baseWash*absorption*occupied*fog;
+        // Wet-on-wet watercolor pigment pooling & granulation edge (Chartogne-Taillet organic bleed)
+        float wetPool=warpedCloud(vUv*vec2(11.,14.)+data.b*2.5);
+        float edgePool=1.+smoothstep(.04,.35,edge)*.28;
+        float absorption=(.62+wetPool*.72)*edgePool;
+        float baseWash=mix(.26,.56,uReading)*(1.-uBlueprint*.75)*(1.-uTwilight*.35);
+        float tintAmount=(1.-tint)*baseWash*absorption*occupied*effWashFog*mix(.35,1.,fade);
 
         vec3 color=mix(paper,strokeColor,clamp(ink+tintAmount,0.,.92));
         color=mix(color,uRed,selected*.03*(1.-uBlueprint));
 
-        // Warm selective bloom + twilight lantern amplification + sunbeams
-        float glow=texture2D(tBloom,vUv).r;
-        float lanternBoost=mix(1.,1.68,uTwilight)*mix(1.,.85,uBlueprint);
+        // Warm selective bloom: warm-ochre watercolor glaze on foreground windows in daylight, glowing lanterns in twilight!
+        float glow=texture2D(tBloom,vUv).r*mix(emitFog,.45,uMap)*fade;
+        float dayVsNight=mix(.48,1.68,uTwilight)*mix(1.,.78,uBlueprint);
         float activeGlow=max(uEffects,uTwilight*.88);
-        vec3 emberCore=mix(vec3(1.,.71,.31),vec3(1.,.76,.42),uTwilight);
-        vec3 emberHalo=mix(vec3(1.,.64,.22),vec3(1.,.58,.20),uTwilight);
-        color=mix(color,emberCore,clamp(emission*activeGlow*lanternBoost*.82,0.,.96));
-        color=mix(color,emberHalo,clamp(glow*1.85*lanternBoost,0.,.48)*activeGlow);
-        color+=vec3(.075,.036,.008)*glow*activeGlow*lanternBoost;
+        vec3 emberCore=mix(vec3(.93,.68,.35),vec3(1.,.76,.42),uTwilight);
+        vec3 emberHalo=mix(vec3(.95,.67,.29),vec3(1.,.58,.20),uTwilight);
+        color=mix(color,emberCore,clamp(emission*activeGlow*dayVsNight*.78,0.,.94));
+        color=mix(color,emberHalo,clamp(glow*1.65*dayVsNight,0.,.44)*activeGlow);
+        color+=vec3(.055,.028,.006)*glow*activeGlow*dayVsNight;
 
         // Soft diagonal sun-shafts / moonlight veil
         float rayCoord=vUv.x*.82+vUv.y*.56;

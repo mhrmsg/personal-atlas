@@ -27,7 +27,7 @@ export class WarmBloom {
       fragmentShader: `varying vec2 vUv;uniform sampler2D tData;
         void main(){vec4 d=texture2D(tData,vUv);
         float emission=(1.-smoothstep(.06,.13,d.a))*(1.-step(.999,d.b));
-        emission*=1.-smoothstep(.20,.65,d.b);
+        emission*=pow(1.-smoothstep(.16,.44,d.b),1.6);
         gl_FragColor=vec4(vec3(emission),1.);}`,
     });
     this.blur = new THREE.ShaderMaterial({
@@ -98,11 +98,12 @@ export class Lamplight {
         uOpacity: { value: 1 },
       },
       vertexShader: `attribute vec3 aTint;varying vec2 vUv;varying float vDepth;varying vec3 vTint;
-        void main(){vUv=uv;vTint=aTint;vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z/240.;gl_Position=projectionMatrix*p;}`,
+        void main(){vUv=uv;vTint=aTint;vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z/260.;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec2 vUv;varying float vDepth;varying vec3 vTint;uniform sampler2D tDepth;uniform vec2 uResolution;uniform float uOpacity;
         void main(){float depth=texture2D(tDepth,gl_FragCoord.xy/uResolution).b;
         if(vDepth>depth+.0009)discard;
-        float pool=pow(1.-smoothstep(.02,.5,length(vUv-.5)),1.45);
+        float lampFog=1.-smoothstep(.18,.46,vDepth);
+        float pool=pow(1.-smoothstep(.02,.5,length(vUv-.5)),1.45)*lampFog;
         gl_FragColor=vec4(vTint,pool*.28*uOpacity);
         #include <colorspace_fragment>
         }`,
@@ -120,13 +121,14 @@ export class Lamplight {
         uOpacity: { value: 1 },
       },
       vertexShader: `varying vec2 vUv;varying float vDepth;varying vec3 vViewNormal;
-        void main(){vUv=uv;vViewNormal=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z/240.;gl_Position=projectionMatrix*p;}`,
+        void main(){vUv=uv;vViewNormal=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z/260.;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec2 vUv;varying float vDepth;varying vec3 vViewNormal;uniform sampler2D tDepth;uniform vec2 uResolution;uniform float uOpacity;
         void main(){float depth=texture2D(tDepth,gl_FragCoord.xy/uResolution).b;
         if(vDepth>depth+.0012)discard;
+        float lampFog=1.-smoothstep(.18,.46,vDepth);
         float edgeSoft=pow(abs(vViewNormal.z),.85);
         float vertical=smoothstep(0.,.25,vUv.y)*(1.-smoothstep(.45,1.,vUv.y));
-        gl_FragColor=vec4(1.,.68,.28,edgeSoft*vertical*.13*uOpacity);
+        gl_FragColor=vec4(1.,.68,.28,edgeSoft*vertical*.13*uOpacity*lampFog);
         #include <colorspace_fragment>
         }`,
     });

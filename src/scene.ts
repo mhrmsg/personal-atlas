@@ -48,7 +48,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   });
   const scene = new THREE.Scene(),
     highlightScene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 250);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 280);
   const composer = new InkComposer(
     Math.min(2, renderer.capabilities.maxSamples),
   );
@@ -1157,7 +1157,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
       if (pigments) {
         const targetOpacity =
-          (1 - blueprintVal) * (twilightVal * 0.55 + (detail ? 0.06 : 0));
+          (1 - blueprintVal) *
+          (0.22 + twilightVal * 0.38 + (detail ? 0.06 : 0));
         pigments.material.uniforms.uOpacity.value = motion
           ? THREE.MathUtils.lerp(
               pigments.material.uniforms.uOpacity.value,
