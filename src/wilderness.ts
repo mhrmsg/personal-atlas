@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004crt1";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004crt2";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4554;
@@ -287,8 +287,8 @@ class WoodlandPostComposer {
   blurMat: THREE.ShaderMaterial;
   compositeMat: THREE.ShaderMaterial;
 
-  constructor(maxSamples = 2) {
-    const samples = Math.min(2, Math.max(0, maxSamples));
+  constructor(maxSamples = 4) {
+    const samples = Math.min(4, Math.max(0, maxSamples));
     this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
@@ -315,7 +315,7 @@ class WoodlandPostComposer {
       uniforms: {
         tDiffuse: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / 16, 1 / 16) },
-        uThreshold: { value: 0.82 },
+        uThreshold: { value: 1.08 },
       },
       depthTest: false,
       depthWrite: false,
@@ -2066,7 +2066,7 @@ export class WildernessStage {
   private _cableP0 = new THREE.Vector3();
   private _cableP1 = new THREE.Vector3();
   private _cableP2 = new THREE.Vector3();
-  private readonly _cableP3 = new THREE.Vector3(0.484, 0.0020, -0.340);
+  private readonly _cableP3 = new THREE.Vector3(0.432, 0.0020, -0.340);
   private _cableTan = new THREE.Vector3();
   private _cableRight = new THREE.Vector3();
   private _cableUp = new THREE.Vector3();
@@ -2218,13 +2218,13 @@ export class WildernessStage {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1536, 1536);
     this.sunLight.shadow.camera.near = 0.5;
-    this.sunLight.shadow.camera.far = 20.0;
-    this.sunLight.shadow.camera.left = -3.8;
-    this.sunLight.shadow.camera.right = 3.8;
-    this.sunLight.shadow.camera.top = 3.6;
-    this.sunLight.shadow.camera.bottom = -3.6;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.014;
+    this.sunLight.shadow.camera.far = 18.0;
+    this.sunLight.shadow.camera.left = -1.95;
+    this.sunLight.shadow.camera.right = 1.95;
+    this.sunLight.shadow.camera.top = 1.85;
+    this.sunLight.shadow.camera.bottom = -1.85;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.018;
     this.sunLight.shadow.radius = 2.0;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -3175,9 +3175,15 @@ export class WildernessStage {
                   const isAlphaFoliage =
                     mLow.includes("leaves") ||
                     mLow.includes("twigs") ||
+                    mLow.includes("celandine") ||
+                    mLow.includes("flower") ||
                     mLow.includes("shrub") ||
                     mLow.includes("fern") ||
                     mLow.includes("grass");
+                  // Never allow accidental KHR_materials_transmission to trigger a full-scene refraction pass or turn metal props invisible!
+                  if ("transmission" in (sm as unknown as Record<string, unknown>)) {
+                    (sm as unknown as { transmission: number }).transmission = 0;
+                  }
                   if (isAlphaFoliage) {
                     // Lively-Crossing vibrant sunlit chartreuse-emerald foliage lift + cool sky-bounce shade!
                     sm.alphaTest = 0.36;
@@ -3195,6 +3201,7 @@ export class WildernessStage {
                       !mLow.includes("amberglass") &&
                       !mLow.includes("lantern") &&
                       (mLow.includes("glass") ||
+                        mLow.includes("lens") ||
                         mLow.includes("window") ||
                         mLow.includes("acrylic") ||
                         (sm.transparent && sm.opacity < 0.92));
@@ -3205,13 +3212,27 @@ export class WildernessStage {
                         0.38,
                       );
                       sm.depthWrite = false;
-                      sm.roughness = Math.min(sm.roughness, 0.14);
+                      sm.side = THREE.DoubleSide;
+                      sm.roughness = Math.min(sm.roughness, 0.16);
                       sm.metalness = Math.min(sm.metalness, 0.15);
-                      sm.envMapIntensity = 1.45;
+                      sm.envMapIntensity = 1.25;
                     } else {
-                      // Preserve authored Poly Haven scanned PBR roughness, metalness, normalMap & roughnessMap!
+                      // Apply FrontSide culling specifically to thin double-walled metal desk props (cup, clock, lamp, lantern)
+                      // while preserving DoubleSide on Mon_Interactive (whose imported vintage CRT shell has reversed winding)!
                       sm.transparent = false;
                       sm.depthWrite = true;
+                      if (
+                        mLow.includes("alarm_clock") ||
+                        mLow.includes("stationery") ||
+                        mLow.includes("desk_lamp") ||
+                        mLow.includes("lantern_01_brass")
+                      ) {
+                        sm.side = THREE.FrontSide;
+                      }
+                      // Specular anti-aliasing floor on curved metallic rims prevents subpixel HDR firefly flicker
+                      if (sm.metalness > 0.25 || sm.metalnessMap) {
+                        sm.roughness = Math.max(sm.roughness, 0.26);
+                      }
                       if (mLow.includes("honeyoak")) {
                         sm.envMapIntensity = 1.15;
                         sm.aoMapIntensity = 0.88;
@@ -3439,7 +3460,9 @@ export class WildernessStage {
           }
           inst.instanceMatrix.needsUpdate = true;
           inst.frustumCulled = false;
-          inst.castShadow = true;
+          // Exclude distant wind-swaying tree canopies from desktop shadow map (ground/deck already uses smooth 60fps evalCanopyGobo!),
+          // eliminating 50,000 shadow alpha-test tris/frame AND preventing leaf-shadow texel shimmer across glossy metal desk props!
+          inst.castShadow = false;
           inst.receiveShadow = true;
           this.scene.add(inst);
           this.foliageInstMeshes.push(inst);
@@ -4214,19 +4237,8 @@ export class WildernessStage {
   private _renderSceneNow(renderer: THREE.WebGLRenderer): void {
     const prevShadowEnabled = renderer.shadowMap.enabled;
     const prevShadowType = renderer.shadowMap.type;
-    const prevShadowAuto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.enabled = !this.nightMode;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
-    if (
-      !this.nightMode &&
-      (this._shadowDirty || nowMs - this._lastShadowUpdateAt >= 42)
-    ) {
-      this._shadowDirty = false;
-      this._lastShadowUpdateAt = nowMs;
-      renderer.shadowMap.needsUpdate = true;
-    }
     this.composer.render(
       renderer,
       this.scene,
@@ -4237,7 +4249,6 @@ export class WildernessStage {
       this.crtBlend,
       this.nightMode,
     );
-    renderer.shadowMap.autoUpdate = prevShadowAuto;
     renderer.shadowMap.enabled = prevShadowEnabled;
     renderer.shadowMap.type = prevShadowType;
   }

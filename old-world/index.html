@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#080706" />
+    <meta name="theme-color" content="#eef1ec" />
     <meta
       name="description"
       content="Old World // 溪畔旧键盘 — 沉在水里的旧机械键盘、青苔、游鱼与垂钓小人。"
@@ -47,10 +47,6 @@
         </div>
 
         <div class="ow-top-right">
-          <button type="button" class="ow-action-link" id="ow-btn-worldline" title="触发命运石之门世界线变动与 Reading Steiner">
-            世界线变动
-          </button>
-          <span class="ow-sep" aria-hidden="true"></span>
           <button type="button" class="ow-action-link" id="ow-btn-wipe" aria-pressed="false">
             过程扫掠
           </button>
@@ -120,11 +116,45 @@
             </div>
           </aside>
 
-          <!-- 0ms First-Paint Pure Pitch-Black Cinema Darkroom Pre-Veil (Zero Progress-Bar Chrome before Divergence Meter!) -->
-          <div class="ow-boot-loader" id="ow-boot-loader" aria-hidden="true"></div>
+          <!-- 0ms First-Paint Daylight Ruyao-Celadon Architectural Loading Veil -->
+          <div class="ow-boot-loader" id="ow-boot-loader" role="status" aria-live="polite">
+            <div class="ow-boot-inner">
+              <div class="ow-boot-header">
+                <span class="ow-boot-sub">Living Illustration Pipeline</span>
+                <span class="ow-boot-metric">
+                  <span id="ow-boot-pct">06</span><span class="ow-boot-unit">%</span>
+                </span>
+              </div>
+              <div class="ow-boot-track" aria-hidden="true">
+                <div class="ow-boot-bar" id="ow-boot-bar" style="transform: scaleX(0.06)"></div>
+              </div>
+              <div class="ow-boot-meta">
+                <span class="ow-boot-stage" id="ow-boot-stage">01 / 正在载入溪水与旧键盘场景</span>
+                <span class="ow-boot-detail" id="ow-boot-detail">请稍候</span>
+              </div>
+            </div>
+          </div>
         </div>
       </main>
     </div>
+
+    <script>
+      // Immediate 0ms pre-module heartbeat so cross-border bundle download never looks frozen
+      (function () {
+        var bar = document.getElementById("ow-boot-bar");
+        var pctEl = document.getElementById("ow-boot-pct");
+        var p = 6;
+        window.__owBootTimer = setInterval(function () {
+          if (window.__owEngineBooted || p >= 26) {
+            clearInterval(window.__owBootTimer);
+            return;
+          }
+          p += p < 16 ? 2 : 1;
+          if (bar) bar.style.transform = "scaleX(" + (p / 100).toFixed(3) + ")";
+          if (pctEl) pctEl.textContent = p < 10 ? "0" + p : String(p);
+        }, 120);
+      })();
+    </script>
 
     <button
       type="button"

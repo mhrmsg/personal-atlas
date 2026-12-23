@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { WorldlineDivergenceLoader, type WorldlinePreset } from "./worldline-loader";
 
 /**
  * Old World // 旧世界 — Dedicated Wallpaper-Grade Three.js Living Illustration Study
@@ -132,84 +131,39 @@ const KEYBOARD_ROWS: KeyDef[][] = [
 // ============================================================================
 
 const SHARED_GOUACHE_GLSL = /* glsl */ `
+  uniform sampler2D tNoiseLut;
+
   float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
     p += dot(p, p + 34.23);
     return fract(p.x * p.y);
   }
 
-  float hash31(vec3 p) {
-    p = fract(p * vec3(127.1, 311.7, 74.7));
-    p += dot(p, p.yzx + 19.19);
-    return fract((p.x + p.y) * p.z);
-  }
-
-  // Quintic C2-continuous 2D value noise (zero blocky grid artifacts even at macro zoom!)
+  // Hardware-bilinear tileable 256x256 LUT lookups (replaces ~180 ALU hashes/pixel with 1 L1-cached TMU fetch!)
   float vnoise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
+    return texture2D(tNoiseLut, p * 0.015625).r;
   }
 
-  // Quintic C2-continuous 3D value noise for isotropic sculpted moss & mineral grain
   float snoise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-    float nx00 = mix(n000, n100, u.x);
-    float nx10 = mix(n010, n110, u.x);
-    float nx01 = mix(n001, n101, u.x);
-    float nx11 = mix(n011, n111, u.x);
-    return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+    return texture2D(tNoiseLut, (p.xy + vec2(p.z * 0.73, -p.z * 0.37)) * 0.015625).r;
   }
 
   float fbm2(vec2 p) {
-    float s = 0.0;
-    float a = 0.53;
-    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-    for (int i = 0; i < 4; i++) {
-      s += a * vnoise2(p);
-      p = rot * p * 2.06 + vec2(7.3, 3.9);
-      a *= 0.49;
-    }
-    return s;
+    return texture2D(tNoiseLut, p * 0.03125).g;
   }
 
   float fbm3(vec3 p) {
-    float s = 0.0;
-    float a = 0.54;
-    for (int i = 0; i < 3; i++) {
-      s += a * snoise3(p);
-      p = p * 2.12 + vec3(5.1, 3.7, 8.3);
-      a *= 0.48;
-    }
-    return s;
+    float a = texture2D(tNoiseLut, (p.xy + p.z * 0.618) * 0.03125).g;
+    float b = texture2D(tNoiseLut, (p.xz - p.y * 0.414) * 0.03125).g;
+    return (a + b) * 0.5;
   }
 
-  // Wet-on-wet domain-warped gouache / watercolor pigment cloud wash
   float fbmWarped2(vec2 p) {
-    vec2 q = vec2(fbm2(p), fbm2(p + vec2(5.2, 1.3)));
-    return fbm2(p + 1.75 * q);
+    return texture2D(tNoiseLut, p * 0.0625).b;
   }
 
-  // Screen-resolution cold-press cotton paper micro-fiber (never magnifies into voxel blocks!)
   float evalPaperMicroGrain() {
-    vec2 fc = gl_FragCoord.xy;
-    float fiber = vnoise2(fc * 0.34) * 0.62 + vnoise2(fc * 0.85 + vec2(11.3, 4.7)) * 0.38;
-    return fiber;
+    return texture2D(tNoiseLut, gl_FragCoord.xy * 0.0052083).a;
   }
 
   // Art-directed @lifelikeone Dappled Overhanging Forest-Canopy Leaf-Gap Sunlight (林荫叶隙斑驳暖阳)
@@ -251,7 +205,7 @@ const SHARED_GOUACHE_GLSL = /* glsl */ `
     return brushWash * 0.50 + fineBristle * 0.28 + paperMicro * 0.22;
   }
 
-  // 9-Tap Rotated Vogel-Disk Soft Directional Gouache Shadow from 2048x2048 Float Depth Map
+  // 4-Tap Rotated Vogel-Disk Soft Directional Gouache Shadow from 1024x1024 Float Depth Map
   float evalSunShadow(sampler2D shadowTex, mat4 shadowVP, vec3 worldPos, vec3 normalW) {
     vec4 shClip = shadowVP * vec4(worldPos + normalW * 0.0024, 1.0);
     vec3 shNdc = shClip.xyz / max(1e-5, shClip.w);
@@ -264,15 +218,15 @@ const SHARED_GOUACHE_GLSL = /* glsl */ `
     float vis = 0.0;
     float radius = 0.00145;
     float bias = 0.0017;
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 4; i++) {
       float fi = float(i);
-      float r = sqrt((fi + 0.5) / 9.0) * radius;
+      float r = sqrt((fi + 0.5) * 0.25) * radius;
       float theta = fi * 2.3999632 + rotAng;
       vec2 off = vec2(cos(theta), sin(theta)) * r;
       float closestZ = texture2D(shadowTex, shUv + off).x;
       vis += step(shZ - bias, closestZ);
     }
-    return vis / 9.0;
+    return vis * 0.25;
   }
 `;
 
@@ -1076,14 +1030,12 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform sampler2D tScene;
   uniform sampler2D tNormalAo;
   uniform sampler2D tDepth;
+  uniform sampler2D tNoiseLut;
   uniform vec2 uResolution;
   uniform float uNear;
   uniform float uFar;
   uniform float uTime;
   uniform float uDisplayMode; // 0=Final, 1=Clay AO, 2=Normals, 3=Stipple Blockout, 4=Animated Diagonal Wipe!
-  uniform float uSteinerAmount; // 0..1 Canonical Steins;Gate Reading Steiner radial warp & monochrome drain
-  uniform float uSteinerInvert; // 0..1 Sharp photographic B&W negative strobe
-  uniform float uSteinerStatic; // 0..1 Analog TV snow & horizontal CRT scanline tear
 
   varying vec2 vUv;
 
@@ -1094,14 +1046,7 @@ const COMPOSITE_FRAG = /* glsl */ `
   }
 
   float vnoise2c(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21c(i), hash21c(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21c(i + vec2(0.0, 1.0)), hash21c(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
+    return texture2D(tNoiseLut, p * 0.015625).r;
   }
 
   float linearDepth(float d) {
@@ -1230,19 +1175,9 @@ const COMPOSITE_FRAG = /* glsl */ `
 
   void main() {
     vec2 uv = vUv;
-    if (uSteinerAmount > 0.001) {
-      // Canonical Steins;Gate Reading Steiner optic-nerve barrel warp + horizontal CRT tracking tear!
-      vec2 dc = uv - vec2(0.5);
-      float r2 = dot(dc, dc);
-      float zoomPull = 1.0 - uSteinerAmount * (0.14 + 0.36 * r2);
-      float bandIdx = floor(uv.y * 68.0);
-      float bandRnd = hash21c(vec2(bandIdx, floor(uTime * 36.0)));
-      float tearShift = step(0.80, bandRnd) * (bandRnd - 0.89) * 0.24 * uSteinerStatic;
-      uv = clamp(vec2(0.5) + dc * zoomPull + vec2(tearShift, 0.0), vec2(0.002), vec2(0.998));
-    }
     vec2 px = 1.0 / max(uResolution, vec2(64.0));
 
-    float paperTooth = vnoise2c(uv * uResolution * 0.16) * 0.6 + vnoise2c(uv * uResolution * 0.42) * 0.4;
+    float paperTooth = texture2D(tNoiseLut, uv * uResolution * 0.0052083).a;
     // Ultra-subtle 8fps living paper shimmer (calm & non-distracting!)
     float boilTick = floor(uTime * 8.0) * 17.13;
     float fineGrain = hash21c(floor(uv * uResolution) + boilTick);
@@ -1283,17 +1218,6 @@ const COMPOSITE_FRAG = /* glsl */ `
       float mask = 1.0 - smoothstep(wipePos - 0.014, wipePos + 0.014, diag);
       float wipeLine = exp(-pow((diag - wipePos) / 0.0045, 2.0)) * (curStage == nextStage ? 0.0 : 1.0);
       outCol = mix(cBefore, cAfter, mask) + vec3(0.96, 0.93, 0.78) * wipeLine * 0.55;
-    }
-
-    if (uSteinerAmount > 0.001) {
-      // Stark 35mm B&W monochrome contrast + sharp photographic negative strobe + fine 1px analog CRT snow!
-      float lumaS = dot(outCol, vec3(0.299, 0.587, 0.114));
-      float starkMono = smoothstep(0.11, 0.87, lumaS);
-      float negMono = mix(starkMono, 1.0 - starkMono, uSteinerInvert);
-      float snow = hash21c(floor(vUv * uResolution) + floor(uTime * 30.0) * 29.7);
-      float scan = 0.91 + 0.09 * sin(vUv.y * uResolution.y * 1.5);
-      vec3 steinerRgb = vec3(clamp(negMono * scan + (snow - 0.5) * 0.28 * uSteinerStatic, 0.0, 1.0));
-      outCol = mix(outCol, steinerRgb, clamp(uSteinerAmount * 1.2, 0.0, 1.0));
     }
 
     gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
@@ -1907,10 +1831,7 @@ class OldWorldIllustrationApp {
   private bestLengthCm = 0;
   private lastHudPhase = "";
   private lastHudPrompt = "";
-  private worldlineLoader: WorldlineDivergenceLoader;
-  private worldlinePresetIdx = 0;
-  private steinerZoomDelta = 0;
-  private steinerTremor = 0;
+  private noiseLutTex!: THREE.DataTexture;
   private gpuWarmupFrames = 0;
   private lastRenderMs = 0;
   private lastShadowUpdateMs = -999;
@@ -1970,6 +1891,7 @@ class OldWorldIllustrationApp {
     // 1x1 dummy texture bound during Pass 0 to prevent WebGL2 DepthTexture feedback loops!
     this.dummyShadowTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.dummyShadowTex.needsUpdate = true;
+    this.noiseLutTex = this._createTileableNoiseLut();
 
     // 1024x1024 Float Depth Shadow Map (throttled to 24fps in _tick — cuts shadow GPU load by >85% with soft Vogel PCF!)
     const sunDepthTex = new THREE.DepthTexture(1024, 1024);
@@ -2026,14 +1948,12 @@ class OldWorldIllustrationApp {
         tScene: { value: this.sceneTarget.texture },
         tNormalAo: { value: this.normalAoTarget.texture },
         tDepth: { value: this.underwaterTarget.depthTexture },
+        tNoiseLut: { value: this.noiseLutTex },
         uResolution: { value: new THREE.Vector2(1280, 720) },
         uNear: { value: this.camera.near },
         uFar: { value: this.camera.far },
         uTime: { value: 0 },
         uDisplayMode: { value: 0 },
-        uSteinerAmount: { value: 0 },
-        uSteinerInvert: { value: 0 },
-        uSteinerStatic: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -2052,32 +1972,85 @@ class OldWorldIllustrationApp {
     quad.frustumCulled = false;
     this.postScene.add(quad);
 
-    // Hand off 0ms pitch-black cinema pre-veil immediately to the canonical Steins;Gate 8-Tube Divergence Meter!
+    // Take over 0ms HTML Ruyao-Celadon boot progress veil & execute non-blocking time-sliced startup!
     (window as unknown as { __owEngineBooted?: boolean }).__owEngineBooted = true;
-    const preVeil = document.getElementById("ow-boot-loader");
-    preVeil?.classList.add("is-ready");
-
-    // Initial entry breaks past the 1% Alpha barrier (`0.571024` -> `1.048596` Steins Gate worldline!)
-    this.worldlineLoader = new WorldlineDivergenceLoader({
-      host: document.body,
-      targetDivergence: "1.048596",
-      initialDivergence: "0.571024",
-      minSpinMs: 1380,
-      onSteinerFrame: (st) => {
-        this.compositeMat.uniforms.uSteinerAmount.value = st.active ? st.amount : 0;
-        this.compositeMat.uniforms.uSteinerInvert.value = st.active ? st.invert : 0;
-        this.compositeMat.uniforms.uSteinerStatic.value = st.active ? st.staticAmt : 0;
-        this.steinerZoomDelta = st.active ? st.zoomDelta : 0;
-        this.steinerTremor = st.active ? st.amount : 0;
-      },
-      onComplete: () => {
-        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-        if (meta) meta.content = "#eef1ec";
-        this.bitePulse = Math.max(this.bitePulse, 0.72);
-      },
-    });
-
     void this._bootStagedPipeline();
+  }
+
+  private _createTileableNoiseLut(): THREE.DataTexture {
+    const N = 256;
+    const grid = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let fx = (x * 0.1031) % 1;
+        let fy = (y * 0.1030) % 1;
+        if (fx < 0) fx += 1;
+        if (fy < 0) fy += 1;
+        const d = fx * (fy + 33.33) + fy * (fx + 33.33);
+        fx += d;
+        fy += d;
+        grid[y * N + x] = ((fx + fy) * fx) % 1;
+      }
+    }
+    const pnoise = (x: number, y: number, per: number): number => {
+      const xi = Math.floor(x);
+      const yi = Math.floor(y);
+      const xf = x - xi;
+      const yf = y - yi;
+      const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+      const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+      const x0 = ((xi % per) + per) % per;
+      const y0 = ((yi % per) + per) % per;
+      const x1 = (x0 + 1) % per;
+      const y1 = (y0 + 1) % per;
+      const n00 = grid[y0 * N + x0];
+      const n10 = grid[y0 * N + x1];
+      const n01 = grid[y1 * N + x0];
+      const n11 = grid[y1 * N + x1];
+      return (n00 + (n10 - n00) * u) * (1 - v) + (n01 + (n11 - n01) * u) * v;
+    };
+    const pfbm = (ux: number, uy: number, basePer: number): number => {
+      let s = 0;
+      let a = 0.53;
+      let px = ux * basePer;
+      let py = uy * basePer;
+      let per = basePer;
+      for (let oct = 0; oct < 4; oct++) {
+        s += a * pnoise(px, py, per);
+        px = px * 2 + 7.3;
+        py = py * 2 + 3.9;
+        per *= 2;
+        a *= 0.49;
+      }
+      return Math.min(1, Math.max(0, s));
+    };
+
+    const data = new Uint8Array(N * N * 4);
+    for (let y = 0; y < N; y++) {
+      const uy = y / N;
+      for (let x = 0; x < N; x++) {
+        const ux = x / N;
+        const rVal = pnoise(ux * 64, uy * 64, 64);
+        const gVal = pfbm(ux, uy, 32);
+        const qx = pfbm(ux, uy, 16);
+        const qy = pfbm(ux + 0.325, uy + 0.08125, 16);
+        const bVal = pfbm(ux + (qx - 0.5) * 0.11, uy + (qy - 0.5) * 0.11, 16);
+        const aVal = pnoise(ux * 64, uy * 64, 64) * 0.62 + pnoise(ux * 128 + 11.3, uy * 128 + 4.7, 128) * 0.38;
+        const idx = (y * N + x) * 4;
+        data[idx] = Math.round(Math.min(1, Math.max(0, rVal)) * 255);
+        data[idx + 1] = Math.round(gVal * 255);
+        data[idx + 2] = Math.round(bVal * 255);
+        data[idx + 3] = Math.round(Math.min(1, Math.max(0, aVal)) * 255);
+      }
+    }
+    const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
   }
 
   private _setBootProgress(pct: number, stageText?: string, detailText?: string): void {
@@ -2090,15 +2063,10 @@ class OldWorldIllustrationApp {
     if (pctEl) pctEl.textContent = clamped < 10 ? `0${clamped}` : String(clamped);
     if (stageText && stgEl) stgEl.textContent = stageText;
     if (detailText && dtlEl) dtlEl.textContent = detailText;
-    this.worldlineLoader?.setProgress(
-      clamped / 100,
-      stageText ? `${stageText}${detailText ? ` · ${detailText}` : ""}` : undefined,
-    );
   }
 
   private _dismissBootVeil(): void {
-    this._setBootProgress(100, "世界线 0.571024% 收束完成", "Reading Steiner");
-    this.worldlineLoader?.markReady("世界线 0.571024% 收束完成 · 观测者视界重构");
+    this._setBootProgress(100, "04 / 旧世界水景已就绪", "Living Illustration Ready");
     const loaderEl = document.getElementById("ow-boot-loader");
     if (loaderEl && !loaderEl.classList.contains("is-ready")) {
       requestAnimationFrame(() => {
@@ -2160,6 +2128,7 @@ class OldWorldIllustrationApp {
         uPassMode: { value: 0 },
         uHasMap: { value: opts.map ? 1.0 : 0.0 },
         tMap: { value: opts.map ?? null },
+        tNoiseLut: { value: this.noiseLutTex },
         tSunShadow: { value: this.sunShadowTarget.depthTexture },
         uShadowVP: { value: this.shadowVP },
         uBaseColor: { value: new THREE.Color(opts.color ?? 0xffffff) },
@@ -2191,6 +2160,7 @@ class OldWorldIllustrationApp {
       uniforms: {
         tUnderwater: { value: this.underwaterTarget.texture },
         tUnderwaterDepth: { value: this.underwaterTarget.depthTexture },
+        tNoiseLut: { value: this.noiseLutTex },
         tSunShadow: { value: this.sunShadowTarget.depthTexture },
         uShadowVP: { value: this.shadowVP },
         uTime: { value: 0 },
@@ -3681,20 +3651,6 @@ class OldWorldIllustrationApp {
       btnWipe.textContent = nextIsWipe ? "返回终版" : "过程扫掠";
     });
 
-    const worldlinePresets: WorldlinePreset[] = [
-      { divergence: "0.571024" },
-      { divergence: "0.337187" },
-      { divergence: "1.130205" },
-      { divergence: "1.048596" },
-    ];
-    const btnWorldline = document.getElementById("ow-btn-worldline") as HTMLButtonElement | null;
-    btnWorldline?.addEventListener("click", () => {
-      const preset = worldlinePresets[this.worldlinePresetIdx % worldlinePresets.length];
-      this.worldlinePresetIdx += 1;
-      this.worldlineLoader.replayShift(preset);
-      this._impartTailBounce(0.78, 0.42);
-    });
-
     const btnCast = document.getElementById("ow-btn-cast") as HTMLButtonElement | null;
     btnCast?.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
@@ -3714,14 +3670,13 @@ class OldWorldIllustrationApp {
     const rect = this.frameEl.getBoundingClientRect();
     const w = Math.max(16, Math.round(rect.width));
     const h = Math.max(16, Math.round(rect.height));
-    const rawDpr = Math.min(1.75, Math.max(1, window.devicePixelRatio || 1));
-    // Cap pixel budget at 2.35M pixels (~2040x1150 QHD clarity) so 4K/5K monitors never spin up GPU fans on 8K FBOs!
-    const MAX_FBO_PIXELS = 2_350_000;
+    const rawDpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+    // Cap multi-pass FBO budget at 1.75M pixels (~1760x990) with zero forced supersampling so 2K/4K displays stay silky-smooth!
+    const MAX_FBO_PIXELS = 1_750_000;
     const budgetScale = Math.sqrt(MAX_FBO_PIXELS / Math.max(1, w * h));
     const dpr = Math.max(0.85, Math.min(rawDpr, budgetScale));
-    const fboScale = Math.max(0.85, Math.min(Math.max(1.25, rawDpr), budgetScale));
-    const pw = Math.max(16, Math.round(w * fboScale));
-    const ph = Math.max(16, Math.round(h * fboScale));
+    const pw = Math.max(16, Math.round(w * dpr));
+    const ph = Math.max(16, Math.round(h * dpr));
 
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
@@ -3740,16 +3695,12 @@ class OldWorldIllustrationApp {
     this.userElevation = THREE.MathUtils.lerp(this.userElevation, this.targetElevation, ease);
     this.zoomFactor = THREE.MathUtils.lerp(this.zoomFactor, this.targetZoom, ease);
 
-    // Exact @lifelikeone Monumental Close-Up Telephoto Framing (+ Reading Steiner camera vertigo pulse):
-    const tremorT = performance.now() * 0.045;
-    const tremorAz = this.steinerTremor > 0.01 ? Math.sin(tremorT * 1.9) * 0.014 * this.steinerTremor : 0;
-    const tremorEl = this.steinerTremor > 0.01 ? Math.cos(tremorT * 2.3) * 0.011 * this.steinerTremor : 0;
-    const az = -27.5 * (Math.PI / 180) + this.userAzimuth + tremorAz;
-    const el = 38.5 * (Math.PI / 180) + this.userElevation + tremorEl;
+    const az = -27.5 * (Math.PI / 180) + this.userAzimuth;
+    const el = 38.5 * (Math.PI / 180) + this.userElevation;
 
     const aspect = this.camera.aspect;
     const baseDist = aspect > 1.25 ? 1.54 : 1.64;
-    const dist = baseDist * Math.max(0.62, this.zoomFactor + this.steinerZoomDelta);
+    const dist = baseDist * Math.max(0.62, this.zoomFactor);
 
     const lookX = -0.188;
     const lookY = -0.010;
@@ -4585,13 +4536,8 @@ class OldWorldIllustrationApp {
     }
     (this.fishingLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
 
-    // 6. Execute 5-Pass Living Illustration Render Pipeline (with Real-Time 2048x2048 Sun Shadow Depth Pass!)
-    //    Pause all 5 heavy WebGL passes while the full-viewport pitch-black Divergence Meter covers 100% of the screen
-    //    (after warming up shaders for 2 frames on boot), eliminating 100% of hidden background GPU fan load!
+    // 6. Execute 5-Pass Living Illustration Render Pipeline (with hardware-cached tNoiseLut & 24fps 1024x1024 Sun Shadow!)
     this.gpuWarmupFrames += 1;
-    if (this.gpuWarmupFrames > 2 && this.worldlineLoader?.isOpaqueBlackout()) {
-      return;
-    }
 
     const setKoiRenderState = (visible: boolean, alphaBlend: boolean) => {
       for (let k = 0; k < this.koiActors.length; k++) {

@@ -1543,15 +1543,25 @@ lan_obj = import_gltf_assembled(os.path.join(ph_root, r"Lantern_01\Lantern_01_1k
 if lan_obj:
     downscale_material_textures({ms.material for ms in lan_obj.material_slots if ms.material}, max_diff=512, max_aux=256)
     for ms in lan_obj.material_slots:
-        if ms.material and "glass" in ms.material.name.lower():
+        if not ms.material:
+            continue
+        if "glass" in ms.material.name.lower():
             ms.material = make_gltf_pbr_mat(
                 "PBR_LanternWarmAmberGlass",
-                base_rgba=(1.0, 0.80, 0.44, 1.0),
-                roughness=0.16,
-                metallic=0.05,
-                emission_rgba=(1.0, 0.68, 0.28, 1.0),
-                emission_str=1.85,
+                base_rgba=(0.96, 0.76, 0.38, 1.0),
+                roughness=0.22,
+                metallic=0.04,
+                emission_rgba=(1.0, 0.66, 0.24, 1.0),
+                emission_str=0.62,
             )
+        elif ms.material.node_tree:
+            for nd_l in ms.material.node_tree.nodes:
+                if nd_l.type == "BSDF_PRINCIPLED":
+                    for t_in in ("Transmission Weight", "Transmission"):
+                        if t_in in nd_l.inputs:
+                            for lk in list(nd_l.inputs[t_in].links):
+                                ms.material.node_tree.links.remove(lk)
+                            nd_l.inputs[t_in].default_value = 0.0
     place_grounded([lan_obj], target_x=0.84, target_y=0.29, surface_z=DESK_Z, target_dim=0.285, dim_axis="z", rot_deg=(0, 0, -28))
     lan_obj.name = "PBR_StormLantern"
 
@@ -1581,11 +1591,12 @@ for m in list(st_meshes):
         bpy.data.objects.remove(m, do_unlink=True)
 
 if cup_m:
-    place_grounded([cup_m], target_x=0.46, target_y=0.29, surface_z=DESK_Z, target_dim=0.102, dim_axis="z")
-    pen_tilts = [(78, 12, 20), (82, -14, -35), (76, 8, 115)]
-    pen_offs = [(0.008, 0.006), (-0.010, 0.004), (0.002, -0.009)]
+    place_grounded([cup_m], target_x=0.50, target_y=0.295, surface_z=DESK_Z, target_dim=0.102, dim_axis="z")
+    # Native `stationery_supplies` pens lie along local X: rotate ~79 deg around Y so pens stand cleanly upright inside the cup!
+    pen_tilts = [(7, -79, 24), (-9, -82, -38), (6, 78, 115)]
+    pen_offs = [(0.007, 0.005), (-0.008, 0.004), (0.002, -0.007)]
     for idx_p, pm in enumerate(pens_keep):
-        place_grounded([pm], target_x=0.46 + pen_offs[idx_p][0], target_y=0.29 + pen_offs[idx_p][1], surface_z=DESK_Z + 0.012, target_dim=0.145, dim_axis="max", rot_deg=pen_tilts[idx_p])
+        place_grounded([pm], target_x=0.50 + pen_offs[idx_p][0], target_y=0.295 + pen_offs[idx_p][1], surface_z=DESK_Z + 0.014, target_dim=0.142, dim_axis="max", rot_deg=pen_tilts[idx_p])
     join_static_prop_meshes([cup_m] + pens_keep, "PBR_StationeryCup")
 
 # G) LEFT RED-BOX TABLETOP PROPS — 100% Real Photoscanned Poly Haven CC0 (`Camera_01` + `binder_notebook` + `round_spectacles`)!
@@ -1970,9 +1981,29 @@ join_static_prop_meshes(lamp_meshes, "PH_DeskLamp_Arm")
 
 clock_meshes = import_gltf_meshes(os.path.join(ph_root, r"alarm_clock_01\alarm_clock_01_1k.gltf"), max_faces_per_mesh=2200)
 downscale_material_textures({ms.material for cm in clock_meshes for ms in cm.material_slots if ms.material}, max_diff=512, max_aux=256)
-for cm in clock_meshes:
+for cm in list(clock_meshes):
     if "glass" in cm.name.lower():
         bpy.data.objects.remove(cm, do_unlink=True)
+        continue
+    glass_slots = {i for i, ms in enumerate(cm.material_slots) if ms.material and "glass" in ms.material.name.lower()}
+    if glass_slots:
+        bm_ck = bmesh.new()
+        bm_ck.from_mesh(cm.data)
+        del_f = [f for f in bm_ck.faces if f.material_index in glass_slots]
+        if del_f:
+            bmesh.ops.delete(bm_ck, geom=del_f, context="FACES")
+        if len(bm_ck.faces) == 0:
+            bm_ck.free()
+            bpy.data.objects.remove(cm, do_unlink=True)
+            continue
+        for f in bm_ck.faces:
+            f.material_index = 0
+        bm_ck.to_mesh(cm.data)
+        bm_ck.free()
+        keep_mat = next((ms.material for i, ms in enumerate(cm.material_slots) if i not in glass_slots and ms.material), None)
+        cm.data.materials.clear()
+        if keep_mat:
+            cm.data.materials.append(keep_mat)
 clock_meshes = [cm for cm in clock_meshes if cm.name in bpy.data.objects]
 place_grounded(clock_meshes, target_x=0.44, target_y=0.14, surface_z=DESK_Z, target_dim=0.125, dim_axis="z", rot_deg=(0, 0, -24))
 clock_static = []

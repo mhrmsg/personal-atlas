@@ -151,18 +151,44 @@ for (const mesh of gltf.meshes || []) {
 // 2. Legacy single-primitive HP LCD gasket check disabled: Vintage CRT `Mon_Interactive` is multi-primitive & gasket-free!
 let strippedMonitorTris = 0;
 
-// 3. Normalize foliage alphaMode from BLEND -> MASK (alphaCutoff: 0.36)
+// 3. Normalize foliage alphaMode from BLEND -> MASK (alphaCutoff: 0.36) & strip expensive/buggy KHR_materials_transmission
 let fixedAlphaMats = 0;
+let strippedTransmission = 0;
 for (const mat of gltf.materials || []) {
   const mLow = (mat.name || "").toLowerCase();
   if (
     mat.alphaMode === "BLEND" &&
-    (mLow.includes("leaves") || mLow.includes("grass") || mLow.includes("fern") || mLow.includes("shrub"))
+    (mLow.includes("leaves") ||
+      mLow.includes("twigs") ||
+      mLow.includes("celandine") ||
+      mLow.includes("flower") ||
+      mLow.includes("grass") ||
+      mLow.includes("fern") ||
+      mLow.includes("shrub"))
   ) {
     mat.alphaMode = "MASK";
     mat.alphaCutoff = 0.36;
     fixedAlphaMats++;
   }
+  if (mat.extensions && ("KHR_materials_transmission" in mat.extensions || "KHR_materials_volume" in mat.extensions)) {
+    delete mat.extensions.KHR_materials_transmission;
+    delete mat.extensions.KHR_materials_volume;
+    if (Object.keys(mat.extensions).length === 0) delete mat.extensions;
+    strippedTransmission++;
+    // Convert true optical lenses (`round_spectacles_glass`, `Camera_01_lens`) to lightweight alpha-blend glass
+    if (mLow.includes("glass") || mLow.includes("lens")) {
+      mat.alphaMode = "BLEND";
+      mat.pbrMetallicRoughness = mat.pbrMetallicRoughness || {};
+      mat.pbrMetallicRoughness.baseColorFactor = [0.78, 0.85, 0.90, 0.30];
+      mat.pbrMetallicRoughness.roughnessFactor = 0.10;
+      mat.pbrMetallicRoughness.metallicFactor = 0.08;
+    }
+  }
+}
+if (Array.isArray(gltf.extensionsUsed)) {
+  gltf.extensionsUsed = gltf.extensionsUsed.filter(
+    (e) => e !== "KHR_materials_transmission" && e !== "KHR_materials_volume",
+  );
 }
 
 // Re-pack GLB with 4-byte padding
