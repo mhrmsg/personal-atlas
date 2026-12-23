@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { WorldlineDivergenceLoader, type WorldlinePreset } from "./worldline-loader";
 
 /**
  * Old World // 旧世界 — Dedicated Wallpaper-Grade Three.js Living Illustration Study
@@ -1861,6 +1862,8 @@ class OldWorldIllustrationApp {
   private bestLengthCm = 0;
   private lastHudPhase = "";
   private lastHudPrompt = "";
+  private worldlineLoader: WorldlineDivergenceLoader;
+  private worldlinePresetIdx = 0;
 
   private koiActors: LivingKoiActor[] = [];
   private koiWakeUniforms: THREE.Vector4[] = [
@@ -1996,8 +1999,24 @@ class OldWorldIllustrationApp {
     quad.frustumCulled = false;
     this.postScene.add(quad);
 
-    // Take over 0ms HTML boot progress veil & execute non-blocking time-sliced startup!
+    // Hand off 0ms HTML pre-veil immediately to the 8-Tube IN-14 Nixie Worldline Divergence Meter!
     (window as unknown as { __owEngineBooted?: boolean }).__owEngineBooted = true;
+    const preVeil = document.getElementById("ow-boot-loader");
+    preVeil?.classList.add("is-ready");
+
+    this.worldlineLoader = new WorldlineDivergenceLoader({
+      host: document.body,
+      targetDivergence: "0.571024",
+      initialDivergence: "1.048596",
+      attractorLabel: "ATTRACTOR FIELD α // OLD WORLD STREAM",
+      statusText: "正在跨越世界线 · 载入溪水与旧机械键盘场景",
+      minSpinMs: 1460,
+      onComplete: () => {
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (meta) meta.content = "#eef1ec";
+      },
+    });
+
     void this._bootStagedPipeline();
   }
 
@@ -2011,10 +2030,15 @@ class OldWorldIllustrationApp {
     if (pctEl) pctEl.textContent = clamped < 10 ? `0${clamped}` : String(clamped);
     if (stageText && stgEl) stgEl.textContent = stageText;
     if (detailText && dtlEl) dtlEl.textContent = detailText;
+    this.worldlineLoader?.setProgress(
+      clamped / 100,
+      stageText ? `${stageText}${detailText ? ` · ${detailText}` : ""}` : undefined,
+    );
   }
 
   private _dismissBootVeil(): void {
-    this._setBootProgress(100, "04 / 旧世界水景已就绪", "Living Illustration Ready");
+    this._setBootProgress(100, "世界线 0.571024% 收束完成", "Reading Steiner");
+    this.worldlineLoader?.markReady("世界线 0.571024% 收束完成 · 观测者视界重构");
     const loaderEl = document.getElementById("ow-boot-loader");
     if (loaderEl && !loaderEl.classList.contains("is-ready")) {
       requestAnimationFrame(() => {
@@ -3022,7 +3046,7 @@ class OldWorldIllustrationApp {
     this.hitMeshes.push(this.anglerHitMesh);
 
     loader.load(
-      "/assets/wilderness/old_world_deepseek_angler.glb?v=ow13",
+      "/assets/wilderness/old_world_deepseek_angler.glb?v=ow14",
       (gltf) => {
       const model = gltf.scene;
       const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -3093,17 +3117,31 @@ class OldWorldIllustrationApp {
         };
       };
 
-      // Whale tail extends along `-X_world`: rotating around `(0, 0, -1)` lifts tail UP (`+Y_world`) off keyboard; `(0, 1, 0)` wags horizontally!
-      // Start slightly lifted (`0.18..0.34 rad`) so on boot the tail physically drops under gravity and settles softly onto the mossy keyboard!
-      const wTailLift = new THREE.Vector3(0, 0, -1);
+      // Compute exact per-segment horizontal perpendicular world-lift axes `normalize(-dz, 0, dx)` so every segment
+      // of the curved behind-the-skirt whale tail lifts 100% vertically (`+Y_world`) off the mossy keyboard shelf!
       const wTailWag = new THREE.Vector3(0, 1, 0);
       this.tailJoints = [];
-      const initTailDrop = [0.16, 0.22, 0.28, 0.34];
+      const initTailDrop = [0.04, 0.14, 0.22, 0.28];
+      const pCurW = new THREE.Vector3();
+      const pNextW = new THREE.Vector3();
       for (let ti = 0; ti < 4; ti++) {
         const tb = rawTailBones[ti];
-        if (tb) {
-          this.tailJoints.push(makeWorldJoint(tb, wTailLift, wTailWag, initTailDrop[ti]));
+        if (!tb) continue;
+        tb.getWorldPosition(pCurW);
+        const nextTb = rawTailBones[ti + 1];
+        let dxW = -1.0;
+        let dzW = 0.0;
+        if (nextTb) {
+          nextTb.getWorldPosition(pNextW);
+          dxW = pNextW.x - pCurW.x;
+          dzW = pNextW.z - pCurW.z;
         }
+        const hLen = Math.hypot(dxW, dzW);
+        const wTailLift =
+          hLen > 1e-4
+            ? new THREE.Vector3(-dzW / hLen, 0, dxW / hLen)
+            : new THREE.Vector3(0, 0, -1);
+        this.tailJoints.push(makeWorldJoint(tb, wTailLift, wTailWag, initTailDrop[ti]));
       }
 
       // Bamboo rod extends along `+Z_world`: rotating around `(1, 0, 0)` bends rod tip DOWN (`-Y_world`) toward water; `(0, 1, 0)` yaws left/right!
@@ -3136,10 +3174,11 @@ class OldWorldIllustrationApp {
   }
 
   private _impartTailBounce(upImpulse: number, wagImpulse = 0): void {
+    const segScale = [0.22, 0.62, 0.92, 1.22];
     for (let i = 0; i < this.tailJoints.length; i++) {
-      const scale = 0.55 + i * 0.26;
-      this.tailJoints[i].velA = Math.min(2.6, this.tailJoints[i].velA + upImpulse * scale);
-      this.tailJoints[i].velB += wagImpulse * (0.45 + i * 0.30);
+      const scale = segScale[i] ?? 0.8;
+      this.tailJoints[i].velA = Math.min(2.4, this.tailJoints[i].velA + upImpulse * scale);
+      this.tailJoints[i].velB += wagImpulse * scale * 0.85;
     }
   }
 
@@ -3534,6 +3573,36 @@ class OldWorldIllustrationApp {
       this.compositeMat.uniforms.uDisplayMode.value = nextIsWipe ? 4 : 0;
       btnWipe.setAttribute("aria-pressed", String(nextIsWipe));
       btnWipe.textContent = nextIsWipe ? "返回终版" : "过程扫掠";
+    });
+
+    const worldlinePresets: WorldlinePreset[] = [
+      {
+        divergence: "1.048596",
+        attractorCode: "STEINS GATE // WORLDLINE SHIFT",
+        statusZh: "跨越收束带至 1.048596% · 晴昼林间溪光重构",
+      },
+      {
+        divergence: "0.337187",
+        attractorCode: "ATTRACTOR FIELD α // RETROGRADE",
+        statusZh: "回溯世界线 0.337187% · 旧机械轴体时间残留",
+      },
+      {
+        divergence: "1.130205",
+        attractorCode: "ATTRACTOR FIELD β // DIVERGENCE",
+        statusZh: "跳变至 β 世界线 1.130205% · 沉水键帽观测同步",
+      },
+      {
+        divergence: "0.571024",
+        attractorCode: "ATTRACTOR FIELD α // OLD WORLD STREAM",
+        statusZh: "回归基准世界线 0.571024% · 溪畔青苔旧世界",
+      },
+    ];
+    const btnWorldline = document.getElementById("ow-btn-worldline") as HTMLButtonElement | null;
+    btnWorldline?.addEventListener("click", () => {
+      const preset = worldlinePresets[this.worldlinePresetIdx % worldlinePresets.length];
+      this.worldlinePresetIdx += 1;
+      this.worldlineLoader.replayShift(preset);
+      this._impartTailBounce(0.78, 0.42);
     });
 
     const btnCast = document.getElementById("ow-btn-cast") as HTMLButtonElement | null;

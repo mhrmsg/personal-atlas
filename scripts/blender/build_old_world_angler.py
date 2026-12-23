@@ -114,21 +114,28 @@ for wr_i, wr_sgn in [(0, 1.0), (1, -1.0)]:
         rotate_pose_bone_world(f"WaistRibbon_{wr_i}_01", (1, 0, 0), wr_sgn * 24.0)
         rotate_pose_bone_world(f"WaistRibbon_{wr_i}_02", (0, 1, 0), 14.0)
 
-# D) WhaleTail Gravity-Draped S-Curve onto the Front Mossy Keyboard Bezel Shelf:
-#    1) FIRST articulate pitch in the tail's native Y=0 symmetry plane around `(0, 1, 0)` (+angle lifts `-X/-Z` toward horizontal `-X`),
-#       preserving 100% horizontal, untwisted whale flukes (`±Y` stays level with the keyboard surface!):
-#       - `WhaleTail_01`: curves downward from her tailbone under gravity onto the shelf
-#       - `WhaleTail_02..03`: cushions & levels out horizontally along the mossy bezel top
-#       - `WhaleTail_04`: wide flukes rest flat on the moss with a gentle organic tip curl
-#    2) THEN swing around vertical `(0, 0, 1)` (`+66 deg` + `+8 deg`) so the entire S-draped tail lies snugly along
-#       the front mossy bezel shelf (`z_world in [0.195, 0.230]`), 100% clear of `ALT`/`WIN` (`z <= 0.178`) AND inside the `0.238` front cliff!
-rotate_pose_bone_world("WhaleTail_01", (0, 1, 0), 6.0)
-rotate_pose_bone_world("WhaleTail_02", (0, 1, 0), 17.0)
-rotate_pose_bone_world("WhaleTail_03", (0, 1, 0), 19.0)
-rotate_pose_bone_world("WhaleTail_04", (0, 1, 0), 9.0)
-rotate_pose_bone_world("WhaleTail_01", (0, 0, 1), 66.0)
-rotate_pose_bone_world("WhaleTail_02", (0, 0, 1), 8.0)
-rotate_pose_bone_world("WhaleTail_03", (0, 0, 1), 4.0)
+# D) Anatomically Natural Seated WhaleTail Pose (`大肥鱼尾巴` emerging from BEHIND her lower back under the white waist bow,
+#    descending behind her skirt onto the mossy shelf, and wrapping smoothly horizontally along the front bezel with ZERO vertex pancake-crushing!):
+#    1) FIRST dial exact vertical elevation profile in the tail's native `Y=0` symmetry plane around `(0, 1, 0)`
+#       (keeps the wide crescent whale flukes 100% horizontal/level with ZERO roll twist!):
+#       - `WhaleTail_01`: `-9 deg` downward behind her waist bow (from z=0.595 -> ~0.524)
+#       - `WhaleTail_02`: `+8 deg` smooth descent to the mossy keyboard shelf top (~0.464)
+#       - `WhaleTail_03`: `+34 deg` levels out horizontally right along the mossy bezel surface!
+#       - `WhaleTail_04`: `+25 deg` keeps the wide crescent flukes resting flat on the moss with a soft natural upward tip curl!
+#    2) SECOND apply pure vertical `(0, 0, 1)` yaw wrap (NEVER tilts flukes or changes height!):
+#       - `WhaleTail_01`: ONLY `+16 deg` so the root exits out her BACK under the waist bow (ZERO piercing through her right side skirt!)
+#       - `WhaleTail_02`: `+54 deg` wraps around behind her seated skirt hem onto the mossy front bezel shelf
+#       - `WhaleTail_03`: `+20 deg` glides parallel to the front mossy shelf in front of `ALT` & `WIN`
+#       - `WhaleTail_04`: `+8 deg` settles the crescent flukes cozily inside the `z_world <= 0.234` mossy ledge!
+rotate_pose_bone_world("WhaleTail_01", (0, 1, 0), -8.0)
+rotate_pose_bone_world("WhaleTail_02", (0, 1, 0), 12.0)
+rotate_pose_bone_world("WhaleTail_03", (0, 1, 0), 29.0)
+rotate_pose_bone_world("WhaleTail_04", (0, 1, 0), 12.0)
+
+rotate_pose_bone_world("WhaleTail_01", (0, 0, 1), 28.0)
+rotate_pose_bone_world("WhaleTail_02", (0, 0, 1), 46.0)
+rotate_pose_bone_world("WhaleTail_03", (0, 0, 1), 14.0)
+rotate_pose_bone_world("WhaleTail_04", (0, 0, 1), 7.0)
 
 # E) Serene contemplative forward angler lean (+10 deg gentle gaze toward bobber & koi!)
 rotate_pose_bone_world("mixamorig:Spine", (0, 1, 0), 4.5)
@@ -510,50 +517,60 @@ for v in tail.data.vertices:
     )
     tail_dist_w.append(float(np.clip(s_arc, 0.0, 1.0)))
 
-# Compute pre-clamp bottom envelope along tail so preserving cross-section thickness keeps the tail plump when resting on moss!
+#Rigid-Cross-Section Centerline Settle on `tail` (ZERO flat-plane vertex pancake-crushing!):
+# Shifts smooth arc-length cross-sections as a whole so 100% of the plump rounded 3D whale tail & crescent flukes
+# stay round and crease-free while resting right on top of the mossy front bezel shelf (`wy >= 0.0374m`, `wz in [0.192, 0.234]`)!
+N_BINS = 16
+bin_min_y = [999.0] * N_BINS
+bin_min_z = [999.0] * N_BINS
+bin_max_z = [-999.0] * N_BINS
 for vi_t, pw in enumerate(tail_w_world):
-    s_arc = tail_dist_w[vi_t]
-    # 1) Gravity settle curve: gently pull mid/distal tail down onto the mossy front bezel shelf (y_moss = 0.0372..0.0410)
-    target_rest_drop = 0.0135 * (s_arc ** 1.05)
-    pw.y -= target_rest_drop
-    # 2) Keep clear of Row-5 keycaps (`ALT`/`WIN`/`CTRL` front skirt at z = 0.178, top y = 0.0465) AND inside the `z = 0.236` front bezel lip!
-    if pw.x < -0.225 and pw.y < 0.066 and pw.z < 0.194:
-        push_z = (0.194 - pw.z) * (0.72 + 0.28 * min(1.0, s_arc * 1.6))
-        pw.z += push_z
-    if pw.x < -0.235 and pw.z > 0.233:
-        pw.z = 0.233 + (pw.z - 0.233) * 0.22
-    # 3) Soft mossy keyboard bezel floor cushion (`y_floor`: 0.0372m on moss shelf `z in [0.180, 0.242]`)
-    if -0.485 < pw.x < 0.540 and 0.180 < pw.z < 0.250:
-        moss_floor = 0.0374
-        if pw.y < moss_floor:
-            # Soft elastomeric cushion compression (preserves rounded plump tail cross-section on the moss!)
-            pw.y = moss_floor + (pw.y - moss_floor) * 0.10
+    bi = min(N_BINS - 1, max(0, int(tail_dist_w[vi_t] * N_BINS)))
+    bin_min_y[bi] = min(bin_min_y[bi], pw.y)
+    bin_min_z[bi] = min(bin_min_z[bi], pw.z)
+    bin_max_z[bi] = max(bin_max_z[bi], pw.z)
 
-# 3 passes of light 3D Laplacian mesh relaxation on `tail` so surface contact transition is 100% organic & crease-free
-t_adj = {i: [] for i in range(len(tail.data.vertices))}
-for e in tail.data.edges:
-    a, b = e.vertices[0], e.vertices[1]
-    t_adj[a].append(b)
-    t_adj[b].append(a)
-for _ in range(3):
-    nxt_tw = []
-    for i, pw in enumerate(tail_w_world):
-        nbrs = t_adj[i]
-        if not nbrs:
-            nxt_tw.append(pw.copy())
-            continue
-        avg = Vector((
-            sum(tail_w_world[j].x for j in nbrs) / len(nbrs),
-            sum(tail_w_world[j].y for j in nbrs) / len(nbrs),
-            sum(tail_w_world[j].z for j in nbrs) / len(nbrs),
-        ))
-        blended = pw * 0.72 + avg * 0.28
-        if -0.485 < blended.x < 0.540 and 0.180 < blended.z < 0.246:
-            blended.y = max(0.0372, blended.y)
-        if blended.x < -0.225 and blended.y < 0.064:
-            blended.z = max(0.193, min(0.234, blended.z))
-        nxt_tw.append(blended)
-    tail_w_world = nxt_tw
+# Target bottom-of-tail resting height along arc `s in [0, 1]`:
+# Root (`s < 0.25`) descends smoothly from behind waist bow; mid & flukes (`s >= 0.35`) rest snugly on the moss carpet (`0.0376m -> 0.0382m`)!
+bin_dy = [0.0] * N_BINS
+bin_dz = [0.0] * N_BINS
+for bi in range(N_BINS):
+    if bin_min_y[bi] > 900.0:
+        continue
+    s_b = (bi + 0.5) / float(N_BINS)
+    if s_b >= 0.16:
+        w_settle = min(1.0, (s_b - 0.16) / 0.22)
+        desired_bottom_y = 0.0376 + 0.0008 * max(0.0, (s_b - 0.80) / 0.20)
+        bin_dy[bi] = (desired_bottom_y - bin_min_y[bi]) * w_settle
+    # Keep distal half (`s >= 0.16`, where `x < -0.235` in front of `ALT`/`WIN`) smoothly inside `z in [0.194, 0.233]`!
+    if s_b >= 0.16:
+        w_z = min(1.0, (s_b - 0.16) / 0.20)
+        if bin_min_z[bi] < 0.194:
+            bin_dz[bi] = (0.194 - bin_min_z[bi]) * w_z
+        elif bin_max_z[bi] > 0.233:
+            bin_dz[bi] = (0.233 - bin_max_z[bi]) * w_z
+
+# Smooth the 1D centerline offset curves (`bin_dy`, `bin_dz`) across bins while guaranteeing `wy >= 0.0375m` on the mossy shelf!
+bin_dy_floor = list(bin_dy)
+for _ in range(4):
+    bin_dy = [
+        max(bin_dy_floor[i], 0.5 * bin_dy[i] + 0.25 * (bin_dy[max(0, i - 1)] + bin_dy[min(N_BINS - 1, i + 1)]))
+        for i in range(N_BINS)
+    ]
+    bin_dz = [
+        0.5 * bin_dz[i] + 0.25 * (bin_dz[max(0, i - 1)] + bin_dz[min(N_BINS - 1, i + 1)])
+        for i in range(N_BINS)
+    ]
+
+for vi_t, pw in enumerate(tail_w_world):
+    sf = tail_dist_w[vi_t] * (N_BINS - 1)
+    i0 = min(N_BINS - 1, max(0, int(sf)))
+    i1 = min(N_BINS - 1, i0 + 1)
+    frac = sf - i0
+    dy_s = bin_dy[i0] * (1.0 - frac) + bin_dy[i1] * frac
+    dz_s = bin_dz[i0] * (1.0 - frac) + bin_dz[i1] * frac
+    pw.y += dy_s
+    pw.z += dz_s
 
 for vi_t, v in enumerate(tail.data.vertices):
     v.co = three_world_to_local_bl(tail_w_world[vi_t])

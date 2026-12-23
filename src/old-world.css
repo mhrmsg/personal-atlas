@@ -502,22 +502,22 @@ body[data-clean="true"] .ow-restore-clean:hover {
   }
 }
 
-/* 0ms Architectural Daylight Ruyao-Celadon Loading Veil (Zero Plastic Spinners) */
+/* 0ms Pre-Module Nocturnal Nixie Chamber Veil (Zero White Flash before 8-Tube Divergence Meter Mounts!) */
 .ow-boot-loader {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 6;
+  z-index: 75;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background-color: var(--bg);
+  background-color: #080706;
   background-image:
-    radial-gradient(ellipse 70% 52% at 62% 20%, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, rgba(249, 251, 249, 0.92) 0%, rgba(226, 234, 230, 0.96) 100%);
+    radial-gradient(ellipse 56% 42% at 50% 48%, rgba(255, 108, 22, 0.14) 0%, rgba(8, 7, 6, 0) 76%);
+  color: rgba(244, 219, 190, 0.85);
   transition:
-    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0.55s linear;
+    opacity 0.25s ease,
+    visibility 0.25s linear;
 }
 
 .ow-boot-loader.is-ready {
@@ -541,11 +541,10 @@ body[data-clean="true"] .ow-restore-clean:hover {
 }
 
 .ow-boot-sub {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  color: var(--accent);
+  font-family: "Cascadia Mono", "Fira Code", ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #ff8c38;
 }
 
 .ow-boot-metric {
@@ -557,32 +556,32 @@ body[data-clean="true"] .ow-restore-clean:hover {
 }
 
 #ow-boot-pct {
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 200;
   line-height: 1;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: #ffd8ad;
 }
 
 .ow-boot-unit {
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.06em;
-  color: var(--accent);
+  color: #ff8c38;
 }
 
 .ow-boot-track {
   position: relative;
   width: 100%;
   height: 1px;
-  background: var(--hairline);
+  background: rgba(255, 168, 92, 0.18);
   overflow: hidden;
 }
 
 .ow-boot-bar {
   width: 100%;
   height: 100%;
-  background: var(--accent);
+  background: #ff7b1c;
   transform-origin: left center;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -594,13 +593,13 @@ body[data-clean="true"] .ow-restore-clean:hover {
   gap: 12px;
   font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.07em;
-  color: var(--ink-muted);
+  letter-spacing: 0.08em;
+  color: rgba(244, 214, 178, 0.62);
   font-variant-numeric: tabular-nums;
 }
 
 .ow-boot-stage {
-  color: var(--ink-secondary);
+  color: rgba(255, 232, 204, 0.86);
 }
 
 @media (prefers-reduced-motion: reduce) {
