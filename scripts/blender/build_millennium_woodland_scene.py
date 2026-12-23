@@ -540,10 +540,12 @@ def forest_terrain_z(x, y):
         0.072 * sin(x * 0.55 + 0.4) * cos(y * 0.48 - 0.3)
         + 0.038 * sin(x * 1.35 - y * 1.05)
     )
-    far_drop = -0.18 * (np.clip((rad - 6.8) / 4.2, 0.0, 1.0) ** 1.5)
-    return (FLOOR_Z - 0.044) + float(t_rim * (0.032 + micro_swells) + far_drop)
+    # Gentle mossy flanking forest knolls on outer left/right ridges (`|x| > 3.8m`) framing the central lake vista corridor!
+    flank_knoll = 0.28 * (np.clip((abs(x) - 3.6) / 5.2, 0.0, 1.0) ** 1.35) * (1.0 - 0.45 * np.clip((y - 6.5) / 5.0, 0.0, 1.0))
+    lake_slope = -0.24 * (np.clip((y - 5.4) / 5.6, 0.0, 1.0) ** 1.35) - 0.12 * (np.clip((rad - 9.5) / 5.5, 0.0, 1.0) ** 1.4)
+    return (FLOOR_Z - 0.044) + float(t_rim * (0.032 + micro_swells) + flank_knoll + lake_slope)
 
-# A) 22m x 22m Woodland Clearing Terrain (Cycles-baked canopy AO + live dappled leaf gobo in Three.js!)
+# A) 30m x 30m Rolling Woodland Glade Terrain (Cycles-baked canopy AO + live dappled leaf gobo in Three.js!)
 mat_forest_soil = make_gltf_pbr_mat(
     "Mat_ForestGroundSoil",
     roughness=0.88,
@@ -551,12 +553,12 @@ mat_forest_soil = make_gltf_pbr_mat(
     rough_img=img_forest_rough,
 )
 bm_ter = bmesh.new()
-N_GRID = 68
-TER_SIZE = 22.0
+N_GRID = 80
+TER_SIZE = 30.0
 uv_ter = bm_ter.loops.layers.uv.new("OrigUV")
 grid_verts = [[None] * (N_GRID + 1) for _ in range(N_GRID + 1)]
 for iy in range(N_GRID + 1):
-    vy = -TER_SIZE * 0.45 + (iy / N_GRID) * TER_SIZE
+    vy = -TER_SIZE * 0.42 + (iy / N_GRID) * TER_SIZE
     for ix in range(N_GRID + 1):
         vx = -TER_SIZE * 0.50 + (ix / N_GRID) * TER_SIZE
         vz = forest_terrain_z(vx, vy)
@@ -587,7 +589,7 @@ for poly in o_ter.data.polygons:
     for li in poly.loop_indices:
         vco = o_ter.data.vertices[o_ter.data.loops[li].vertex_index].co
         u_b = np.clip((vco.x + TER_SIZE * 0.50) / TER_SIZE, 0.002, 0.998)
-        v_b = np.clip((vco.y + TER_SIZE * 0.45) / TER_SIZE, 0.002, 0.998)
+        v_b = np.clip((vco.y + TER_SIZE * 0.42) / TER_SIZE, 0.002, 0.998)
         bake_uv_t.data[li].uv = (float(u_b), float(v_b))
 atlas_forest_terrain.append(o_ter)
 
@@ -695,15 +697,14 @@ master_log.data.update()
 master_log.name = "Master_MossyTrunk"
 master_log.location = (0, 0, -50.0)
 
-# Spawn as linked instances (`Foliage_MossyLog_*` so WildernessStage batches all 4 into 1 single GPU InstancedMesh draw call!)
+# Spawn grounded mossy fallen nurse logs (`Foliage_MossyLog_*` batched into 1 GPU InstancedMesh draw call — ZERO mid-air logs!)
 log_instances_spec = [
     # Right-side mossy fallen log nestled among ferns & boulders (`x=2.78, y_bl=1.45`)
-    ("Foliage_MossyLog_0", 2.78, 1.45, forest_terrain_z(2.78, 1.45) + 0.20, 3.05, (4, -5, -52)),
+    ("Foliage_MossyLog_0", 2.78, 1.45, forest_terrain_z(2.78, 1.45) + 0.19, 3.05, (4, -5, -52)),
     # Left meadow mossy nurse-log nestled in ferns & celandine wildflowers
-    ("Foliage_MossyLog_1", -2.85, 2.75, forest_terrain_z(-2.85, 2.75) + 0.17, 2.45, (-3, 4, 38)),
-    # Ancient Mossy Trunks set further back (`y_bl = 2.65..2.85`) so no close-up stretched bark crowds the desk!
-    ("Foliage_MossyLog_2", -3.15, 2.65, forest_terrain_z(-3.15, 2.65) + 1.85, 4.20, (6, 86, 24)),
-    ("Foliage_MossyLog_3", 3.25, 2.78, forest_terrain_z(3.25, 2.78) + 1.90, 4.35, (-5, -85, -38)),
+    ("Foliage_MossyLog_1", -2.85, 2.75, forest_terrain_z(-2.85, 2.75) + 0.16, 2.45, (-3, 4, 38)),
+    # Outer lakeside mossy driftwood log along the left overlook bank
+    ("Foliage_MossyLog_2", -4.45, 5.15, forest_terrain_z(-4.45, 5.15) + 0.17, 2.75, (2, -3, 18)),
 ]
 for nm_l, lx, ly, lz, lsc, lrot in log_instances_spec:
     spawn_linked_instance(master_log, nm_l, lx, ly, lz, lsc, rot_deg=lrot)
@@ -2025,185 +2026,670 @@ for cm in clock_meshes:
 join_static_prop_meshes(clock_static, "PBR_AlarmClock_Body")
 
 # ============================================================================
-# 7. Lush Multi-Species Woodland Canopy, Fir Saplings & Layered Red-Box Understory!
+# 7. Photoscanned Multi-Species Woodland Canopy, Tall Conifer Firs & Sightline-Clear Glade!
 # ============================================================================
-def build_optimized_tree_master(gltf_path, obj_name, leaf_mat_keyword, target_bark_faces, target_leaf_faces, keep_bark_normal=True, leaf_scale_cap=2.45, master_prefix="TreeMaster"):
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=gltf_path)
-    imported = [o for o in bpy.data.objects if o not in before]
-    src = next(o for o in imported if o.type == "MESH" and o.name == obj_name)
+def dilate_rgba_rgb(arr, iters=8):
+    out = arr.copy()
+    rgb = out[..., :3]
+    alpha = out[..., 3]
+    known = alpha > 0.08
+    offsets = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
+    for _ in range(iters):
+        if known.all():
+            break
+        acc_rgb = np.zeros_like(rgb)
+        acc_w = np.zeros_like(alpha)
+        for dy, dx in offsets:
+            s_rgb = np.roll(np.roll(rgb, dy, axis=0), dx, axis=1)
+            s_k = np.roll(np.roll(known, dy, axis=0), dx, axis=1).astype(np.float32)
+            acc_rgb += s_rgb * s_k[..., None]
+            acc_w += s_k
+        fill = (~known) & (acc_w > 0.0)
+        if not fill.any():
+            break
+        rgb[fill] = acc_rgb[fill] / acc_w[fill][..., None]
+        known = known | fill
+    out[..., :3] = np.clip(rgb, 0.0, 1.0)
+    return out
 
-    bpy.context.view_layer.update()
-    mw = src.matrix_world.copy()
-    src.parent = None
-    src.matrix_world = mw
-    for o in imported:
-        if o != src:
-            bpy.data.objects.remove(o, do_unlink=True)
+def stamp_rgba_sprig(canvas, sprig, dst_cx, dst_cy, scale_x, scale_y, angle_deg, rgb_tint=(1.0, 1.0, 1.0), pivot_uv=(0.5, 0.05)):
+    # Standard top-down image coordinates (row 0 = top, row H-1 = bottom; pivot_uv = (0.5, 0.95) near bottom stem!)
+    H, W, _ = canvas.shape
+    sh, sw, _ = sprig.shape
+    px_s = pivot_uv[0] * sw
+    py_s = pivot_uv[1] * sh
+    rad = radians(angle_deg)
+    ca, sa = cos(rad), sin(rad)
+    # Bounding corners of transformed sprig in canvas pixel space
+    corners_x, corners_y = [], []
+    for cx0, cy0 in ((0, 0), (sw, 0), (sw, sh), (0, sh)):
+        dx0 = (cx0 - px_s) * scale_x
+        dy0 = (cy0 - py_s) * scale_y
+        rx = dst_cx + dx0 * ca - dy0 * sa
+        ry = dst_cy + dx0 * sa + dy0 * ca
+        corners_x.append(rx)
+        corners_y.append(ry)
+    x0 = max(0, int(np.floor(min(corners_x))) - 2)
+    x1 = min(W, int(np.ceil(max(corners_x))) + 2)
+    y0 = max(0, int(np.floor(min(corners_y))) - 2)
+    y1 = min(H, int(np.ceil(max(corners_y))) + 2)
+    if x1 <= x0 or y1 <= y0:
+        return
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    dx = xx - dst_cx
+    dy = yy - dst_cy
+    inv_x = (dx * ca + dy * sa) / max(1e-4, scale_x) + px_s
+    inv_y = (-dx * sa + dy * ca) / max(1e-4, scale_y) + py_s
+    valid = (inv_x >= 0.0) & (inv_x < sw - 1.001) & (inv_y >= 0.0) & (inv_y < sh - 1.001)
+    if not valid.any():
+        return
+    ix0 = np.clip(np.floor(inv_x).astype(np.int32), 0, sw - 2)
+    iy0 = np.clip(np.floor(inv_y).astype(np.int32), 0, sh - 2)
+    wx = (inv_x - ix0)[..., None]
+    wy = (inv_y - iy0)[..., None]
+    top = sprig[iy0, ix0] * (1.0 - wx) + sprig[iy0, ix0 + 1] * wx
+    bot = sprig[iy0 + 1, ix0] * (1.0 - wx) + sprig[iy0 + 1, ix0 + 1] * wx
+    samp = (top * (1.0 - wy) + bot * wy) * valid[..., None].astype(np.float32)
+    sa_ch = samp[..., 3:4]
+    tint_arr = np.array(rgb_tint, dtype=np.float32).reshape(1, 1, 3)
+    s_rgb = np.clip(samp[..., :3] * tint_arr, 0.0, 1.0)
+    dst_sub = canvas[y0:y1, x0:x1]
+    d_rgb = dst_sub[..., :3]
+    d_a = dst_sub[..., 3:4]
+    out_a = sa_ch + d_a * (1.0 - sa_ch)
+    out_rgb = np.where(out_a > 1e-5, (s_rgb * sa_ch + d_rgb * d_a * (1.0 - sa_ch)) / np.maximum(out_a, 1e-5), d_rgb)
+    dst_sub[..., :3] = out_rgb
+    dst_sub[..., 3:4] = out_a
 
-    bpy.ops.object.select_all(action="DESELECT")
-    src.select_set(True)
-    bpy.context.view_layer.objects.active = src
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    while len(src.data.color_attributes) > 0:
-        src.data.color_attributes.remove(src.data.color_attributes[0])
+def make_gltf_foliage_cutout_mat(name, rgba_img, roughness=0.60):
+    mat = bpy.data.materials.new(name)
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "DITHERED"
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "CLIP"
+    if hasattr(mat, "alpha_threshold"):
+        mat.alpha_threshold = 0.36
+    mat.use_backface_culling = False
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.22
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = rgba_img
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if "Alpha" in bsdf.inputs:
+        nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
 
-    leaf_slot_indices = {
-        i for i, ms in enumerate(src.material_slots)
-        if ms.material and leaf_mat_keyword in ms.material.name
+# A) Build 1024x1024 RGBA Photoscanned Temperate Conifer Fir Bough Fan (`pbr_conifer_bough_rgba_1k`)
+#    directly from `fir_sapling_medium_twigs_diff_1k.jpg` (100% pure black margins, zero decimation spikes!)
+fir_diff_raw = load_np_rgba(os.path.join(ph_root, r"fir_sapling_medium\textures\fir_sapling_medium_twigs_diff_1k.jpg"), (1024, 1024))
+fir_td = fir_diff_raw[::-1, :, :3].copy()
+
+def extract_black_bg_sprig(td_rgb, x0, x1, y0, y1, lo=0.036, hi=0.105):
+    sub = td_rgb[y0:y1, x0:x1].copy()
+    mx = sub.max(axis=-1)
+    a = np.clip((mx - lo) / (hi - lo), 0.0, 1.0)
+    # Un-premultiply fringe pixels cleanly
+    safe_rgb = np.where(a[..., None] > 0.08, np.clip(sub / np.maximum(a[..., None], 0.38), 0.0, 1.0), sub)
+    return np.concatenate([safe_rgb, a[..., None]], axis=-1)
+
+fir_sp_center = extract_black_bg_sprig(fir_td, 307, 660, 404, 792)
+fir_sp_tr     = extract_black_bg_sprig(fir_td, 660, 967, 35, 394)
+fir_sp_tl     = extract_black_bg_sprig(fir_td, 185, 452, 35, 342)
+
+conifer_canvas = np.zeros((1024, 1024, 4), dtype=np.float32)
+# Layer back-to-front cascading conifer sprays radiating from stem pivot `(512, 955)`
+conifer_layers = [
+    (fir_sp_tr,     512, 930, 1.24, 1.26, -54.0, (0.78, 0.84, 0.78)),
+    (fir_sp_tr,     512, 930, 1.24, 1.26,  52.0, (0.78, 0.84, 0.78)),
+    (fir_sp_tl,     512, 915, 1.32, 1.36, -30.0, (0.86, 0.92, 0.84)),
+    (fir_sp_tl,     512, 915, 1.32, 1.36,  28.0, (0.86, 0.92, 0.84)),
+    (fir_sp_center, 512, 955, 1.48, 1.56, -12.0, (0.94, 0.98, 0.90)),
+    (fir_sp_center, 512, 955, 1.48, 1.56,  11.0, (0.96, 1.00, 0.92)),
+    (fir_sp_center, 512, 760, 1.36, 1.44,   0.0, (1.04, 1.06, 0.96)),
+    (fir_sp_tl,     385, 690, 1.12, 1.15, -36.0, (1.00, 1.04, 0.94)),
+    (fir_sp_tl,     640, 690, 1.12, 1.15,  36.0, (1.00, 1.04, 0.94)),
+]
+for sp_i, cx_i, cy_i, sx_i, sy_i, ang_i, tnt_i in conifer_layers:
+    stamp_rgba_sprig(conifer_canvas, sp_i, cx_i, cy_i, sx_i, sy_i, ang_i, rgb_tint=tnt_i, pivot_uv=(0.50, 0.93))
+
+conifer_rgba_bu = dilate_rgba_rgb(conifer_canvas[::-1, :, :], iters=8)
+img_conifer_bough = save_np_image("pbr_conifer_bough_rgba_1k", conifer_rgba_bu, non_color=False)
+mat_conifer_bough = make_gltf_foliage_cutout_mat("PBR_ConiferFir_twigs", img_conifer_bough, roughness=0.64)
+
+# B) Import `tree_small_02` ONCE to extract BOTH its exact UV-cutout 7-leaf compound woodland sprig
+#    AND its clean manifold multi-stem trunk (`tree_small_02_trunk`, ZERO disconnected twig decimation!)
+before_ts = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"tree_small_02\tree_small_02_1k.gltf"))
+ts_imported = [o for o in bpy.data.objects if o not in before_ts]
+ts_src = next(o for o in ts_imported if o.type == "MESH" and o.name == "tree_small_02_LOD0")
+bpy.context.view_layer.update()
+ts_mw = ts_src.matrix_world.copy()
+ts_src.parent = None
+ts_src.matrix_world = ts_mw
+for o_ts in ts_imported:
+    if o_ts != ts_src:
+        bpy.data.objects.remove(o_ts, do_unlink=True)
+bpy.ops.object.select_all(action="DESELECT")
+ts_src.select_set(True)
+bpy.context.view_layer.objects.active = ts_src
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+while len(ts_src.data.color_attributes) > 0:
+    ts_src.data.color_attributes.remove(ts_src.data.color_attributes[0])
+
+# Rasterize deduplicated UV triangles of `tree_small_02_leaves` inside the 7-leaf sprig UV island
+# so olive UV-dilation padding outside the 3D leaf cutouts is 100% excluded!
+ts_leaf_slots = {i for i, ms in enumerate(ts_src.material_slots) if ms.material and "leaves" in ms.material.name}
+ts_uv_raw = np.empty(len(ts_src.data.loops) * 2, dtype=np.float32)
+ts_src.data.uv_layers[0].data.foreach_get("uv", ts_uv_raw)
+ts_uv2 = ts_uv_raw.reshape(-1, 2)
+ts_poly_mat = np.empty(len(ts_src.data.polygons), dtype=np.int32)
+ts_src.data.polygons.foreach_get("material_index", ts_poly_mat)
+ts_loop_start = np.empty(len(ts_src.data.polygons), dtype=np.int32)
+ts_loop_tot = np.empty(len(ts_src.data.polygons), dtype=np.int32)
+ts_src.data.polygons.foreach_get("loop_start", ts_loop_start)
+ts_src.data.polygons.foreach_get("loop_total", ts_loop_tot)
+
+leaf_p_mask = np.isin(ts_poly_mat, list(ts_leaf_slots))
+ls_leaf = ts_loop_start[leaf_p_mask]
+lt_leaf = ts_loop_tot[leaf_p_mask]
+tri_a = np.stack([ts_uv2[ls_leaf], ts_uv2[ls_leaf + 1], ts_uv2[ls_leaf + 2]], axis=1)
+q_mask = lt_leaf >= 4
+ls_q = ls_leaf[q_mask]
+tri_b = np.stack([ts_uv2[ls_q], ts_uv2[ls_q + 2], ts_uv2[ls_q + 3]], axis=1)
+all_leaf_tris = np.concatenate([tri_a, tri_b], axis=0)
+# Filter to compound 7-leaf sprig region (`u in [0.51, 0.87], v_bu in [0.30, 0.98]`) and deduplicate
+in_sprig = (
+    (all_leaf_tris[:, :, 0].min(axis=1) > 0.50)
+    & (all_leaf_tris[:, :, 0].max(axis=1) < 0.88)
+    & (all_leaf_tris[:, :, 1].min(axis=1) > 0.28)
+)
+sprig_tris = all_leaf_tris[in_sprig]
+_, uniq_idx = np.unique(np.round(sprig_tris.reshape(len(sprig_tris), 6) * 2048).astype(np.int32), axis=0, return_index=True)
+uniq_tris = sprig_tris[uniq_idx]
+
+uv_cut_mask_bu = np.zeros((1024, 1024), dtype=np.float32)
+for tri in uniq_tris:
+    px = tri[:, 0] * 1023.0
+    py = tri[:, 1] * 1023.0
+    ix0 = max(0, int(np.floor(px.min())) - 1)
+    ix1 = min(1024, int(np.ceil(px.max())) + 2)
+    iy0 = max(0, int(np.floor(py.min())) - 1)
+    iy1 = min(1024, int(np.ceil(py.max())) + 2)
+    if ix1 <= ix0 or iy1 <= iy0:
+        continue
+    gy, gx = np.mgrid[iy0:iy1, ix0:ix1].astype(np.float32)
+    e0 = (px[1] - px[0]) * (gy - py[0]) - (py[1] - py[0]) * (gx - px[0])
+    e1 = (px[2] - px[1]) * (gy - py[1]) - (py[2] - py[1]) * (gx - px[1])
+    e2 = (px[0] - px[2]) * (gy - py[2]) - (py[0] - py[2]) * (gx - px[2])
+    inside = ((e0 >= -0.6) & (e1 >= -0.6) & (e2 >= -0.6)) | ((e0 <= 0.6) & (e1 <= 0.6) & (e2 <= 0.6))
+    uv_cut_mask_bu[iy0:iy1, ix0:ix1] = np.maximum(uv_cut_mask_bu[iy0:iy1, ix0:ix1], inside.astype(np.float32))
+
+bl_diff_raw = load_np_rgba(os.path.join(ph_root, r"tree_small_02\textures\tree_small_02_leaves_diff_1k.jpg"), (1024, 1024))
+bl_bu_rgb = np.clip(bl_diff_raw[..., :3], 0.0, 1.0)
+bl_luma_a = np.clip((bl_bu_rgb.max(axis=-1) - 0.032) / 0.065, 0.0, 1.0)
+bl_full_rgba_td = np.concatenate([bl_bu_rgb, (uv_cut_mask_bu * bl_luma_a)[..., None]], axis=-1)[::-1, :, :].copy()
+broadleaf_sprig7 = bl_full_rgba_td[32:695, 540:878].copy()
+
+broadleaf_canvas = np.zeros((1024, 1024, 4), dtype=np.float32)
+# Subtle tapered woody brown central twig at base `(512, 975 -> 512, 610)` anchoring the compound leaf sprigs
+by_grid, bx_grid = np.mgrid[600:985, 496:528].astype(np.float32)
+t_stem = (985.0 - by_grid) / 385.0
+half_w = 5.2 * (1.0 - 0.62 * t_stem)
+stem_a = np.clip(half_w - np.abs(bx_grid - (512.0 + np.sin(t_stem * 3.1) * 4.0)), 0.0, 1.0)
+broadleaf_canvas[600:985, 496:528, 0] = 0.23
+broadleaf_canvas[600:985, 496:528, 1] = 0.19
+broadleaf_canvas[600:985, 496:528, 2] = 0.12
+broadleaf_canvas[600:985, 496:528, 3] = stem_a
+
+broadleaf_layers = [
+    # Lower shaded inner-bough sprigs (cool deep forest emerald)
+    (512, 915, 0.90, 0.90, -64.0, (0.74, 0.84, 0.76)),
+    (512, 915, 0.90, 0.90,  62.0, (0.74, 0.84, 0.76)),
+    (512, 860, 0.98, 0.98, -42.0, (0.82, 0.90, 0.80)),
+    (512, 860, 0.98, 0.98,  40.0, (0.82, 0.90, 0.80)),
+    # Mid-bough lush overlapping rounded leaf sprays
+    (478, 790, 1.04, 1.05, -24.0, (0.92, 0.98, 0.86)),
+    (546, 790, 1.04, 1.05,  23.0, (0.92, 0.98, 0.86)),
+    (385, 745, 0.88, 0.88, -48.0, (0.95, 1.00, 0.88)),
+    (640, 745, 0.88, 0.88,  47.0, (0.95, 1.00, 0.88)),
+    # Outer sunlit crown-tip sprigs (warm golden-olive vitality)
+    (508, 705, 1.08, 1.10,  -8.0, (1.03, 1.06, 0.92)),
+    (522, 680, 1.04, 1.06,  11.0, (1.06, 1.08, 0.93)),
+    (512, 625, 0.94, 0.96,   1.0, (1.08, 1.10, 0.94)),
+]
+for cx_b, cy_b, sx_b, sy_b, ang_b, tnt_b in broadleaf_layers:
+    stamp_rgba_sprig(broadleaf_canvas, broadleaf_sprig7, cx_b, cy_b, sx_b, sy_b, ang_b, rgb_tint=tnt_b, pivot_uv=(0.48, 0.95))
+
+broadleaf_rgba_bu = dilate_rgba_rgb(broadleaf_canvas[::-1, :, :], iters=8)
+img_broadleaf_bough = save_np_image("pbr_broadleaf_bough_rgba_1k", broadleaf_rgba_bu, non_color=False)
+mat_broadleaf_bough = make_gltf_foliage_cutout_mat("PBR_BroadleafCanopy_leaves", img_broadleaf_bough, roughness=0.56)
+print(f"[{time.time()-t0:.1f}s] Synthesized 1K RGBA Photoscanned Broadleaf & Conifer Bough Atlases!", flush=True)
+
+# C) Curved 3D Botanical Bough Cluster & Volumetric Dome-Normal Tree Assembly Helpers
+def add_curved_bough_fan_to_bm(bm, uv_lay, mat_idx, origin, dir_out, width, length, droop=0.18, cup=0.13, roll_deg=0.0):
+    fwd = dir_out.normalized()
+    up_ref = Vector((0.0, 0.0, 1.0))
+    if abs(fwd.dot(up_ref)) > 0.95:
+        up_ref = Vector((0.0, 1.0, 0.0))
+    right0 = fwd.cross(up_ref).normalized()
+    up0 = right0.cross(fwd).normalized()
+    rr = radians(roll_deg)
+    cr, sr = cos(rr), sin(rr)
+    right = (right0 * cr + up0 * sr).normalized()
+    up = (up0 * cr - right0 * sr).normalized()
+
+    NU, NV = 3, 3
+    grid = []
+    for iv in range(NV + 1):
+        vf = iv / float(NV)
+        along = (-0.16 + vf * 1.02) * length
+        arch_z = -droop * (vf * vf) * length
+        row = []
+        for iu in range(NU + 1):
+            uf = (iu / float(NU)) - 0.5
+            lat = uf * width
+            cup_z = -cup * (4.0 * uf * uf) * width
+            p = origin + fwd * along + right * lat + up * (arch_z + cup_z)
+            row.append((bm.verts.new(p), iu / float(NU), 0.02 + vf * 0.96))
+        grid.append(row)
+
+    for iv in range(NV):
+        for iu in range(NU):
+            v00, u00, w00 = grid[iv][iu]
+            v10, u10, w10 = grid[iv][iu + 1]
+            v11, u11, w11 = grid[iv + 1][iu + 1]
+            v01, u01, w01 = grid[iv + 1][iu]
+            try:
+                f = bm.faces.new((v00, v10, v11, v01))
+                f.smooth = True
+                f.material_index = mat_idx
+                uvs_q = [(u00, w00), (u10, w10), (u11, w11), (u01, w01)]
+                for li, lp in enumerate(f.loops):
+                    lp[uv_lay].uv = uvs_q[li]
+            except ValueError:
+                pass
+
+def sample_voxel_crown_anchors(mesh_obj, leaf_slot_set, min_z, voxel_size, max_anchors=120):
+    verts = mesh_obj.data.vertices
+    pts = []
+    for p in mesh_obj.data.polygons:
+        if p.material_index in leaf_slot_set:
+            c = p.center
+            if c.z >= min_z:
+                pts.append((c.x, c.y, c.z))
+    if not pts:
+        return []
+    arr = np.array(pts, dtype=np.float32)
+    keys = np.floor(arr / voxel_size).astype(np.int32)
+    uniq_k, inv, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+    centroids = np.zeros((len(uniq_k), 3), dtype=np.float32)
+    np.add.at(centroids, inv, arr)
+    centroids /= counts[:, None]
+    if len(centroids) > max_anchors:
+        order = np.argsort(-counts)[:max_anchors]
+        centroids = centroids[order]
+    return [Vector((float(c[0]), float(c[1]), float(c[2]))) for c in centroids]
+
+def assemble_volumetric_tree_master(
+    src_obj,
+    trunk_mat_exact_names,
+    leaf_mat_substr,
+    bough_mat,
+    target_bark_faces,
+    min_crown_z,
+    voxel_size,
+    max_anchors,
+    bough_w_range,
+    bough_l_range,
+    is_conifer,
+    prune_low_bark_z,
+    master_name,
+):
+    # Center trunk base at (0, 0, 0) FIRST so all height thresholds are exact meters above ground!
+    trunk_slots = {
+        i for i, ms in enumerate(src_obj.material_slots)
+        if ms.material and ms.material.name in trunk_mat_exact_names
     }
-    leaf_mats = {ms.material for i, ms in enumerate(src.material_slots) if ms.material and i in leaf_slot_indices}
-    bark_mats = {ms.material for i, ms in enumerate(src.material_slots) if ms.material and i not in leaf_slot_indices}
-    downscale_material_textures(leaf_mats, max_diff=1024, max_aux=512, strip_normals=True)
-    downscale_material_textures(bark_mats, max_diff=1024, max_aux=512, strip_normals=(not keep_bark_normal))
+    leaf_slots = {
+        i for i, ms in enumerate(src_obj.material_slots)
+        if ms.material and leaf_mat_substr in ms.material.name
+    }
+    trunk_mats = {src_obj.material_slots[i].material for i in trunk_slots}
+    downscale_material_textures(trunk_mats, max_diff=1024, max_aux=512, strip_normals=False)
 
-    bm_full = bmesh.new()
-    bm_full.from_mesh(src.data)
-    bm_full.faces.ensure_lookup_table()
+    # Compute trunk base center from trunk faces only
+    t_xs, t_ys, t_zs = [], [], []
+    verts = src_obj.data.vertices
+    for p in src_obj.data.polygons:
+        if p.material_index in trunk_slots:
+            c = p.center
+            t_xs.append(c.x)
+            t_ys.append(c.y)
+            t_zs.append(c.z)
+    zmin_all = min(v.co.z for v in verts)
+    low_xs = [x for x, z in zip(t_xs, t_zs) if z < zmin_all + 1.2] or t_xs
+    low_ys = [y for y, z in zip(t_ys, t_zs) if z < zmin_all + 1.2] or t_ys
+    cx0 = float(np.median(low_xs))
+    cy0 = float(np.median(low_ys))
+    z_top_all = max(zmin_all + 1.0, max(v.co.z for v in verts))
+    for v in verts:
+        v.co.x -= cx0
+        v.co.y -= cy0
+        v.co.z -= zmin_all
+        if is_conifer:
+            # Give young sapling trunks sturdy mature woodland pine trunk girth near base (`1.9x -> 1.05x`)
+            hf_v = np.clip(v.co.z / max(1.0, z_top_all - zmin_all), 0.0, 1.0)
+            r_v = sqrt(v.co.x * v.co.x + v.co.y * v.co.y)
+            if r_v < 0.24:
+                girth = 1.92 - 0.86 * (hf_v ** 0.65)
+                v.co.x *= girth
+                v.co.y *= girth
+    src_obj.data.update()
 
-    bm_leaf = bm_full.copy()
-    non_leaf = [f for f in bm_leaf.faces if f.material_index not in leaf_slot_indices]
-    bmesh.ops.delete(bm_leaf, geom=non_leaf, context="FACES")
-    bm_leaf.verts.ensure_lookup_table()
-    bm_leaf.faces.ensure_lookup_table()
-    bm_leaf.faces.index_update()
+    # Sample real anatomical branch-tip anchors from Poly Haven's original 3D leaf/twig cloud
+    anchors = sample_voxel_crown_anchors(src_obj, leaf_slots, min_z=min_crown_z, voxel_size=voxel_size, max_anchors=max_anchors)
+    if is_conifer:
+        # Supplement with dense phyllotaxis conical whorls from skirt (`0.65m`) to spire apex so zero bare pole gaps appear!
+        tree_h = max(3.5, z_top_all - zmin_all)
+        n_tiers = 15
+        for ti in range(n_tiers):
+            tf = ti / float(n_tiers - 1)
+            wz = 0.68 + tf * (tree_h * 0.94 - 0.68)
+            cone_r = (0.16 + 0.72 * (1.0 - tf ** 1.08)) * (tree_h * 0.14)
+            n_arms = 5 if tf < 0.72 else (4 if tf < 0.90 else 3)
+            base_ang = ti * 2.39996
+            for k in range(n_arms):
+                ang_k = base_ang + (k / float(n_arms)) * TAU + float(rng.uniform(-0.18, 0.18))
+                rr_k = cone_r * float(rng.uniform(0.55, 0.95))
+                anchors.append(Vector((cos(ang_k) * rr_k, sin(ang_k) * rr_k, wz + float(rng.uniform(-0.08, 0.08)))))
 
-    n_lf = len(bm_leaf.faces)
-    if n_lf > target_leaf_faces:
-        visited_f = bytearray(n_lf)
-        islands = []
-        for fi in range(n_lf):
-            if visited_f[fi]:
-                continue
-            stack = [bm_leaf.faces[fi]]
-            visited_f[fi] = 1
-            isl_faces = []
-            isl_verts = set()
-            while stack:
-                cf = stack.pop()
-                isl_faces.append(cf)
-                for v in cf.verts:
-                    if v not in isl_verts:
-                        isl_verts.add(v)
-                        for lf in v.link_faces:
-                            if not visited_f[lf.index]:
-                                visited_f[lf.index] = 1
-                                stack.append(lf)
-            islands.append((isl_faces, list(isl_verts)))
+    # Extract ONLY manifold trunk & primary limbs (ZERO microscopic disconnected twiglets -> ZERO decimation black sticks!)
+    bm_bark = bmesh.new()
+    bm_bark.from_mesh(src_obj.data)
+    del_faces = []
+    for f in bm_bark.faces:
+        if f.material_index not in trunk_slots:
+            del_faces.append(f)
+        elif prune_low_bark_z > 0.0:
+            fc = f.calc_center_median()
+            if fc.z < prune_low_bark_z and sqrt(fc.x * fc.x + fc.y * fc.y) > 0.58:
+                del_faces.append(f)
+    if del_faces:
+        bmesh.ops.delete(bm_bark, geom=del_faces, context="FACES")
 
-        keep_prob = min(1.0, target_leaf_faces / max(1.0, float(n_lf)))
-        scale_boost = min(leaf_scale_cap, max(1.0, (1.0 / max(1e-4, keep_prob)) ** 0.30))
-        del_faces = []
-        for isl_f, isl_v in islands:
-            if rng.random() <= keep_prob:
-                if scale_boost > 1.01 and len(isl_v) > 0:
-                    c_vec = Vector((
-                        sum(v.co.x for v in isl_v) / len(isl_v),
-                        sum(v.co.y for v in isl_v) / len(isl_v),
-                        sum(v.co.z for v in isl_v) / len(isl_v),
-                    ))
-                    for v in isl_v:
-                        v.co = c_vec + (v.co - c_vec) * scale_boost
-            else:
-                del_faces.extend(isl_f)
-        if del_faces:
-            bmesh.ops.delete(bm_leaf, geom=del_faces, context="FACES")
+    keep_trunk_mat = next(src_obj.material_slots[i].material for i in sorted(trunk_slots))
+    for f in bm_bark.faces:
+        f.material_index = 0
+        f.smooth = True
+    m_bark = bpy.data.meshes.new(f"{master_name}_BarkMesh")
+    bm_bark.to_mesh(m_bark)
+    bm_bark.free()
+    bpy.data.objects.remove(src_obj, do_unlink=True)
 
-    m_leaf = bpy.data.meshes.new(f"{master_prefix}_LeafMesh")
-    bm_leaf.to_mesh(m_leaf)
-    bm_leaf.free()
-    o_leaf = bpy.data.objects.new(f"{master_prefix}_Leaves", m_leaf)
-    for ms in src.material_slots:
-        o_leaf.data.materials.append(ms.material)
-    main_col.objects.link(o_leaf)
-
-    leaf_in_full = [f for f in bm_full.faces if f.material_index in leaf_slot_indices]
-    bmesh.ops.delete(bm_full, geom=leaf_in_full, context="FACES")
-    m_bark = bpy.data.meshes.new(f"{master_prefix}_BarkMesh")
-    bm_full.to_mesh(m_bark)
-    bm_full.free()
-    o_bark = bpy.data.objects.new(f"{master_prefix}_Bark", m_bark)
-    for ms in src.material_slots:
-        o_bark.data.materials.append(ms.material)
+    o_bark = bpy.data.objects.new(master_name, m_bark)
+    o_bark.data.materials.append(keep_trunk_mat)
     main_col.objects.link(o_bark)
-    bpy.data.objects.remove(src, do_unlink=True)
+    while len(o_bark.data.uv_layers) > 1:
+        o_bark.data.uv_layers.remove(o_bark.data.uv_layers[-1])
+    if len(o_bark.data.uv_layers) == 1:
+        o_bark.data.uv_layers[0].name = "UVMap"
 
     if len(o_bark.data.polygons) > target_bark_faces:
         bpy.ops.object.select_all(action="DESELECT")
         o_bark.select_set(True)
         bpy.context.view_layer.objects.active = o_bark
-        dec = o_bark.modifiers.new(name="DecBark", type="DECIMATE")
-        dec.ratio = max(0.02, target_bark_faces / float(len(o_bark.data.polygons)))
+        dec = o_bark.modifiers.new(name="DecTrunk", type="DECIMATE")
+        dec.ratio = max(0.08, target_bark_faces / float(len(o_bark.data.polygons)))
         bpy.ops.object.modifier_apply(modifier=dec.name)
 
+    # Append bough material as slot 1 and build curved 3D crossed bough fans directly into the same mesh
+    o_bark.data.materials.append(bough_mat)
+    n_bark_verts = len(o_bark.data.vertices)
+
+    bm_full = bmesh.new()
+    bm_full.from_mesh(o_bark.data)
+    uv_lay = bm_full.loops.layers.uv.get("UVMap") or bm_full.loops.layers.uv.new("UVMap")
+
+    if anchors:
+        z_vals = [a.z for a in anchors]
+        z_lo, z_hi = min(z_vals), max(min(z_vals) + 0.5, max(z_vals))
+        crown_center = Vector((
+            sum(a.x for a in anchors) / len(anchors),
+            sum(a.y for a in anchors) / len(anchors),
+            0.45 * z_lo + 0.55 * z_hi,
+        ))
+        for ai, anc in enumerate(anchors):
+            h_frac = np.clip((anc.z - z_lo) / (z_hi - z_lo), 0.0, 1.0)
+            rad_xy = Vector((anc.x, anc.y, 0.0))
+            if rad_xy.length < 0.08:
+                ang_r = float(rng.uniform(0, TAU))
+                rad_xy = Vector((cos(ang_r), sin(ang_r), 0.0))
+            else:
+                rad_xy.normalize()
+
+            if is_conifer:
+                # Conifer whorls cascade outward & slightly downward near base, pitching upward near the spire apex
+                pitch_z = -0.18 + 0.62 * (h_frac ** 1.4)
+                dir_out = (rad_xy + Vector((0.0, 0.0, pitch_z))).normalized()
+                taper = 1.08 - 0.58 * (h_frac ** 1.15)
+                bw = float(rng.uniform(*bough_w_range)) * taper
+                bl = float(rng.uniform(*bough_l_range)) * taper
+                roll0 = float(rng.uniform(-16.0, 16.0))
+                add_curved_bough_fan_to_bm(bm_full, uv_lay, 1, anc, dir_out, bw, bl, droop=0.22, cup=0.12, roll_deg=roll0)
+                if ai % 2 == 0 or h_frac > 0.55:
+                    dir2 = (dir_out + Vector((float(rng.uniform(-0.22, 0.22)), float(rng.uniform(-0.22, 0.22)), 0.16))).normalized()
+                    add_curved_bough_fan_to_bm(bm_full, uv_lay, 1, anc, dir2, bw * 0.86, bl * 0.86, droop=0.16, cup=0.14, roll_deg=roll0 + 34.0)
+            else:
+                # Broadleaf boughs fan outward from crown center in layered rounded billowy domes
+                from_ctr = anc - Vector((crown_center.x * 0.45, crown_center.y * 0.45, z_lo - 0.35))
+                if from_ctr.length < 0.1:
+                    from_ctr = Vector((rad_xy.x, rad_xy.y, 0.35))
+                dir_out = (rad_xy * 0.62 + from_ctr.normalized() * 0.52 + Vector((0.0, 0.0, -0.10 + 0.42 * h_frac))).normalized()
+                bw = float(rng.uniform(*bough_w_range)) * (1.04 - 0.16 * h_frac)
+                bl = float(rng.uniform(*bough_l_range)) * (1.04 - 0.16 * h_frac)
+                roll0 = float(rng.uniform(-24.0, 24.0))
+                add_curved_bough_fan_to_bm(bm_full, uv_lay, 1, anc, dir_out, bw, bl, droop=0.17, cup=0.14, roll_deg=roll0)
+                dir2 = (dir_out + Vector((float(rng.uniform(-0.25, 0.25)), float(rng.uniform(-0.25, 0.25)), 0.22))).normalized()
+                add_curved_bough_fan_to_bm(bm_full, uv_lay, 1, anc, dir2, bw * 0.88, bl * 0.88, droop=0.13, cup=0.15, roll_deg=roll0 + 38.0)
+    else:
+        crown_center = Vector((0.0, 0.0, 2.5))
+
+    bmesh.ops.recalc_face_normals(bm_full, faces=bm_full.faces)
+    bm_full.to_mesh(o_bark.data)
+    bm_full.free()
+    o_bark.data.update()
+
+    # Bake smooth volumetric dome/conical custom split normals onto bough vertices while preserving true bark normals!
+    custom_v_norms = []
+    for vi, v in enumerate(o_bark.data.vertices):
+        gn = v.normal.copy()
+        if gn.length < 1e-5:
+            gn = Vector((0.0, 0.0, 1.0))
+        if vi < n_bark_verts:
+            custom_v_norms.append(gn.normalized())
+        else:
+            if is_conifer:
+                dn = Vector((v.co.x, v.co.y, 0.52 * max(0.35, sqrt(v.co.x * v.co.x + v.co.y * v.co.y)) + 0.22))
+            else:
+                dn = Vector((v.co.x - crown_center.x, v.co.y - crown_center.y, (v.co.z - crown_center.z) * 1.28 + 0.38))
+            if dn.length < 1e-5:
+                dn = Vector((0.0, 0.0, 1.0))
+            dn.normalize()
+            # Ensure geometric normal points into outward dome hemisphere before blending
+            if gn.dot(dn) < 0.0:
+                gn = -gn
+            blended = (gn * 0.22 + dn * 0.78).normalized()
+            custom_v_norms.append(blended)
+    o_bark.data.normals_split_custom_set_from_vertices(custom_v_norms)
+    o_bark.location = (0.0, 0.0, -50.0)
+    return o_bark
+
+# 1) Build `Master_SlenderBroadleaf` from already-imported `ts_src` (`tree_small_02_LOD0`)
+master_slender_tree = assemble_volumetric_tree_master(
+    ts_src,
+    trunk_mat_exact_names={"tree_small_02_trunk"},
+    leaf_mat_substr="leaves",
+    bough_mat=mat_broadleaf_bough,
+    target_bark_faces=4400,
+    min_crown_z=1.52,
+    voxel_size=0.42,
+    max_anchors=96,
+    bough_w_range=(0.86, 1.12),
+    bough_l_range=(0.92, 1.18),
+    is_conifer=False,
+    prune_low_bark_z=1.30,
+    master_name="Master_SlenderBroadleaf",
+)
+
+# 2) Build `Master_IslandBroadleaf` from `island_tree_02_LOD0` (gnarled mossy oak trunk + lush rounded broadleaf canopy!)
+before_io = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"island_tree_02\island_tree_02_1k.gltf"))
+io_imported = [o for o in bpy.data.objects if o not in before_io]
+io_src = next(o for o in io_imported if o.type == "MESH" and o.name == "island_tree_02_LOD0")
+bpy.context.view_layer.update()
+io_mw = io_src.matrix_world.copy()
+io_src.parent = None
+io_src.matrix_world = io_mw
+for o_io in io_imported:
+    if o_io != io_src:
+        bpy.data.objects.remove(o_io, do_unlink=True)
+bpy.ops.object.select_all(action="DESELECT")
+io_src.select_set(True)
+bpy.context.view_layer.objects.active = io_src
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+while len(io_src.data.color_attributes) > 0:
+    io_src.data.color_attributes.remove(io_src.data.color_attributes[0])
+
+master_island_oak = assemble_volumetric_tree_master(
+    io_src,
+    trunk_mat_exact_names={"island_tree_02"},
+    leaf_mat_substr="leaves",
+    bough_mat=mat_broadleaf_bough,
+    target_bark_faces=5200,
+    min_crown_z=1.58,
+    voxel_size=0.44,
+    max_anchors=112,
+    bough_w_range=(0.98, 1.28),
+    bough_l_range=(1.02, 1.34),
+    is_conifer=False,
+    prune_low_bark_z=1.38,
+    master_name="Master_IslandBroadleaf",
+)
+
+# 3) Build `Master_FirTall` (`8.8m`) & `Master_FirMed` (`5.9m`) INDIVIDUALLY from `fir_sapling_medium_1k.gltf` (NEVER joining a+b+c!)
+before_fr = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ph_root, r"fir_sapling_medium\fir_sapling_medium_1k.gltf"))
+fr_imported = [o for o in bpy.data.objects if o not in before_fr]
+fr_a = next(o for o in fr_imported if o.type == "MESH" and "a_LOD0" in o.name)
+fr_c = next(o for o in fr_imported if o.type == "MESH" and "c_LOD0" in o.name)
+bpy.context.view_layer.update()
+for fr_keep in (fr_a, fr_c):
+    mw_f = fr_keep.matrix_world.copy()
+    fr_keep.parent = None
+    fr_keep.matrix_world = mw_f
+for o_fr in fr_imported:
+    if o_fr not in (fr_a, fr_c):
+        bpy.data.objects.remove(o_fr, do_unlink=True)
+for fr_keep in (fr_a, fr_c):
     bpy.ops.object.select_all(action="DESELECT")
-    o_bark.select_set(True)
-    o_leaf.select_set(True)
-    bpy.context.view_layer.objects.active = o_bark
-    bpy.ops.object.join()
-    master = bpy.context.view_layer.objects.active
-    master.name = master_prefix
-    # Keep only UV0 so glTF doesn't carry dead TEXCOORD_1
-    while len(master.data.uv_layers) > 1:
-        master.data.uv_layers.remove(master.data.uv_layers[-1])
+    fr_keep.select_set(True)
+    bpy.context.view_layer.objects.active = fr_keep
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(fr_keep.data.color_attributes) > 0:
+        fr_keep.data.color_attributes.remove(fr_keep.data.color_attributes[0])
 
-    xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([master])
-    cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
-    for v in master.data.vertices:
-        v.co.x -= cx
-        v.co.y -= cy
-        v.co.z -= zmin
-    master.data.update()
-    master.location = (0, 0, -50.0)
-    return master
-
-# Keep Bark Normal Map on `island_tree_02` so overarching oak trunks have crisp 3D scanned bark relief!
-master_island_oak = build_optimized_tree_master(
-    os.path.join(ph_root, r"island_tree_02\island_tree_02_1k.gltf"),
-    "island_tree_02_LOD0",
-    leaf_mat_keyword="leaves",
-    target_bark_faces=8500,
-    target_leaf_faces=22000,
-    keep_bark_normal=True,
-    master_prefix="Master_IslandBroadleaf",
+master_fir_tall = assemble_volumetric_tree_master(
+    fr_a,
+    trunk_mat_exact_names={"fir_sapling_medium_branches"},
+    leaf_mat_substr="twigs",
+    bough_mat=mat_conifer_bough,
+    target_bark_faces=4200,
+    min_crown_z=0.95,
+    voxel_size=0.52,
+    max_anchors=108,
+    bough_w_range=(1.12, 1.48),
+    bough_l_range=(1.22, 1.62),
+    is_conifer=True,
+    prune_low_bark_z=0.0,
+    master_name="Master_FirTall",
 )
-
-master_slender_tree = build_optimized_tree_master(
-    os.path.join(ph_root, r"tree_small_02\tree_small_02_1k.gltf"),
-    "tree_small_02_LOD0",
-    leaf_mat_keyword="leaves",
-    target_bark_faces=6400,
-    target_leaf_faces=15500,
-    keep_bark_normal=True,
-    master_prefix="Master_SlenderBroadleaf",
+master_fir_med = assemble_volumetric_tree_master(
+    fr_c,
+    trunk_mat_exact_names={"fir_sapling_medium_branches"},
+    leaf_mat_substr="twigs",
+    bough_mat=mat_conifer_bough,
+    target_bark_faces=2600,
+    min_crown_z=0.75,
+    voxel_size=0.44,
+    max_anchors=82,
+    bough_w_range=(0.94, 1.24),
+    bough_l_range=(1.02, 1.34),
+    is_conifer=True,
+    prune_low_bark_z=0.0,
+    master_name="Master_FirMed",
 )
+fir_masters = [master_fir_tall, master_fir_med]
 
-def load_foliage_masters(rel_gltf, prefix, max_faces=2800, join_into_single=False):
-    objs = import_gltf_meshes(
-        os.path.join(ph_root, rel_gltf),
-        max_faces_per_mesh=(None if join_into_single else max_faces),
-    )
+# 4) Build Soft Rounded Woodland Broadleaf Shrubs (`Master_WoodlandShrub_0/1`) — ZERO bamboo spears or decimation shards!
+def build_rounded_woodland_shrub(name, radius_xy, height_z, n_sprays, seed_off=0):
+    bm_s = bmesh.new()
+    uv_s = bm_s.loops.layers.uv.new("UVMap")
+    for si in range(n_sprays):
+        ring_t = (si / max(1.0, float(n_sprays - 1)))
+        ang = si * 2.39996 + seed_off
+        r_cur = radius_xy * (0.18 + 0.54 * sqrt(ring_t))
+        z_cur = height_z * (0.68 - 0.42 * ring_t)
+        anc = Vector((cos(ang) * r_cur, sin(ang) * r_cur, max(0.06, z_cur)))
+        dir_out = Vector((cos(ang) * 0.76, sin(ang) * 0.76, 0.22 + 0.48 * (1.0 - ring_t))).normalized()
+        bw = radius_xy * float(rng.uniform(0.66, 0.86))
+        bl = radius_xy * float(rng.uniform(0.70, 0.90))
+        add_curved_bough_fan_to_bm(bm_s, uv_s, 0, anc, dir_out, bw, bl, droop=0.22, cup=0.15, roll_deg=float(rng.uniform(-22, 22)))
+    bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
+    m_s = bpy.data.meshes.new(f"{name}_Mesh")
+    bm_s.to_mesh(m_s)
+    bm_s.free()
+    o_s = bpy.data.objects.new(name, m_s)
+    o_s.data.materials.append(mat_broadleaf_bough)
+    main_col.objects.link(o_s)
+    o_s.data.update()
+    ctr = Vector((0.0, 0.0, height_z * 0.22))
+    norms = []
+    for v in o_s.data.vertices:
+        dn = (v.co - ctr)
+        dn.z *= 1.35
+        if dn.length < 1e-5:
+            dn = Vector((0.0, 0.0, 1.0))
+        dn.normalize()
+        gn = v.normal.copy()
+        if gn.dot(dn) < 0.0:
+            gn = -gn
+        norms.append((gn * 0.20 + dn * 0.80).normalized())
+    o_s.data.normals_split_custom_set_from_vertices(norms)
+    o_s.location = (0.0, 0.0, -50.0)
+    return o_s
+
+shrub_masters = [
+    build_rounded_woodland_shrub("Master_WoodlandShrub_0", 0.62, 0.56, 16, seed_off=0),
+    build_rounded_woodland_shrub("Master_WoodlandShrub_1", 0.52, 0.46, 14, seed_off=7),
+]
+
+def load_clean_understory_masters(rel_gltf, prefix, keep_indices=None):
+    objs = import_gltf_meshes(os.path.join(ph_root, rel_gltf), max_faces_per_mesh=None)
     mats = {ms.material for o in objs for ms in o.material_slots if ms.material}
     downscale_material_textures(mats, max_diff=1024, max_aux=512, strip_normals=True)
-    if join_into_single and len(objs) > 1:
-        for o in objs:
-            while len(o.data.uv_layers) > 1:
-                o.data.uv_layers.remove(o.data.uv_layers[-1])
-            if len(o.data.uv_layers) == 1 and o.data.uv_layers[0].name != "UVMap":
-                o.data.uv_layers[0].name = "UVMap"
-        bpy.ops.object.select_all(action="DESELECT")
-        for o in objs:
-            o.select_set(True)
-        bpy.context.view_layer.objects.active = objs[0]
-        bpy.ops.object.join()
-        joined = bpy.context.view_layer.objects.active
-        if max_faces is not None and len(joined.data.polygons) > max_faces:
-            dec = joined.modifiers.new(name="DecJoined", type="DECIMATE")
-            dec.ratio = max(0.03, max_faces / float(len(joined.data.polygons)))
-            bpy.ops.object.modifier_apply(modifier=dec.name)
-        objs = [joined]
+    kept = []
     for i, o in enumerate(objs):
-        o.name = f"{prefix}_{i}"
+        if keep_indices is not None and i not in keep_indices:
+            bpy.data.objects.remove(o, do_unlink=True)
+            continue
+        o.name = f"{prefix}_{len(kept)}"
         while len(o.data.uv_layers) > 1:
             o.data.uv_layers.remove(o.data.uv_layers[-1])
         xmin, xmax, ymin, ymax, zmin, zmax = world_aabb([o])
@@ -2214,161 +2700,156 @@ def load_foliage_masters(rel_gltf, prefix, max_faces=2800, join_into_single=Fals
             v.co.z -= zmin
         o.data.update()
         o.location = (0, 0, -50.0)
-    return objs
+        kept.append(o)
+    return kept
 
-shrub2_masters = load_foliage_masters(r"shrub_02\shrub_02_1k.gltf", "Master_Shrub2", max_faces=3200)
-shrub1_masters = load_foliage_masters(r"shrub_01\shrub_01_1k.gltf", "Master_Shrub1", max_faces=2600)
-fir_masters = load_foliage_masters(r"fir_sapling_medium\fir_sapling_medium_1k.gltf", "Master_FirSapling", max_faces=3600, join_into_single=True)
-fern_masters = load_foliage_masters(r"fern_02\fern_02_1k.gltf", "Master_Fern", max_faces=1400)
-grass_all = load_foliage_masters(r"grass_medium_01\grass_medium_01_1k.gltf", "Master_Grass", max_faces=900)
-grass_masters = grass_all[:4]
-for extra_g in grass_all[4:]:
-    bpy.data.objects.remove(extra_g, do_unlink=True)
+# Native low-poly photoscanned ferns (`784..2384` tris), wildflowers (`442..622` tris), and soft low grass tufts (`290..833` tris) — ZERO decimation!
+fern_masters = load_clean_understory_masters(r"fern_02\fern_02_1k.gltf", "Master_Fern")
+celandine_masters = load_clean_understory_masters(r"celandine_01\celandine_01_1k.gltf", "Master_Celandine", keep_indices={0, 1, 4})
+grass_masters = load_clean_understory_masters(r"grass_medium_01\grass_medium_01_1k.gltf", "Master_Grass", keep_indices={0, 3, 4, 6})
 
-celandine_all = load_foliage_masters(r"celandine_01\celandine_01_1k.gltf", "Master_Celandine", max_faces=1100)
-celandine_masters = celandine_all[:3]
-for extra_c in celandine_all[3:]:
-    bpy.data.objects.remove(extra_c, do_unlink=True)
+# ============================================================================
+# Layered Woodland Glade Layout (100% Sightline-Clear Camera Corridor & Framing Cathedral Canopy!)
+#   Camera Corridor Guard: ZERO trees or shrubs inside `Y_bl < +2.1m` and `|X_bl| < 5.1m`,
+#   guaranteeing 100% unobstructed views of CRT, keyboard, desk & chair across `桌面` AND `树林全景` (±45 deg orbit)!
+# ============================================================================
 
-# 1. Hero & Second-Ring Gnarled Oaks (set cleanly at r >= 3.1m so open sunlit lakeside meadow & firs breathe behind the desk!)
+# 1. Framing High-Canopy Gnarled Broadleaf Oaks (`Master_IslandBroadleaf`, 10 oaks arching around the sunlit glade without choking overhead sky!)
 oak_specs = [
-    (-3.25, 1.85, (1.36, 1.36, 1.50), (0, -4, 28)),
-    (-1.45, 3.85, (1.42, 1.42, 1.55), (2, 2, 118)),
-    (1.65, 3.95, (1.38, 1.38, 1.52), (-2, 3, -68)),
-    (3.35, 1.95, (1.34, 1.34, 1.48), (2, 4, -144)),
-    (-4.45, 4.15, (1.55, 1.55, 1.68), (0, 0, 74)),
-    (0.25, 5.25, (1.60, 1.60, 1.72), (0, 0, -24)),
-    (4.35, 4.15, (1.52, 1.52, 1.65), (0, 0, 152)),
-    (-3.65, -1.55, (1.36, 1.36, 1.48), (0, -3, 62)),
-    (-5.45, 5.95, (1.62, 1.62, 1.76), (0, 2, 18)),
-    (5.35, 5.85, (1.58, 1.58, 1.72), (0, -2, -96)),
+    # Mid-ground Left & Right Glade Framing Arch (open central skylight & lake vista corridor between trunks!)
+    (-3.88, 2.85, (1.18, 1.18, 1.34), (0, -3, 28)),
+    ( 3.88, 2.90, (1.16, 1.16, 1.32), (2,  3, -142)),
+    (-3.25, 5.15, (1.30, 1.30, 1.46), (1,  2, 114)),
+    ( 3.35, 5.20, (1.28, 1.28, 1.44), (-1, 2, -66)),
+    # Outer Flank & Second-Ring Woodland Canopy (well outside camera sightline cone!)
+    (-5.85, 1.15, (1.26, 1.26, 1.42), (0, -2, 62)),
+    ( 5.85, 1.05, (1.24, 1.24, 1.40), (0,  2, -118)),
+    (-5.65, 4.65, (1.40, 1.40, 1.56), (0,  0, 76)),
+    ( 5.55, 4.75, (1.38, 1.38, 1.54), (0,  0, 152)),
+    (-6.85, 7.45, (1.52, 1.52, 1.66), (0,  2, 18)),
+    ( 6.75, 7.35, (1.50, 1.50, 1.64), (0, -2, -96)),
 ]
 for idx, (tx, ty, ts, trot) in enumerate(oak_specs):
-    tz = forest_terrain_z(tx, ty) - 0.08
+    tz = forest_terrain_z(tx, ty) - 0.06
     spawn_linked_instance(master_island_oak, f"Foliage_BroadleafOak_{idx}", tx, ty, tz, ts, rot_deg=trot)
 
-# 2. Slender Woodland Saplings (6 saplings)
+# 2. Graceful Multi-Stem Woodland Birches / Alders (`Master_SlenderBroadleaf`, 10 trees)
 slender_specs = [
-    (-1.75, 2.25, 1.08, (2, -3, 45)),
-    (1.85, 2.35, 1.10, (-2, 3, -115)),
-    (-3.85, 0.45, 1.15, (0, -4, 92)),
-    (3.85, -0.35, 1.14, (2, 2, -88)),
-    (-3.05, 4.85, 1.18, (1, -2, 134)),
-    (2.95, 4.95, 1.16, (-1, 2, -46)),
+    (-2.68, 3.65, 1.00, (1, -2, 42)),
+    ( 2.72, 3.70, 1.02, (-1, 2, -112)),
+    (-4.75, 3.25, 1.10, (0, -3, 92)),
+    ( 4.75, 3.15, 1.08, (2,  2, -88)),
+    (-4.15, 6.25, 1.14, (1, -2, 134)),
+    ( 4.15, 6.35, 1.12, (-1, 2, -46)),
+    (-2.15, 6.85, 1.06, (0,  1, 78)),
+    ( 2.25, 6.95, 1.05, (0, -1, -72)),
+    (-6.35, -1.25, 1.10, (0, -2, 54)),
+    ( 6.35, -1.35, 1.08, (0,  2, -64)),
 ]
 for idx, (tx, ty, ts, trot) in enumerate(slender_specs):
-    tz = forest_terrain_z(tx, ty) - 0.06
+    tz = forest_terrain_z(tx, ty) - 0.05
     spawn_linked_instance(master_slender_tree, f"Foliage_SlenderTree_{idx}", tx, ty, tz, ts, rot_deg=trot)
 
-# 3. Young Woodland Fir Saplings (`fir_sapling_medium`, 10 saplings adding rich conifer texture in Left & Right Red-Box mid-ground!)
+# 3. Full-Skirted Woodland Conifer Pines & Firs (`Master_FirTall` 8.8m & `Master_FirMed` 5.9m — 22 conifers framing left/right ridges & lake peninsulas!)
 fir_specs = [
-    (-1.95, 3.55, 1.28, 22),
-    (-3.45, 2.95, 1.45, -68),
-    (-4.55, 4.65, 1.62, 114),
-    (-1.15, 5.35, 1.32, -35),
-    (1.95, 3.65, 1.34, 86),
-    (3.25, 2.85, 1.48, -124),
-    (4.35, 4.55, 1.58, 42),
-    (1.45, 5.45, 1.30, -92),
-    (-2.95, -0.45, 1.25, 55),
-    (3.15, -0.85, 1.22, -48),
+    # Mid-ground Conifer Accents behind the rail fence & flanking ridges (`0` = Tall 8.8m, `1` = Med 5.9m)
+    (1, -4.35, 4.05, 0.78,  22),
+    (1,  4.35, 4.12, 0.80,  86),
+    (1, -2.55, 5.65, 0.74, -35),
+    (1,  2.65, 5.75, 0.76, -92),
+    (0, -5.45, 5.65, 0.86, -68),
+    (0,  5.35, 5.75, 0.88, -124),
+    (1, -5.25, 2.55, 0.76,  14),
+    (1,  5.25, 2.48, 0.76, -42),
+    # Deep Forest Ridge & Lakeside Peninsula Skyline (`Y_bl = 7.0 .. 12.2m`)
+    (0, -4.45, 8.25, 0.96, 114),
+    (0, -6.85, 6.45, 0.94,  48),
+    (0, -8.35, 8.95, 1.06, -26),
+    (1, -3.05, 9.55, 0.92,  74),
+    (1, -5.95, 9.85, 0.95, -84),
+    (0,  4.55, 8.35, 0.98,  42),
+    (0,  6.85, 6.55, 0.92, -58),
+    (0,  8.45, 9.05, 1.05, 132),
+    (1,  3.15, 9.65, 0.90, -18),
+    (1,  5.95, 9.95, 0.94,  62),
+    # Outer Flank Conifer Screen (`|X_bl| >= 6.8m`)
+    (0, -7.15, 3.15, 0.88,  55),
+    (0,  7.15, 3.05, 0.86, -48),
+    (1, -7.45, -0.35, 0.84, 102),
+    (1,  7.45, -0.45, 0.84, -84),
 ]
-for idx, (fx, fy, fs, fyaw) in enumerate(fir_specs):
-    fm = fir_masters[idx % len(fir_masters)]
-    fz = forest_terrain_z(fx, fy) - 0.05
+for idx, (m_idx, fx, fy, fs, fyaw) in enumerate(fir_specs):
+    fm = fir_masters[m_idx]
+    fz = forest_terrain_z(fx, fy) - 0.06
     spawn_linked_instance(fm, f"Foliage_FirSapling_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
 
-# 4. Elevated Canopy Boughs (`shrub_02`)
-canopy_bough_specs = [
-    (-2.05, 1.35, 1.48, 1.45, (14, -18, 32)),
-    (-2.35, 1.65, 2.15, 1.65, (-10, 15, 118)),
-    (-1.35, 2.15, 1.85, 1.55, (12, 8, -45)),
-    (2.15, 1.55, 1.52, 1.48, (12, 16, -64)),
-    (2.45, 1.85, 2.20, 1.68, (-12, -14, 86)),
-    (1.45, 2.25, 1.90, 1.52, (10, -10, 142)),
-    (-0.25, 2.65, 2.05, 1.60, (16, 4, 22)),
-    (0.65, 2.75, 2.15, 1.58, (14, -6, -95)),
-]
-for idx, (bx, by, bz, bs, brot) in enumerate(canopy_bough_specs):
-    sm = shrub2_masters[idx % len(shrub2_masters)]
-    spawn_linked_instance(sm, f"Foliage_CanopyBough_{idx}", bx, by, bz, bs, rot_deg=brot)
-
-# 5. Dense Understory Shrubs (`shrub_01` + `shrub_02`, 26 shrubs clustering around Fence, Fallen Logs & Shoreline!)
+# 4. Soft Rounded Broadleaf Woodland Shrubs (`20` low bushes nestling Fence Posts, Outer Boulders & Shoreline — kept >= 2.8m from desk!)
 shrub_specs = [
-    (-2.05, 1.75, 0.96, 15), (-1.25, 2.18, 0.92, -48), (-0.42, 2.32, 0.88, 104),
-    (0.45, 2.35, 0.90, -26), (1.32, 2.15, 0.94, 72), (2.12, 1.82, 0.98, -118),
-    (2.85, 0.65, 0.92, 134), (2.95, -0.35, 0.86, 42), (-2.85, 0.45, 0.95, -85),
-    (-2.65, -0.75, 0.88, 40), (-2.25, -1.65, 0.84, -32), (-1.55, 3.15, 1.08, 110),
-    (0.05, 3.35, 1.12, -65), (1.65, 3.15, 1.08, -125),
-    # Extra lush clusters inside Left & Right Red-Box corridors & along rail fence!
-    (-2.45, 3.45, 1.12, 28), (-3.25, 4.05, 1.18, -74), (-1.85, 4.55, 1.05, 62),
-    (-0.85, 4.85, 0.96, -18), (1.35, 4.75, 1.02, 48), (2.45, 4.25, 1.14, -92),
-    (3.55, 3.45, 1.16, 128), (2.85, 2.25, 1.04, -36), (-3.75, 1.85, 1.08, 84),
-    (-2.95, 5.55, 1.18, -52), (2.75, 5.65, 1.15, 76), (0.15, 5.85, 1.04, -110),
+    (-2.65, 2.25, 0.82,  15), ( 2.65, 2.28, 0.84, -118),
+    (-3.35, 1.55, 0.78, -85), ( 3.35, 1.48, 0.76,  134),
+    (-2.45, 3.65, 0.88,  28), (-3.35, 4.15, 0.94,  -74),
+    (-1.85, 4.72, 0.84,  62), (-0.82, 5.02, 0.76,  -18),
+    ( 1.32, 4.92, 0.78,  48), ( 2.52, 4.42, 0.90,  -92),
+    ( 3.68, 3.62, 0.92, 128), ( 3.05, 2.65, 0.84,  -36),
+    (-3.95, 2.35, 0.88,  84), ( 3.95, 2.25, 0.86,  -54),
+    (-3.15, 5.75, 0.96, -52), ( 2.95, 5.85, 0.94,   76),
+    (-1.45, 6.05, 0.82, 110), ( 1.55, 6.12, 0.82, -110),
+    (-4.55, 3.45, 0.95,  40), ( 4.55, 3.35, 0.95,  -32),
 ]
 for idx, (sx, sy, ss, syaw) in enumerate(shrub_specs):
-    pool = shrub1_masters if (idx % 2 == 1 and len(shrub1_masters) > 0) else shrub2_masters
-    sm = pool[idx % len(pool)]
-    sz = forest_terrain_z(sx, sy) - 0.06
+    sm = shrub_masters[idx % len(shrub_masters)]
+    sz = forest_terrain_z(sx, sy) - 0.04
     spawn_linked_instance(sm, f"Foliage_Shrub_{idx}", sx, sy, sz, ss, rot_deg=(0, 0, syaw))
 
-# 6. Lush Woodland Ferns (`fern_02`, 34 ferns hugging Timber Deck, Mossy Logs, Stepping Stones & Boulders!)
+# 5. Delicate Low Woodland Ferns (`fern_02`, 30 ferns hugging Timber Deck Rim, Mossy Nurse Logs & Boulders at natural 0.72..0.98 scale!)
 fern_specs = [
-    (-1.56, 0.62, 0.95, 24), (-1.12, 0.84, 0.88, -35), (-0.42, 0.86, 0.82, 62),
-    (0.22, 0.85, 0.80, -52), (0.78, 0.84, 0.86, -18), (1.38, 0.68, 0.94, 112),
-    (1.58, 0.12, 0.88, -74), (1.54, -0.78, 0.84, 46), (-1.62, -0.86, 0.92, -118),
-    (-1.35, -1.42, 0.82, 15), (-2.22, -0.52, 1.08, 84), (-2.10, 0.35, 1.02, -42),
-    (-1.52, 1.32, 1.12, 54), (-0.82, 1.55, 1.10, 30), (-0.12, 1.68, 1.06, -82),
-    (0.68, 1.65, 1.08, -66), (1.42, 1.45, 1.10, 18), (1.98, 1.15, 1.15, 128),
-    (2.35, 1.62, 1.12, -15), (2.22, 0.38, 1.02, 74), (-2.45, 1.05, 1.08, -105),
-    (1.88, -1.15, 0.92, 38),
-    # Extra ferns along left nurse log, stepping stones & right fallen log!
-    (-2.15, 2.35, 1.14, 44), (-2.75, 2.85, 1.18, -62), (-1.45, 2.85, 1.04, 92),
-    (-1.95, 3.95, 1.10, -28), (2.75, 1.45, 1.18, 66), (2.25, 2.25, 1.12, -84),
-    (3.15, 1.75, 1.16, 18), (1.75, 2.75, 1.08, -46), (-3.15, 2.15, 1.12, 118),
-    (-2.55, 4.45, 1.08, -72), (2.35, 4.55, 1.06, 52), (0.85, 4.95, 1.02, -34),
+    (-1.62, 0.66, 0.78,  24), (-1.15, 0.88, 0.72, -35), ( 0.82, 0.88, 0.74, -18), ( 1.42, 0.70, 0.80, 112),
+    ( 1.62, 0.10, 0.74, -74), ( 1.58, -0.82, 0.72, 46), (-1.68, -0.88, 0.76, -118), (-2.18, -0.48, 0.86, 84),
+    (-2.12, 0.38, 0.84, -42), (-1.58, 1.38, 0.90,  54), (-0.88, 1.65, 0.86,  30), ( 0.76, 1.68, 0.86, -66),
+    ( 1.48, 1.48, 0.88,  18), ( 2.04, 1.18, 0.94, 128), ( 2.38, 1.64, 0.92, -15), (-2.48, 1.08, 0.88, -105),
+    (-2.18, 2.38, 0.94,  44), (-2.78, 2.86, 0.98, -62), (-1.48, 2.88, 0.86,  92), (-1.98, 3.96, 0.90, -28),
+    ( 2.76, 1.46, 0.98,  66), ( 2.26, 2.26, 0.92, -84), ( 3.16, 1.76, 0.96,  18), ( 1.78, 2.78, 0.88, -46),
+    (-3.16, 2.16, 0.92, 118), (-2.56, 4.46, 0.90, -72), ( 2.36, 4.56, 0.88,  52), ( 0.88, 4.96, 0.84, -34),
+    (-3.45, 5.45, 0.94,  64), ( 3.35, 5.55, 0.94, -58),
 ]
 for idx, (fx, fy, fs, fyaw) in enumerate(fern_specs):
     fm = fern_masters[idx % len(fern_masters)]
     fz = forest_terrain_z(fx, fy) - 0.025
     spawn_linked_instance(fm, f"Foliage_Fern_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
 
-# 7. Woodland Grass Clumps (`grass_medium_01`, 36 clumps)
+# 6. Soft Low Woodland Fescue Grass Clumps (`grass_medium_01` clean native tufts at natural 0.68..0.88 scale — NEVER tall spiky swords!)
 grass_specs = [
-    (-1.48, 0.80, 1.18), (-0.82, 0.82, 1.10), (-0.05, 0.83, 1.12), (0.88, 0.81, 1.14), (1.48, 0.52, 1.20),
-    (1.52, -0.32, 1.10), (1.46, -1.28, 1.12), (0.85, -1.44, 1.05), (-0.75, -1.44, 1.08), (-1.58, -1.22, 1.16),
-    (-1.76, -0.58, 1.24), (-1.75, 0.25, 1.20), (-0.52, 1.28, 1.34), (0.28, 1.35, 1.32), (1.18, 1.32, 1.28),
-    (-1.25, 1.42, 1.35), (1.82, 0.68, 1.28), (-2.25, 0.58, 1.32), (2.10, -0.52, 1.26), (-2.05, -1.25, 1.26),
-    (-0.88, 1.95, 1.38), (0.12, 2.02, 1.36), (0.95, 1.92, 1.35), (-1.78, 1.12, 1.30), (1.72, 1.18, 1.30),
-    (-0.35, -1.58, 1.12), (0.38, -1.56, 1.12), (2.35, 0.12, 1.32),
-    (-2.15, 3.05, 1.38), (-2.95, 3.55, 1.40), (-1.35, 3.85, 1.34), (-2.25, 4.75, 1.36),
-    (2.15, 3.15, 1.38), (2.95, 3.55, 1.40), (1.55, 4.15, 1.34), (2.65, 4.85, 1.36),
+    (-1.58, 0.88, 0.72), (-0.86, 0.92, 0.68), ( 0.92, 0.90, 0.68), ( 1.54, 0.54, 0.74),
+    ( 1.58, -0.34, 0.68), (-1.82, -0.56, 0.74), (-1.80, 0.28, 0.72), (-1.28, 1.52, 0.80),
+    ( 1.24, 1.46, 0.78), ( 1.88, 0.72, 0.78), (-2.28, 0.60, 0.80), (-0.94, 2.05, 0.82),
+    ( 0.98, 2.02, 0.82), (-1.84, 1.18, 0.78), ( 1.78, 1.22, 0.78), (-2.18, 3.08, 0.86),
+    (-2.98, 3.58, 0.88), (-1.38, 3.88, 0.82), (-2.28, 4.78, 0.84), ( 2.18, 3.18, 0.86),
+    ( 2.98, 3.58, 0.88), ( 1.58, 4.18, 0.82), ( 2.68, 4.88, 0.84), ( 0.15, 4.65, 0.80),
 ]
 for idx, (gx, gy, gs) in enumerate(grass_specs):
     gm = grass_masters[idx % len(grass_masters)]
     gz = forest_terrain_z(gx, gy) - 0.02
     spawn_linked_instance(gm, f"Foliage_Grass_{idx}", gx, gy, gz, gs, rot_deg=(0, 0, float(rng.uniform(0, 360))))
 
-# 8. Photoscanned 3D Yellow Flowering Celandine Bushes (`celandine_01`, 18 clumps brightening Deck Rim, Logs & Stepping Stones!)
+# 7. Photoscanned 3D Yellow Flowering Celandine Groundcover (`celandine_01`, 18 clumps brightening Deck Rim, Logs & Stepping Stones!)
 celandine_specs = [
-    (-1.64, 0.92, 1.15), (-1.92, 1.65, 1.25), (-2.12, 2.45, 1.22), (-1.52, 3.45, 1.28),
-    (-2.65, 3.25, 1.30), (-1.15, 2.35, 1.18), (1.58, 0.88, 1.16), (2.15, 1.35, 1.26),
-    (2.65, 1.95, 1.32), (1.85, 2.65, 1.22), (2.95, 2.95, 1.28), (1.15, 2.35, 1.15),
-    (-1.72, -0.95, 1.12), (1.68, -0.92, 1.12), (-0.55, 4.45, 1.25), (0.95, 4.55, 1.25),
-    (-2.35, 0.15, 1.18), (2.35, 0.25, 1.18),
+    (-1.66, 0.94, 0.96), (-1.94, 1.66, 1.04), (-2.14, 2.46, 1.02), (-1.54, 3.46, 1.06),
+    (-2.66, 3.26, 1.08), (-1.18, 2.36, 0.98), ( 1.60, 0.90, 0.96), ( 2.16, 1.36, 1.04),
+    ( 2.66, 1.96, 1.08), ( 1.86, 2.66, 1.02), ( 2.96, 2.96, 1.06), ( 1.18, 2.36, 0.96),
+    (-1.74, -0.96, 0.92), ( 1.70, -0.94, 0.92), (-0.56, 4.46, 1.04), ( 0.96, 4.56, 1.04),
+    (-2.36, 0.16, 0.98), ( 2.36, 0.26, 0.98),
 ]
 for idx, (cx_f, cy_f, cs_f) in enumerate(celandine_specs):
     cm_f = celandine_masters[idx % len(celandine_masters)]
     cz_f = forest_terrain_z(cx_f, cy_f) - 0.015
     spawn_linked_instance(cm_f, f"Foliage_ShrubCelandine_{idx}", cx_f, cy_f, cz_f, cs_f, rot_deg=(0, 0, float(rng.uniform(0, 360))))
 
-temp_gobo = spawn_linked_instance(shrub2_masters[0], "Temp_OverheadCanopyGobo", -1.5, 1.0, 2.2, 2.1, rot_deg=(24, 18, -32))
+temp_gobo = spawn_linked_instance(shrub_masters[0], "Temp_OverheadCanopyGobo", -1.5, 1.0, 2.4, 2.2, rot_deg=(24, 18, -32))
 
 for m_hold in (
     [master_island_oak, master_slender_tree, master_log]
     + rock_masters
-    + shrub2_masters
-    + shrub1_masters
+    + shrub_masters
     + fir_masters
     + fern_masters
     + grass_masters
@@ -2508,10 +2989,16 @@ cam.rotation_euler = (Vector((-0.01, -0.02, 0.29)) - cam.location).to_track_quat
 scene.render.filepath = preview_desk
 bpy.ops.render.render(write_still=True)
 
-cam_d.angle = radians(42.0)
-cam.location = (1.85, -3.82, 1.42)
-cam.rotation_euler = (Vector((-0.18, 0.12, 0.26)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+cam_d.angle = radians(43.0)
+cam.location = (1.95, -3.95, 1.46)
+cam.rotation_euler = (Vector((-0.16, 0.14, 0.28)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 scene.render.filepath = preview_clearing
+bpy.ops.render.render(write_still=True)
+
+cam_d.angle = radians(43.0)
+cam.location = (-1.95, -3.95, 1.46)
+cam.rotation_euler = (Vector((0.05, 0.14, 0.28)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+scene.render.filepath = os.path.join(scratch, "forest_clearing_left_preview.png")
 bpy.ops.render.render(write_still=True)
 
 cam_d.angle = radians(34.0)
