@@ -1324,10 +1324,13 @@ function render() {
         <p class="chapter-kicker"></p>
         <h1></h1>
         <p class="chapter-subtitle"></p>
-        <button class="discover">${t("展开随笔", "READ NOTES")}<span>↓</span></button>
         <p class="chapter-memory"></p>
-        <button class="scene-action" hidden><span class="action-play" aria-hidden="true">▷</span><span class="action-label"></span></button>
-        <button class="portal-button" hidden></button>
+        <div class="chapter-actions" hidden>
+          <button class="discover" type="button"><span>${t("展开随笔", "READ NOTES")}</span><svg viewBox="0 0 16 12" fill="none" aria-hidden="true"><path d="M1 6h13.2M9.8 1.5 14.3 6l-4.5 4.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span class="chapter-action-sep" aria-hidden="true"></span>
+          <button class="scene-action" type="button" hidden><i class="action-pip" aria-hidden="true"></i><span class="action-label"></span></button>
+        </div>
+        <button class="portal-button" type="button" hidden></button>
         <p class="action-status" role="status"></p>
       </section>
       <div class="world-caption"><span class="tiny-cross" aria-hidden="true">${atlasMark}</span><p>${t("一座钢笔淡彩画出的小城，<br>记下校园、试飞、日常工作与拍片的四段经历。", "A small city drawn in ink and wash—<br>four stops across school, fieldwork, workdays, and video.")}</p></div>
@@ -1510,13 +1513,15 @@ function render() {
         initialPaused: diveActive,
         onAction: (index, playing) => {
           if (realm !== "city" || index !== chapter || index < 0) return;
-          q(".action-status").textContent = playing
+          const statusEl = q(".action-status");
+          statusEl.textContent = playing
             ? journey[index].activity[locale]
             : "";
+          statusEl.dataset.active = String(playing);
           q(".scene-action").classList.toggle("is-playing", playing);
           q(".scene-action").dataset.playing = String(playing);
           q(".action-label").textContent = playing
-            ? t("重演这一幕", "REPLAY SCENE")
+            ? journey[index].replay[locale]
             : journey[index].action[locale];
         },
         onSelect: (idx) => {
@@ -1779,20 +1784,26 @@ function updateUI(animate = false) {
         : locations[chapter].name[locale];
     q(".chapter-subtitle").textContent =
       chapter === -1 ? profile.tagline : locations[chapter].english;
-    q<HTMLButtonElement>(".discover").hidden = chapter === -1 || mapMode;
+    const showChapterActions = chapter >= 0 && !mapMode;
+    q<HTMLElement>(".chapter-actions").hidden = !showChapterActions;
+    q<HTMLButtonElement>(".discover").hidden = !showChapterActions;
     q(".chapter-memory").textContent =
       chapter >= 0 ? locations[chapter].caption[locale] : "";
     const action = q<HTMLButtonElement>(".scene-action");
-    action.hidden = chapter < 0 || mapMode || failed;
+    const showSceneAction = showChapterActions && !failed;
+    action.hidden = !showSceneAction;
+    q<HTMLElement>(".chapter-action-sep").hidden = !showSceneAction;
     action.disabled = !motion;
     action.title = !motion
-      ? t("开启动态后可触发场景演出", "Enable motion to play this scene")
+      ? t("开启动态后可触发场景动态", "Enable motion to trigger scene motion")
       : "";
     q(".action-label").textContent =
       chapter >= 0 ? journey[chapter].action[locale] : "";
-    q(".action-status").textContent = "";
-    q(".scene-action").classList.remove("is-playing");
-    q(".scene-action").dataset.playing = "false";
+    const statusEl = q(".action-status");
+    statusEl.textContent = "";
+    statusEl.dataset.active = "false";
+    action.classList.remove("is-playing");
+    action.dataset.playing = "false";
 
     const portal = q<HTMLButtonElement>(".portal-button");
     if (!mapMode && chapter === 3 && !failed) {

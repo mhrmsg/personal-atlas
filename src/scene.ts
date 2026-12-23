@@ -830,7 +830,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
           }
         } else {
           pick(e);
-          if (hover >= 0) options.onSelect(hover);
+          if (hover >= 0) {
+            if (hover === chapter && !mapMode && !detail && motion) {
+              director.play(chapter, time);
+              request();
+            } else {
+              options.onSelect(hover);
+            }
+          }
         }
       } else if (
         isTouch &&

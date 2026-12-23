@@ -312,8 +312,7 @@ svg {
   display: none;
 }
 .scene-action.is-playing {
-  border-color: #b48751;
-  background: #ead8ad66;
+  color: var(--rust);
 }
 .scene-controls .palette-button {
   font-size: 12px;
@@ -1266,26 +1265,53 @@ html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
   letter-spacing: 7px;
   margin-top: 8px;
 }
+.chapter-actions {
+  order: 4;
+  pointer-events: auto;
+  margin-top: 24px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.chapter-action-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--line);
+  flex-shrink: 0;
+}
 .discover {
   pointer-events: auto;
-  margin: 32px auto 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  padding: 4px 0;
   font-size: 12px;
-  letter-spacing: 5px;
+  letter-spacing: 2.2px;
   color: var(--rust);
-  padding: 8px 20px;
+  border-bottom: 1px solid transparent;
+  transition:
+    color 0.25s ease,
+    border-color 0.25s ease;
 }
-.discover span {
-  font-size: 30px;
-  font-family: var(--serif);
-  font-weight: 400;
-  transition: transform 0.3s;
+.discover svg {
+  width: 13px;
+  height: 10px;
+  flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.discover:hover span {
-  transform: translateY(7px);
+.discover:hover {
+  border-bottom-color: var(--rust);
+}
+.discover:hover svg {
+  transform: translateX(4px);
+}
+.discover:focus-visible,
+.scene-action:focus-visible,
+.portal-button:focus-visible {
+  outline: none;
+  color: var(--rust);
+  border-bottom-color: var(--rust);
 }
 .is-travelling .chapter-title {
   opacity: 0;
@@ -1314,19 +1340,17 @@ html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
 .chapter-title .chapter-memory {
   transition-delay: 0.23s;
 }
-.chapter-title .discover {
+.chapter-title .chapter-actions {
   transition-delay: 0.32s;
 }
-.chapter-title .scene-action {
-  transition-delay: 0.41s;
+.chapter-title .portal-button,
+.chapter-title .action-status {
+  transition-delay: 0.38s;
 }
 .is-travelling .chapter-title > * {
   transition-duration: 0.18s;
   transition-delay: 0s;
   translate: 0 -4px;
-}
-.experience[data-view="chapter"] .discover:hover span {
-  transform: rotate(-90deg) translateY(5px);
 }
 .menu-glyph i {
   transition: width 0.4s ease;
@@ -1400,52 +1424,64 @@ html[data-realm="celestial"]:not([data-sao-raid="true"]) .sao-hud-sep {
   line-height: 2;
   letter-spacing: 1px;
 }
-.experience[data-view="chapter"] .discover {
-  order: 4;
-  margin: 24px 0 0;
-  padding: 8px 0;
-  flex-direction: row;
-  gap: 14px;
-  letter-spacing: 2px;
-}
-.experience[data-view="chapter"] .discover span {
-  font-size: 21px;
-  transform: rotate(-90deg);
-}
 .scene-action {
-  order: 5;
   pointer-events: auto;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
+  padding: 4px 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
   font-size: 12px;
-  letter-spacing: 1px;
-  margin-top: 14px;
-  padding: 9px 14px 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--paper-tint);
+  letter-spacing: 1.8px;
+  color: var(--muted-copy);
   transition:
-    background 0.2s,
-    border-color 0.2s;
+    color 0.25s ease,
+    border-color 0.25s ease,
+    opacity 0.25s ease;
 }
-.scene-action:hover {
-  border-color: var(--rust);
-}
-.action-play {
+.scene-action:hover:not(:disabled) {
   color: var(--rust);
-  font-size: 17px;
+  border-bottom-color: var(--line);
+}
+.action-pip {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--soft);
+  opacity: 0.72;
+  flex-shrink: 0;
+  transition:
+    background-color 0.28s ease,
+    transform 0.28s ease,
+    opacity 0.28s ease;
+}
+.scene-action:hover:not(:disabled) .action-pip,
+.scene-action.is-playing .action-pip {
+  background: var(--rust);
+  opacity: 1;
+}
+.scene-action.is-playing .action-pip {
+  transform: scale(1.22);
 }
 .action-status {
-  order: 6;
+  order: 7;
   min-height: 18px;
-  max-width: 280px;
-  margin-top: 12px;
+  max-width: 300px;
+  margin-top: 10px;
   font-size: 12px;
   line-height: 1.8;
-  color: var(--rust);
-  letter-spacing: 0.5px;
+  color: var(--soft);
+  letter-spacing: 0.8px;
+  transition: opacity 0.35s ease;
 }
+.action-status[data-active="false"] {
+  opacity: 0;
+}
+.has-panel .chapter-actions,
 .has-panel .scene-action {
   pointer-events: none;
 }
@@ -2449,25 +2485,21 @@ html[lang="en"] .index-inner nav em {
     font-size: 12px;
     margin-top: 10px;
   }
-  .experience[data-view="chapter"] .discover {
-    margin-top: 8px;
-    font-size: 12px;
-    padding: 2px 0;
-    gap: 8px;
+  .chapter-actions {
+    margin-top: 10px;
+    justify-content: center;
+    gap: 12px;
   }
+  .discover,
   .scene-action {
-    margin-top: 5px;
-    padding: 3px 10px;
+    margin: 0;
+    padding: 3px 0;
     font-size: 12px;
+    letter-spacing: 1.6px;
   }
   .action-status {
     margin-top: 4px;
     font-size: 12px;
-  }
-  .discover {
-    font-size: 12px;
-    letter-spacing: 4px;
-    margin-top: 28px;
   }
   .world-caption {
     left: 8%;
@@ -2694,7 +2726,7 @@ html[lang="en"] .index-inner nav em {
   .experience[data-view="chapter"] .chapter-title h1 {
     font-size: 62px;
   }
-  .discover {
+  .chapter-actions {
     margin-top: 12px;
   }
   .hud-footer {

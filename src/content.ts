@@ -36,6 +36,7 @@ export const journey = [
       ],
     },
     action: { zh: "抛起学士帽", en: "TOSS THE CAPS" },
+    replay: { zh: "再抛一次", en: "TOSS AGAIN" },
     activity: {
       zh: "学士帽抛向半空，校园这一站告一段落。",
       en: "Caps in the air—time for the next stop.",
@@ -68,6 +69,7 @@ export const journey = [
       ],
     },
     action: { zh: "起飞测试", en: "START FLIGHT" },
+    replay: { zh: "再飞一圈", en: "FLY AGAIN" },
     activity: {
       zh: "无人机迎风升空，开始沿着街区跑航线。",
       en: "Lifting off into the breeze to run the survey pass.",
@@ -99,7 +101,8 @@ export const journey = [
         "Wooden bookshelves, warm desk lamps & wall clock",
       ],
     },
-    action: { zh: "推演白板方案", en: "RUN THE BOARD" },
+    action: { zh: "推演白板", en: "RUN THE BOARD" },
+    replay: { zh: "再推演一遍", en: "RUN AGAIN" },
     activity: {
       zh: "白板上的图表刷新了一轮，思路终于顺了。",
       en: "Charts update on the board as the pieces click together.",
@@ -132,6 +135,7 @@ export const journey = [
       ],
     },
     action: { zh: "打板开拍", en: "SNAP THE SLATE" },
+    replay: { zh: "再拍一条", en: "ROLL AGAIN" },
     activity: {
       zh: "场记板落下，摄影滑轨开始往前推。",
       en: "Slate down—the camera dolly begins its roll.",
