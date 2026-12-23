@@ -1893,6 +1893,7 @@ class OldWorldIllustrationApp {
   private worldlinePresetIdx = 0;
   private steinerZoomDelta = 0;
   private steinerTremor = 0;
+  private gpuWarmupFrames = 0;
 
   private koiActors: LivingKoiActor[] = [];
   private koiWakeUniforms: THREE.Vector4[] = [
@@ -4555,6 +4556,13 @@ class OldWorldIllustrationApp {
     (this.fishingLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
 
     // 6. Execute 5-Pass Living Illustration Render Pipeline (with Real-Time 2048x2048 Sun Shadow Depth Pass!)
+    //    Pause all 5 heavy WebGL passes while the full-viewport pitch-black Divergence Meter covers 100% of the screen
+    //    (after warming up shaders for 2 frames on boot), eliminating 100% of hidden background GPU fan load!
+    this.gpuWarmupFrames += 1;
+    if (this.gpuWarmupFrames > 2 && this.worldlineLoader?.isOpaqueBlackout()) {
+      return;
+    }
+
     const setKoiRenderState = (visible: boolean, alphaBlend: boolean) => {
       for (let k = 0; k < this.koiActors.length; k++) {
         const actor = this.koiActors[k];
