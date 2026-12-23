@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004forest4";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004meadow6";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4554;
@@ -184,12 +184,26 @@ const BLOOM_PREFILTER_FRAG = /* glsl */ `
   uniform vec2 uTexelSize;
   uniform float uThreshold;
   varying vec2 vUv;
+
+  vec3 sanitizeHdr(vec3 c) {
+    return vec3(
+      (c.r >= 0.0 && c.r < 50000.0) ? c.r : 0.0,
+      (c.g >= 0.0 && c.g < 50000.0) ? c.g : 0.0,
+      (c.b >= 0.0 && c.b < 50000.0) ? c.b : 0.0
+    );
+  }
+
   void main() {
     vec4 a = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0, -1.0));
     vec4 b = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0, -1.0));
     vec4 c = texture2D(tDiffuse, vUv + uTexelSize * vec2(-1.0,  1.0));
     vec4 d = texture2D(tDiffuse, vUv + uTexelSize * vec2( 1.0,  1.0));
-    vec3 col = (a.rgb * a.a + b.rgb * b.a + c.rgb * c.a + d.rgb * d.a) * 0.25;
+    vec3 col = (
+      sanitizeHdr(a.rgb) * clamp(a.a, 0.0, 1.0) +
+      sanitizeHdr(b.rgb) * clamp(b.a, 0.0, 1.0) +
+      sanitizeHdr(c.rgb) * clamp(c.a, 0.0, 1.0) +
+      sanitizeHdr(d.rgb) * clamp(d.a, 0.0, 1.0)
+    ) * 0.25;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float knee = smoothstep(uThreshold - 0.18, uThreshold + 0.38, lum);
     gl_FragColor = vec4(min(col * knee, vec3(4.2)), 1.0);
@@ -227,9 +241,18 @@ const COMPOSITE_FRAG = /* glsl */ `
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
   }
 
+  vec3 sanitizeHdr(vec3 c) {
+    return vec3(
+      (c.r >= 0.0 && c.r < 50000.0) ? c.r : 0.0,
+      (c.g >= 0.0 && c.g < 50000.0) ? c.g : 0.0,
+      (c.b >= 0.0 && c.b < 50000.0) ? c.b : 0.0
+    );
+  }
+
   void main() {
     vec2 uv = vUv;
     vec4 centerSample = texture2D(tScene, uv);
+    centerSample.rgb = sanitizeHdr(centerSample.rgb);
     float alpha = clamp(centerSample.a, 0.0, 1.0);
     float veil = clamp(uPortalVeil, 0.0, 1.0);
     if (alpha <= 0.001 && veil <= 0.001) {
@@ -242,6 +265,8 @@ const COMPOSITE_FRAG = /* glsl */ `
     float off = abStrength * (0.18 + length(dir) * 1.10);
     vec4 sPlus = texture2D(tScene, uv + dir * off);
     vec4 sMinus = texture2D(tScene, uv - dir * off);
+    sPlus.rgb = sanitizeHdr(sPlus.rgb);
+    sMinus.rgb = sanitizeHdr(sMinus.rgb);
     // Disable radial chromatic offset across the 3D silver-bezel-to-LCD hole-punch alpha boundary!
     float interiorMask = step(0.99, min(alpha, min(sPlus.a, sMinus.a)));
     vec3 unpremultCenter = alpha > 0.001 ? (centerSample.rgb / alpha) : vec3(0.0);
@@ -251,11 +276,7 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 col = (hdr + bloom * uBloomStrength) * uExposure;
     col = acesFilm(col);
 
-    // Lively-Crossing & Akella Color Science: lift dark shadows with cool sky-blue/teal fill (never crushed black!)
-    // while keeping sunlit foliage & warm oak golden and breathable.
-    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col += vec3(0.010, 0.022, 0.036) * (1.0 - smoothstep(0.0, 0.44, luma));
-
+    // True Photographic Contrast: preserve deep natural bark, oak-pore & grass-thatch black levels without artificial blue fog lift!
     if (uCrtMode > 0.01) {
       float scan = sin(uv.y * uResolution.y * 1.15 + uTime * 3.0) * 0.5 + 0.5;
       col *= 1.0 - 0.07 * uCrtMode * scan;
@@ -473,122 +494,72 @@ const WOODLAND_SKY_VALLEY_GLSL = /* glsl */ `
     return s;
   }
 
-  // Shared Akella 12-Feather x Lively-Crossing Luminous Summer Sky, 3-Tone Cumulonimbus Clouds & Distant Valley!
+  uniform sampler2D tMeadowPano;
+  uniform float uHasPano;
+
+  // Real 360-Degree Poly Haven CC0 meadow_2 4K Photographic Summer Meadow Sky & Distant Treeline Panorama!
   vec3 evalLuminousSkyAndValley(vec3 rawDir, float time, float nightAmt, vec3 fogColor) {
     vec3 dir = normalize(rawDir);
     float y = dir.y;
     float az = atan(dir.z, dir.x);
 
-    // 1. Akella / Shinkai Royal Cobalt -> Vibrant Cerulean -> Warm Summer Horizon Mist (Linear RGB!)
-    vec3 dayZenith  = vec3(0.012, 0.078, 0.480); // #1048B8 cobalt
-    vec3 dayMid     = vec3(0.072, 0.285, 0.780); // #478FE8 summer azure
-    vec3 dayHorizon = vec3(0.420, 0.680, 0.920); // #A9D8F8 luminous sky haze
+    if (uHasPano > 0.5) {
+      float uP = fract(0.450 + atan(dir.x, -dir.z) / (2.0 * PI));
+      float vP = clamp(asin(clamp(y, -1.0, 1.0)) / PI + 0.5, 0.002, 0.998);
+      vec3 srgb = texture2D(tMeadowPano, vec2(uP, vP)).rgb;
+      vec3 dayPano = pow(max(srgb, vec3(0.0)), vec3(2.2));
+      float sLum = dot(dayPano, vec3(0.2126, 0.7152, 0.0722));
+      dayPano += dayPano * smoothstep(0.84, 0.995, sLum) * 1.45;
 
-    vec3 nightZenith  = vec3(0.004, 0.012, 0.048);
-    vec3 nightMid     = vec3(0.014, 0.042, 0.115);
-    vec3 nightHorizon = vec3(0.036, 0.088, 0.165);
-
-    vec3 zenith  = mix(dayZenith, nightZenith, nightAmt);
-    vec3 mid     = mix(dayMid, nightMid, nightAmt);
-    vec3 horizon = mix(dayHorizon, nightHorizon, nightAmt);
-
-    float upT = clamp(y, -0.02, 1.0);
-    vec3 sky = mix(horizon, mid, smoothstep(-0.01, 0.12, upT));
-    sky = mix(sky, zenith, smoothstep(0.11, 0.38, upT));
-
-    // Twinkling summer night stars when nightAmt > 0.2
-    if (nightAmt > 0.15 && y > 0.04) {
-      vec2 suv = vec2(az * 24.0, y * 46.0);
-      float st = hash21(floor(suv));
-      if (st > 0.986) {
-        float tw = 0.55 + 0.45 * sin(time * 2.6 + st * 90.0);
-        sky += vec3(0.65, 0.78, 1.0) * tw * nightAmt * smoothstep(0.04, 0.22, y);
+      if (nightAmt <= 0.001) {
+        return dayPano;
       }
-    }
 
-    // 2. Akella 3-Tone Painterly Cumulonimbus Cloud Banks billowing clearly through the canopy arches!
-    if (y > -0.02) {
-      vec2 cuv = vec2(az * 2.6 + time * 0.0055, (y + 0.03) * 5.4);
-      float nBase = fbmCloud(cuv);
-      float nDet  = fbmCloud(cuv * 2.4 - vec2(time * 0.004, 0.15));
-      float puff  = nBase * 0.70 + nDet * 0.30;
-      float heightEnv = smoothstep(-0.01, 0.045, y) * (1.0 - smoothstep(0.15, 0.36, y));
-      float density = puff * heightEnv * 1.62;
-
-      if (density > 0.35) {
-        float cloudAlpha = smoothstep(0.35, 0.44, density);
-        // 3 crisp painterly gouache value steps: royal periwinkle shade -> azure mid -> luminous sunlit cream crest!
-        vec3 cShade = mix(vec3(0.15, 0.36, 0.74), vec3(0.03, 0.07, 0.15), nightAmt);
-        vec3 cMid   = mix(vec3(0.56, 0.76, 0.96), vec3(0.08, 0.15, 0.26), nightAmt);
-        vec3 cLight = mix(vec3(1.04, 1.01, 0.96), vec3(0.22, 0.34, 0.50), nightAmt);
-
-        float litGrad = smoothstep(0.40, 0.60, puff + y * 0.42);
-        vec3 cCol = mix(cShade, cMid, smoothstep(0.18, 0.48, litGrad));
-        cCol = mix(cCol, cLight, smoothstep(0.50, 0.72, litGrad));
-        sky = mix(sky, cCol, cloudAlpha * 0.96);
+      // Physical Nocturnal Grading of Real Photographic Meadow Panorama:
+      //   - Sky dome shifts into deep starry midnight indigo + glowing silver moon
+      //   - Real photographed horizon willows, poplars & hedgerows darken into crisp moonlit silhouettes!
+      float skyness = smoothstep(-0.005, 0.035, y) * smoothstep(-0.04, 0.08, srgb.b - srgb.g * 0.90);
+      vec3 nightSkyDome = mix(
+        vec3(0.024, 0.052, 0.098),
+        vec3(0.004, 0.011, 0.034),
+        smoothstep(0.0, 0.42, max(0.0, y))
+      );
+      if (y > 0.04) {
+        vec2 suv = vec2(az * 28.0, y * 52.0);
+        float st = hash21(floor(suv));
+        if (st > 0.987) {
+          float tw = 0.55 + 0.45 * sin(time * 2.4 + st * 90.0);
+          nightSkyDome += vec3(0.70, 0.82, 1.0) * tw * smoothstep(0.04, 0.20, y) * 0.85;
+        }
       }
-    }
-
-    // 3. Breathing Radial Starburst Sun by Day + Serene Silver Woodland Moon & Lunar Halo by Night!
-    vec3 sunDir = normalize(vec3(-0.54, 0.48, -0.69));
-    float sunCos = max(0.0, dot(dir, sunDir));
-    float breath = 0.94 + 0.06 * sin(time * 1.3);
-    vec3 sunRight = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)));
-    vec3 sunUp = cross(sunRight, sunDir);
-    float rayAng = atan(dot(dir, sunUp), dot(dir, sunRight)) + time * 0.03;
-    float rays = pow(0.5 + 0.5 * cos(rayAng * 12.0), 6.0) * pow(sunCos, 16.0) * 0.35;
-    float core = smoothstep(0.9965, 0.9994, sunCos) * 1.6 + pow(sunCos, 9.0) * 0.42 * breath;
-    sky += vec3(1.0, 0.93, 0.75) * (core + rays) * (1.0 - nightAmt);
-
-    if (nightAmt > 0.05 && y > 0.02) {
-      vec3 moonDir = normalize(vec3(-0.46, 0.34, -0.82));
+      vec3 moonDir = normalize(vec3(0.7219, 0.36, -0.5237));
       float moonCos = max(0.0, dot(dir, moonDir));
       float moonDisc = smoothstep(0.99915, 0.99955, moonCos);
-      float moonHalo = pow(moonCos, 22.0) * 0.34 + pow(moonCos, 6.5) * 0.085;
-      sky += (vec3(0.86, 0.92, 1.02) * moonDisc * 1.35 + vec3(0.16, 0.30, 0.50) * moonHalo) * nightAmt;
+      float moonHalo = pow(moonCos, 24.0) * 0.30 + pow(moonCos, 6.5) * 0.075;
+      nightSkyDome += vec3(0.88, 0.93, 1.02) * moonDisc * 1.35 + vec3(0.14, 0.26, 0.44) * moonHalo;
+
+      vec3 nightSilhouette = dayPano * vec3(0.026, 0.048, 0.074);
+      vec3 nightPano = mix(nightSilhouette, nightSkyDome, skyness);
+      return mix(dayPano, nightPano, nightAmt);
     }
 
-    // 4. Layered Distant Alpine/Temperate Valley Hills & Serrated Conifer Pine Treeline Horizon!
-    float hill1 = 0.064 + 0.028 * sin(az * 3.0 + 0.8) + 0.015 * cos(az * 7.0 - 0.4);
-    float pineSpire = (
-      0.5 + 0.5 * sin(az * 68.0 + sin(az * 17.0) * 1.6)
-    ) * 0.0075 + (0.5 + 0.5 * cos(az * 124.0)) * 0.0042;
-    float hill2 = 0.025 + 0.018 * sin(az * 5.0 - 1.2) + 0.010 * sin(az * 13.0) + pineSpire;
-    if (y < hill1) {
-      vec3 farHillDay = vec3(0.15, 0.36, 0.46); // Cool aerial-haze teal mountain ridge
-      vec3 farHillNight = vec3(0.015, 0.038, 0.068);
-      float h1Mask = smoothstep(hill1, hill1 - 0.013, y);
-      sky = mix(sky, mix(farHillDay, farHillNight, nightAmt), h1Mask * 0.86);
+    // Instant <100ms pre-texture fallback matched to meadow_2 natural photographic tones
+    vec3 dayZenith  = vec3(0.055, 0.165, 0.440);
+    vec3 dayHorizon = vec3(0.380, 0.540, 0.720);
+    vec3 sky = mix(dayHorizon, dayZenith, smoothstep(0.0, 0.45, max(0.0, y)));
+    if (y < 0.02) {
+      vec3 gDay = vec3(0.125, 0.195, 0.052);
+      sky = mix(sky, gDay, smoothstep(0.02, -0.04, y));
     }
-    if (y < hill2) {
-      // Multi-layered distant pine & broadleaf forest foothills along the far lake bank
-      float treeBump = 0.5 + 0.5 * sin(az * 46.0 + sin(az * 11.0) * 2.0);
-      vec3 midWoodDay = mix(vec3(0.085, 0.245, 0.185), vec3(0.225, 0.455, 0.165), treeBump * 0.72);
-      vec3 midWoodNight = mix(vec3(0.009, 0.024, 0.038), vec3(0.016, 0.038, 0.056), treeBump * 0.5);
-      float h2Mask = smoothstep(hill2, hill2 - 0.007, y);
-      sky = mix(sky, mix(midWoodDay, midWoodNight, nightAmt), h2Mask * 0.95);
-    }
-
-    // 5. Lower Meadow Valley Continuation below horizon
-    if (y < 0.0) {
-      vec3 farMeadowDay = mix(vec3(0.20, 0.41, 0.15), fogColor, 0.44);
-      vec3 farMeadowNight = mix(vec3(0.010, 0.024, 0.034), fogColor, 0.58);
-      vec3 gCol = mix(farMeadowDay, farMeadowNight, nightAmt);
-      sky = mix(sky, gCol, smoothstep(0.0, -0.14, y));
-    }
-
-    // Soft lakeside morning/moonlit mist ribbon hugging the distant conifer shoreline
-    float mistBand = exp(-pow((y - 0.007) * 16.5, 2.0)) * mix(0.18, 0.24, nightAmt);
-    sky = mix(sky, fogColor, mistBand);
-    return sky;
+    return mix(sky, sky * vec3(0.04, 0.08, 0.14), nightAmt);
   }
 
-  // Comfort-Site Animated Wind-Drifting Dappled Tree-Canopy Leaf Gobo (1.0 = sunlit patch, 0.0 = cool leaf shade)
+  // Soft Rolling Cumulus Cloud-Shadow Drift across the Open Summer Meadow
   float evalCanopyGobo(vec2 worldXZ, float time) {
-    vec2 w1 = worldXZ * 0.95 + vec2(time * 0.11, -time * 0.08);
-    vec2 w2 = worldXZ * 2.15 - vec2(time * 0.16, time * 0.12);
-    float g = vnoise(w1) * 0.62 + vnoise(w2) * 0.38;
-    return smoothstep(0.36, 0.66, g);
+    vec2 w1 = worldXZ * 0.09 + vec2(time * 0.018, -time * 0.013);
+    vec2 w2 = worldXZ * 0.24 - vec2(time * 0.026, time * 0.019);
+    float g = vnoise(w1) * 0.68 + vnoise(w2) * 0.32;
+    return smoothstep(0.26, 0.74, g);
   }
 `;
 
@@ -653,154 +624,121 @@ const FOREST_GROUND_FRAG = /* glsl */ `
     vec3 bakedSrgb = texture2D(tBaked, vUv).rgb;
     vec3 bakedLin = pow(max(bakedSrgb, vec3(0.0)), vec3(2.2)) * uBakeTint;
 
-    // Isolate ONLY the horizontal clearing terrain sheet (y < -0.58, |normal.y| > 0.90)
-    // inside Static_Atlas_ForestGround_2K so standing mossy oak trunks & boulders preserve 100% of their bark & stone detail!
-    float terrainSheetMask = uIsTerrain
-      * smoothstep(0.88, 0.97, abs(vNormalW.y))
-      * (1.0 - smoothstep(-0.61, -0.53, vWorldPos.y));
-
     float rad = length(vWorldPos.xz);
+
+    // Robust normal Y: KHR_materials_unlit terrain primitives may omit vertex normals, so fall back to exact dFdx/dFdy geometric normal!
+    vec3 geoN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+    float normLen = dot(vNormalW, vNormalW);
+    float absNy = normLen > 0.10 ? abs(vNormalW.y / sqrt(normLen)) : abs(geoN.y);
+
+    // Isolate the rolling meadow terrain sheet across ALL heights (including +0.18m outer flank swells!),
+    // while keeping the central cedar deck (rad < 2.1) and the two rail-fence top rails (rad < 6.7, y > -0.52) 100% baked wood!
+    float fenceKeepMask = 1.0 - (1.0 - smoothstep(6.6, 7.2, rad)) * smoothstep(-0.56, -0.49, vWorldPos.y);
+    float terrainSheetMask = uIsTerrain
+      * smoothstep(0.75, 0.90, absNy)
+      * fenceKeepMask;
+
+    // Trim the outer polygon rim completely once 100% dissolved into meadow_2_4k.webp & beyond the 13.6m 3D grass carpet!
+    if (rad > 13.7 && terrainSheetMask > 0.5) {
+      discard;
+    }
+
     float outerMeadow = smoothstep(1.52, 2.35, rad) * terrainSheetMask;
 
-    // Transform outer ground into richly textured mossy clover, woodland humus & dappled meadow turf!
-    float patchN = vnoise(vWorldPos.xz * 0.75);
-    float cloverMicro = vnoise(vWorldPos.xz * 4.2) * 0.62 + vnoise(vWorldPos.xz * 13.5) * 0.38;
-    vec3 humusLoam   = vec3(0.082, 0.095, 0.058);
-    vec3 meadowShade = vec3(0.058, 0.188, 0.105);
-    vec3 meadowSun   = vec3(0.235, 0.470, 0.130);
+    // Photographic meadow under-thatch & earthy olive-ochre soil matched 1:1 to meadow_2!
+    float patchN = vnoise(vWorldPos.xz * 0.55);
+    float thatchMicro = vnoise(vWorldPos.xz * 4.5) * 0.60 + vnoise(vWorldPos.xz * 14.0) * 0.40;
+    vec3 humusLoam   = vec3(0.044, 0.048, 0.018);
+    vec3 meadowShade = vec3(0.072, 0.122, 0.032);
+    vec3 meadowSun   = vec3(0.175, 0.245, 0.064);
+    vec3 dryThatch   = vec3(0.215, 0.195, 0.082);
     float gobo = evalCanopyGobo(vWorldPos.xz, uTime);
-    vec3 liveMeadow = mix(meadowShade, meadowSun, clamp(gobo * 0.76 + patchN * 0.24 + (cloverMicro - 0.5) * 0.26, 0.0, 1.0));
-    liveMeadow = mix(humusLoam, liveMeadow, smoothstep(0.24, 0.62, cloverMicro + patchN * 0.22));
-    liveMeadow = mix(liveMeadow, liveMeadow * vec3(0.12, 0.20, 0.28), uNight);
+    vec3 liveMeadow = mix(meadowShade, meadowSun, clamp(gobo * 0.72 + patchN * 0.28, 0.0, 1.0));
+    liveMeadow = mix(liveMeadow, dryThatch, smoothstep(0.58, 0.88, patchN * 0.65 + thatchMicro * 0.35) * 0.42);
+    liveMeadow = mix(humusLoam, liveMeadow, smoothstep(0.18, 0.58, thatchMicro + patchN * 0.22));
+    liveMeadow = mix(liveMeadow, liveMeadow * vec3(0.05, 0.09, 0.14), uNight);
 
-    // Animate Comfort-Site wind-drifting leaf-gobo sunlight across the honey-oak desk, deck & rocks,
-    // and illuminate them with a warm golden-amber vintage sage desk-lamp pool at night!
-    float deckDapple = mix(0.84, 1.18, gobo);
-    vec3 litDeckAndRocks = bakedLin * mix(deckDapple, 1.0, uNight * 0.82);
+    // Subtle cloud-shadow modulation across open sunny pasture, plus warm vintage sage desk-lamp pool at night!
+    float deckDapple = mix(0.92, 1.06, gobo);
+    vec3 litDeckAndRocks = bakedLin * mix(deckDapple, 1.0, uNight * 0.85);
     vec3 lampPos = vec3(0.63, 0.44, -0.43);
     float dLamp = length(vWorldPos - lampPos);
     float lampGlow = uNight * 1.18 / (1.0 + dLamp * dLamp * 2.4);
     litDeckAndRocks += bakedLin * vec3(1.58, 0.94, 0.44) * lampGlow;
 
-    vec3 col = mix(litDeckAndRocks, mix(litDeckAndRocks * 0.55 + liveMeadow * 0.65, liveMeadow, 0.72), outerMeadow);
+    vec3 col = mix(litDeckAndRocks, mix(litDeckAndRocks * 0.38 + liveMeadow * 0.68, liveMeadow, 0.82), outerMeadow);
 
     float distCam = length(vWorldPos - cameraPosition);
-    float fogF = 1.0 - exp(-pow(distCam * 0.021, 2.0));
-    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.62));
+    float fogF = 1.0 - exp(-pow(distCam * 0.0085, 2.0));
+    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.38));
 
     vec3 rayDir = normalize(vWorldPos - cameraPosition);
     vec3 backdropCol = evalLuminousSkyAndValley(rayDir, uTime, uNight, uFogColor);
 
-    float edgeBlend = smoothstep(10.8, 14.4, rad) * terrainSheetMask;
+    float edgeBlend = smoothstep(7.2, 11.2, rad) * terrainSheetMask;
     col = mix(col, backdropCol, edgeBlend);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-// Akella 12-Feather Sparkling Sun-Glitter Woodland Lake / Stream Vista Shader!
-const WATER_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  void main() {
-    vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const WATER_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uNight;
-  uniform vec3 uFogColor;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-
-  float hash21w(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-  }
-
-  float vnoisew(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21w(i), hash21w(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21w(i + vec2(0.0, 1.0)), hash21w(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  void main() {
-    // Organic meandering lake shoreline mask so water nestles naturally into the sunlit meadow!
-    vec2 c = (vUv - vec2(0.5)) * 2.0;
-    float shoreNoise = (vnoisew(vWorldPos.xz * 0.42) - 0.5) * 0.24;
-    float bankAlpha = smoothstep(1.0, 0.36, length(c) + shoreNoise);
-    if (bankAlpha < 0.01) discard;
-
-    // Akella royal-cerulean water body + sky reflection + shallow emerald pebble shelf & mirrored tree-line near front bank!
-    vec3 deepWater   = mix(vec3(0.026, 0.168, 0.485), vec3(0.008, 0.026, 0.068), uNight);
-    vec3 reflSky     = mix(vec3(0.245, 0.548, 0.885), vec3(0.030, 0.075, 0.145), uNight);
-    vec3 shallowJade = mix(vec3(0.095, 0.345, 0.285), vec3(0.012, 0.042, 0.055), uNight);
-    vec3 canopyRefl  = mix(vec3(0.048, 0.205, 0.165), vec3(0.008, 0.028, 0.038), uNight);
-    vec3 col = mix(deepWater, reflSky, smoothstep(0.0, 1.0, vUv.y) * 0.74);
-    float treeSilhouette = smoothstep(0.32, 0.75, vnoisew(vec2(vWorldPos.x * 0.48, vWorldPos.z * 0.22 + uTime * 0.04)));
-    col = mix(col, canopyRefl, (1.0 - smoothstep(0.08, 0.52, bankAlpha)) * treeSilhouette * 0.58);
-    col = mix(shallowJade, col, smoothstep(0.04, 0.46, bankAlpha));
-
-    // Gentle lapping shoreline foam ribbon along the grassy pebble bank
-    float lapWave = sin(bankAlpha * 46.0 - uTime * 2.1 + shoreNoise * 12.0) * 0.5 + 0.5;
-    float shoreFoam = (1.0 - smoothstep(0.02, 0.18, bankAlpha)) * smoothstep(0.72, 0.95, lapWave);
-    col += mix(vec3(0.62, 0.80, 0.88), vec3(0.10, 0.20, 0.30), uNight) * shoreFoam * 0.42;
-
-    // Organic wind-rippled wave highlights (non-repeating FBM-warped ripples instead of uniform stripes!)
-    float warp1 = vnoisew(vec2(vWorldPos.x * 0.52 + uTime * 0.18, vWorldPos.z * 1.35 - uTime * 0.32));
-    float warp2 = vnoisew(vec2(vWorldPos.x * 1.25 - uTime * 0.24, vWorldPos.z * 2.90 + uTime * 0.40));
-    float ripple = sin(vWorldPos.z * 5.2 + warp1 * 5.4 + warp2 * 2.6 - uTime * 1.9) * 0.5 + 0.5;
-    float rippleEnv = smoothstep(0.42, 0.78, warp1 * 0.6 + warp2 * 0.4);
-    float dash = smoothstep(0.80, 0.96, ripple) * rippleEnv;
-    col += mix(vec3(0.46, 0.72, 0.98), vec3(0.08, 0.18, 0.30), uNight) * dash * 0.38;
-
-    // High-intensity sparkling sun-glitter dancing across the sun corridor!
-    float sunCorridor = exp(-pow((vWorldPos.x + 1.8) * 0.18, 2.0));
-    vec2 cell = floor(vec2(vWorldPos.x * 6.8 + warp1 * 1.4, vWorldPos.z * 10.5 + uTime * 2.1));
-    float sp = hash21w(cell);
-    float twinkle = smoothstep(0.925, 0.994, sp * (0.66 + 0.34 * sin(uTime * 6.2 + sp * 42.0)));
-    col += mix(vec3(1.50, 1.42, 1.12), vec3(0.35, 0.55, 0.80), uNight) * twinkle * sunCorridor;
-
-    float dist = length(vWorldPos - cameraPosition);
-    float fogF = 1.0 - exp(-pow(dist * 0.024, 2.0));
-    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.68));
-
-    gl_FragColor = vec4(col, bankAlpha * 0.92);
-  }
-`;
-
-// Lively-Crossing GPU-Instanced Wind-Rippling Meadow Grass Shader (4,800 Curved Blades in 1 Draw Call!)
+// Photorealistic 234,000-Blade V-Keeled PBR Anisotropic Wind-Wave Meadow Grass Engine (`Chartogne-Taillet` x `meadow_2`)!
 const GRASS_VERT = /* glsl */ `
+  attribute float aBladeSeed;
   uniform float uTime;
+  uniform sampler2D tWindNoise;
   varying float vHeightFrac;
+  varying float vCrossU;
   varying vec3 vWorldPos;
-  varying float vSeed;
+  varying vec3 vNormalW;
+  varying float vClumpSeed;
+  varying float vBladeSeed;
+  varying float vWindLean;
 
   void main() {
+    vCrossU = uv.x;
     vHeightFrac = clamp(uv.y, 0.0, 1.0);
+    vBladeSeed = aBladeSeed;
+
     vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-    vSeed = fract(sin(dot(instOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
+    vClumpSeed = fract(sin(dot(instOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
 
+    // Smooth outer-rim height & width taper so 3D pasture turf melts invisibly into meadow_2_4k.webp tall meadow horizon!
+    float horizonTaper = 1.0 - smoothstep(9.4, 13.4, length(instOrigin.xz));
+    float widthVanish = smoothstep(0.01, 0.22, horizonTaper);
+
+    // Distance anti-aliasing width boost closes mid-ground gaps & eliminates sub-pixel shimmer at 4..13m!
+    float distCam = length(instOrigin.xyz - cameraPosition);
+    float widthBoost = (1.0 + smoothstep(4.2, 13.5, distCam) * 1.45) * widthVanish;
     vec3 pos = position;
-    // Travelling wind-gust wave bending upper blade quadratically while pinning root at y=0
-    float gust = sin(instOrigin.x * 0.85 + instOrigin.z * 0.65 - uTime * 2.15)
-               + 0.45 * cos(instOrigin.x * 1.9 - instOrigin.z * 1.4 - uTime * 3.1 + vSeed * 6.28);
-    float bend = vHeightFrac * vHeightFrac;
-    vec4 wp = instanceMatrix * vec4(pos, 1.0);
-    wp.x += gust * 0.055 * bend;
-    wp.z += gust * 0.032 * bend;
-    wp.y -= abs(gust) * 0.012 * bend;
+    pos.x *= mix(widthVanish, widthBoost, 0.72);
+    pos.z *= mix(widthVanish, widthBoost, 0.72);
+    pos.y *= horizonTaper;
 
+    vec4 wp = instanceMatrix * vec4(pos, 1.0);
+    vec3 nW = normalize(mat3(instanceMatrix) * normal);
+
+    // Coherent Multi-Octave Advected Perlin Wind Billows rolling across the summer meadow!
+    vec2 windDir = normalize(vec2(0.80, -0.60));
+    float macroWave = texture2D(tWindNoise, instOrigin.xz * 0.048 - windDir * uTime * 0.095).r;
+    float midGust   = texture2D(tWindNoise, instOrigin.xz * 0.135 - windDir * uTime * 0.185 + vec2(0.37, 0.19)).r;
+    float flutter   = sin(uTime * 3.4 + instOrigin.x * 3.3 + instOrigin.z * 3.9 + aBladeSeed * 17.0) * 0.07;
+
+    float gust = (macroWave - 0.36) * 0.78 + (midGust - 0.42) * 0.48 + flutter;
+    float tallStalkFlex = mix(1.0, 1.32, smoothstep(0.78, 0.96, aBladeSeed));
+    float bendProfile = pow(max(1e-4, vHeightFrac), 1.68);
+    float leanDist = gust * 0.148 * tallStalkFlex * bendProfile * horizonTaper;
+
+    wp.x += windDir.x * leanDist;
+    wp.z += windDir.y * leanDist;
+    // Length-preserving vertical arc drop when blades bend in wind gusts
+    wp.y -= abs(leanDist) * 0.38 * vHeightFrac;
+
+    // Tilt surface normal toward sky along the wind-bent blade arc so wave crests catch real specular sun & sky sheen!
+    nW = normalize(nW + vec3(-windDir.x * gust * 0.35, abs(gust) * 0.55 * vHeightFrac, -windDir.y * gust * 0.35));
+
+    vWindLean = clamp(gust * 0.8 + 0.35, 0.0, 1.0);
     vWorldPos = wp.xyz;
+    vNormalW = nW;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -809,83 +747,102 @@ const GRASS_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uNight;
   uniform vec3 uFogColor;
+  uniform sampler2D tWindNoise;
   varying float vHeightFrac;
+  varying float vCrossU;
   varying vec3 vWorldPos;
-  varying float vSeed;
-
-  float hash21g(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-  }
-  float vnoiseg(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21g(i), hash21g(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21g(i + vec2(0.0, 1.0)), hash21g(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
+  varying vec3 vNormalW;
+  varying float vClumpSeed;
+  varying float vBladeSeed;
+  varying float vWindLean;
 
   void main() {
-    // Lively-Crossing gouache grass gradient: cool teal-emerald root -> rich meadow mid -> warm chartreuse sunlit tip!
-    vec3 rootCol = vec3(0.042, 0.145, 0.092);
-    vec3 midCol  = vec3(0.140, 0.380, 0.110);
-    vec3 tipCol  = mix(vec3(0.360, 0.640, 0.150), vec3(0.480, 0.720, 0.190), vSeed);
+    // Clamp MSAA centroid-extrapolated varyings strictly > 0 so pow() NEVER emits NaN in ANGLE D3D11!
+    float hFrac = clamp(vHeightFrac, 1e-4, 1.0);
+    float crossU = clamp(vCrossU, 0.0, 1.0);
 
-    vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.52, vHeightFrac));
-    col = mix(col, tipCol, smoothstep(0.45, 1.0, vHeightFrac));
+    // Macro pasture patch variation (fresh olive ryegrass swales vs sun-bleached golden wheat/dry-straw streaks in meadow_2!)
+    float macroPatch = texture2D(tWindNoise, vWorldPos.xz * 0.065).r;
+    float subPatch   = texture2D(tWindNoise, vWorldPos.xz * 0.22 + vec2(0.41, 0.17)).r;
+    float dryStrawMask = smoothstep(0.62, 0.90, vBladeSeed * 0.70 + macroPatch * 0.44) * 0.92;
+    float lushCloverMask = smoothstep(0.62, 0.88, (1.0 - vBladeSeed) * 0.55 + (1.0 - subPatch) * 0.55);
 
-    // Scrolling Comfort-Site dappled canopy & cloud light across the meadow!
-    float dapple = smoothstep(
-      0.34,
-      0.68,
-      vnoiseg(vWorldPos.xz * 0.95 + vec2(uTime * 0.11, -uTime * 0.08))
-    );
-    col *= mix(0.62, 1.24, dapple);
+    // 1. Authentic meadow_2 Botanical Pigments (Linear RGB — natural olive-chlorophyll & warm straw thatch, ZERO cartoon neon!)
+    vec3 thatchRoot = vec3(0.030, 0.034, 0.012);
+    vec3 oliveMid   = mix(vec3(0.066, 0.134, 0.028), vec3(0.094, 0.165, 0.037), vClumpSeed);
+    vec3 oliveTip   = mix(vec3(0.164, 0.252, 0.056), vec3(0.220, 0.308, 0.075), vClumpSeed);
 
-    // Serene moonlit teal-blue shift in Night Mode
-    vec3 nightGrass = col * vec3(0.11, 0.22, 0.32);
-    col = mix(col, nightGrass, uNight);
+    vec3 lushMid    = vec3(0.046, 0.108, 0.025);
+    vec3 lushTip    = vec3(0.122, 0.210, 0.046);
+
+    vec3 strawMid   = vec3(0.188, 0.164, 0.064);
+    vec3 strawTip   = vec3(0.375, 0.322, 0.138);
+
+    vec3 midPigment = mix(oliveMid, lushMid, lushCloverMask * 0.55);
+    vec3 tipPigment = mix(oliveTip, lushTip, lushCloverMask * 0.55);
+    midPigment = mix(midPigment, strawMid, dryStrawMask);
+    tipPigment = mix(tipPigment, strawTip, dryStrawMask);
+
+    vec3 albedo = mix(thatchRoot, midPigment, smoothstep(0.0, 0.38, hFrac));
+    albedo = mix(albedo, tipPigment, smoothstep(0.32, 1.0, hFrac));
+
+    // Golden summer seed-panicle / wheat-ear tip accent on taller overarching meadow stalks (vBladeSeed > 0.80)
+    float panicleMask = smoothstep(0.80, 0.92, vBladeSeed) * smoothstep(0.68, 0.94, hFrac);
+    albedo = mix(albedo, vec3(0.415, 0.358, 0.158), panicleMask * 0.68);
+
+    // Subtle central blade rib shading across width vCrossU
+    float rib = 1.0 - abs(crossU - 0.5) * 2.0;
+    albedo *= 0.90 + 0.14 * rib;
+
+    // 2. Real PBR Cuticle Lighting aligned 1:1 with meadow_2 afternoon sun (+0.7219, +0.4523, -0.5237)!
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 N = length(vNormalW) > 1e-4 ? normalize(vNormalW) : vec3(0.0, 1.0, 0.0);
+    if (dot(N, V) < 0.0) N = -N;
+    vec3 L = normalize(vec3(0.7219, 0.4523, -0.5237));
+
+    float rootAo = mix(0.22, 1.0, smoothstep(0.0, 0.64, hFrac));
+    // Soft contact AO tucking grass neatly against the weathered cedar timber deck border
+    float deckBox = max(abs(vWorldPos.x + 0.08) - 1.66, abs(vWorldPos.z - 0.32) - 1.15);
+    float deckContactAo = mix(0.56, 1.0, smoothstep(0.0, 0.42, deckBox));
+    float ao = rootAo * deckContactAo;
+
+    float cloudDrift = texture2D(tWindNoise, vWorldPos.xz * 0.025 + vec2(uTime * 0.006, -uTime * 0.004)).r;
+    float sunVis = mix(0.74, 1.10, smoothstep(0.26, 0.74, cloudDrift));
+
+    float ndl = clamp(dot(N, L) * 0.62 + 0.38, 0.0, 1.0);
+    vec3 sunRad = vec3(1.52, 1.44, 1.24) * ndl * sunVis;
+    vec3 skyAmb = mix(vec3(0.18, 0.24, 0.14), vec3(0.28, 0.42, 0.58), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+
+    // Warm Backlit Chlorophyll Subsurface Scattering (SSS) when looking toward the afternoon sun!
+    float backSun = pow(max(1e-4, dot(V, -L)), 2.8) * pow(hFrac, 1.15) * sunVis;
+    vec3 sssRad = albedo * vec3(1.45, 1.55, 0.52) * backSun;
+
+    // Waxy Cuticle Anisotropic Specular Sun Glint + Grazing Sky Fresnel across rolling wind waves!
+    vec3 H = normalize(L + V + vec3(0.0, 1e-4, 0.0));
+    float spec = pow(max(1e-4, dot(N, H)), 24.0) * pow(hFrac, 1.35) * (0.30 + 0.70 * vWindLean) * sunVis;
+    float fresnel = pow(max(1e-4, 1.0 - clamp(dot(N, V), 0.0, 1.0)), 3.4) * pow(hFrac, 1.2);
+    vec3 cuticleSheen = vec3(0.24, 0.23, 0.17) * spec + vec3(0.032, 0.056, 0.088) * fresnel;
+
+    vec3 dayCol = (albedo * (sunRad + skyAmb) + sssRad + cuticleSheen) * ao;
+
+    // 3. Moonlit Nocturnal Pasture + Warm Right-Desk Sage Lamp Illumination Pool at Night!
+    vec3 moonL = normalize(vec3(0.7219, 0.36, -0.5237));
+    float moonNdl = clamp(dot(N, moonL) * 0.55 + 0.45, 0.0, 1.0);
+    vec3 moonH = normalize(moonL + V + vec3(0.0, 1e-4, 0.0));
+    float moonSpec = pow(max(1e-4, dot(N, moonH)), 20.0) * pow(hFrac, 1.3) * 0.055;
+    vec3 nightCol = (albedo * vec3(0.055, 0.105, 0.165) * moonNdl + vec3(0.014, 0.028, 0.048) * moonSpec) * ao;
+
+    float dLamp = length(vWorldPos - vec3(0.63, 0.44, -0.43));
+    float lampPool = 0.95 / (1.0 + dLamp * dLamp * 1.45);
+    nightCol += albedo * vec3(1.68, 0.98, 0.42) * lampPool * mix(0.45, 1.0, hFrac);
+
+    vec3 col = mix(dayCol, nightCol, uNight);
 
     float dist = length(vWorldPos - cameraPosition);
-    float fogF = 1.0 - exp(-pow(dist * 0.024, 2.0));
-    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.65));
+    float fogF = 1.0 - exp(-pow(dist * 0.0085, 2.0));
+    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.38));
 
     gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-const SUNBEAM_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  void main() {
-    vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - wp.xyz);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const SUNBEAM_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uNight;
-  uniform float uOpacity;
-  varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  void main() {
-    float edgeX = smoothstep(0.03, 0.34, vUv.x) * smoothstep(0.97, 0.66, vUv.x);
-    float fadeY = smoothstep(0.02, 0.22, vUv.y) * smoothstep(0.98, 0.70, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.25);
-    float leafGaps = 0.76 + 0.24 * sin(vUv.x * 15.0 + sin(uTime * 0.55) * 1.3 + vUv.y * 4.0);
-    float facing = smoothstep(0.20, 0.68, abs(dot(normalize(vNormalW), normalize(vViewDir))));
-    float alpha = clamp(edgeX * fadeY * leafGaps * facing * uOpacity * (1.0 - uNight * 0.78), 0.0, 1.0);
-    vec3 beamCol = mix(vec3(1.0, 0.96, 0.78), vec3(0.36, 0.58, 0.75), uNight);
-    gl_FragColor = vec4(beamCol, alpha);
   }
 `;
 
@@ -1946,25 +1903,6 @@ interface FoliageSwayItem {
   phase: number;
 }
 
-interface ButterflyActor {
-  root: THREE.Group;
-  wingL: THREE.Mesh;
-  wingR: THREE.Mesh;
-  center: THREE.Vector3;
-  rx: number;
-  rz: number;
-  speed: number;
-  phase: number;
-}
-
-interface HeronActor {
-  root: THREE.Group;
-  wingL: THREE.Mesh;
-  wingR: THREE.Mesh;
-  basePos: THREE.Vector3;
-  phase: number;
-}
-
 export class WildernessStage {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.06, 220);
@@ -2023,8 +1961,10 @@ export class WildernessStage {
 
   private skyMat!: THREE.ShaderMaterial;
   private bakedShaderMats: THREE.ShaderMaterial[] = [];
-  private waterMat!: THREE.ShaderMaterial;
   private grassMat!: THREE.ShaderMaterial;
+  private meadowPanoTex: THREE.Texture | null = null;
+  private meadowPanoReady = false;
+  private sharedPerlinTex!: THREE.Texture;
   private coffeeSteamMat: THREE.ShaderMaterial | null = null;
   private lcdHolePunchMat: THREE.ShaderMaterial | null = null;
   private lcdHolePunchMesh: THREE.Mesh | null = null;
@@ -2033,13 +1973,10 @@ export class WildernessStage {
 
   private bakedMats: THREE.MeshBasicMaterial[] = [];
   private foliageStdMats: THREE.MeshStandardMaterial[] = [];
-  private flowerBasicMats: { mat: THREE.MeshBasicMaterial; dayHex: number; nightHex: number }[] = [];
   private foliageSwayNodes: FoliageSwayItem[] = [];
   private foliageInstMeshes: THREE.InstancedMesh[] = [];
   private foliageWindTimeUniform = { value: 0 };
   private foliageNightUniform = { value: 0 };
-  private butterflies: ButterflyActor[] = [];
-  private herons: HeronActor[] = [];
   private chairSeatObj: THREE.Object3D | null = null;
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
@@ -2091,15 +2028,14 @@ export class WildernessStage {
   private _onPointerUpBound?: (e: PointerEvent) => void;
   private _onWheelBound?: (e: WheelEvent) => void;
 
-  private sunbeamMats: THREE.ShaderMaterial[] = [];
   private dustPoints!: THREE.Points;
   private dustMat!: THREE.ShaderMaterial;
   private envMapRT: THREE.WebGLRenderTarget | null = null;
 
-  // Akella #6F9BE4 luminous summer sky-mist haze by day -> serene moonlit indigo at night!
-  private readonly dayFogLinear = new THREE.Color().setRGB(0.32, 0.56, 0.84);
-  private readonly nightFogLinear = new THREE.Color().setRGB(0.018, 0.044, 0.085);
-  private readonly curFogLinear = new THREE.Color().setRGB(0.32, 0.56, 0.84);
+  // Neutral photographic afternoon horizon haze matched to `meadow_2` -> serene moonlit indigo at night!
+  private readonly dayFogLinear = new THREE.Color().setRGB(0.42, 0.56, 0.72);
+  private readonly nightFogLinear = new THREE.Color().setRGB(0.014, 0.034, 0.068);
+  private readonly curFogLinear = new THREE.Color().setRGB(0.42, 0.56, 0.72);
   private readonly nightSunColor = new THREE.Color(0x6e9bc4);
   private readonly nightFireflyColor = new THREE.Color(0xc8ff68);
   private readonly workColor = new THREE.Color();
@@ -2155,14 +2091,21 @@ export class WildernessStage {
     this.composer = new WoodlandPostComposer(maxSamples);
 
     this.scene.background = this.curFogLinear.clone();
-    this.woodlandFog = new THREE.FogExp2(0x78aee6, 0.018);
+    this.woodlandFog = new THREE.FogExp2(0x9ab8d4, 0.0068);
     this.woodlandFog.color.copy(this.dayFogLinear);
     this.scene.fog = this.woodlandFog;
+
+    const fallbackNoise = this._regTex(
+      new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1),
+    );
+    fallbackNoise.wrapS = THREE.RepeatWrapping;
+    fallbackNoise.wrapT = THREE.RepeatWrapping;
+    fallbackNoise.needsUpdate = true;
+    this.sharedPerlinTex = fallbackNoise;
 
     this._buildLighting();
     this._buildLuminousSkyAndGlitterLake();
     this._buildInstancedWindMeadowAndFlowers();
-    this._buildButterfliesAndAkellaHerons();
     this._buildRecessedLcdGlassAndSteam();
     this._buildSwitchLabKeyboard();
     this._buildDynamicMouseCableAndListeners();
@@ -2223,28 +2166,28 @@ export class WildernessStage {
   }
 
   private _buildLighting(): void {
-    // High-key Lively-Crossing lighting: cool sky-blue canopy bounce above, warm chartreuse meadow bounce below!
-    this.hemiLight = new THREE.HemisphereLight(0xdff0ff, 0x5d8c44, 1.85);
+    // Natural photographic open-meadow daylight aligned 1:1 to Poly Haven `meadow_2` afternoon sun (+7.22, +4.52, -5.24)!
+    this.hemiLight = new THREE.HemisphereLight(0xdceeff, 0x526b32, 1.55);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5dc, 2.95);
-    this.sunLight.position.set(-5.6, 6.4, -5.2);
+    this.sunLight = new THREE.DirectionalLight(0xfff7e6, 2.85);
+    this.sunLight.position.set(7.22, 4.52, -5.24);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1536, 1536);
     this.sunLight.shadow.camera.near = 0.5;
-    this.sunLight.shadow.camera.far = 18.0;
-    this.sunLight.shadow.camera.left = -1.95;
-    this.sunLight.shadow.camera.right = 1.95;
-    this.sunLight.shadow.camera.top = 1.85;
-    this.sunLight.shadow.camera.bottom = -1.85;
+    this.sunLight.shadow.camera.far = 20.0;
+    this.sunLight.shadow.camera.left = -2.15;
+    this.sunLight.shadow.camera.right = 2.15;
+    this.sunLight.shadow.camera.top = 1.95;
+    this.sunLight.shadow.camera.bottom = -1.95;
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.018;
     this.sunLight.shadow.radius = 2.0;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.fillDirLight = new THREE.DirectionalLight(0xc2e0ff, 1.35);
-    this.fillDirLight.position.set(4.5, 4.2, 5.2);
+    this.fillDirLight = new THREE.DirectionalLight(0xc8e0f8, 1.05);
+    this.fillDirLight.position.set(-4.8, 3.8, 5.2);
     this.scene.add(this.fillDirLight);
 
     this.deskLampLight = new THREE.PointLight(0xffb25e, 0.04, 5.5, 1.6);
@@ -2262,6 +2205,8 @@ export class WildernessStage {
         vertexShader: SKY_DOME_VERT,
         fragmentShader: SKY_DOME_FRAG,
         uniforms: {
+          tMeadowPano: { value: this.sharedPerlinTex },
+          uHasPano: { value: 0.0 },
           uTime: { value: 0 },
           uNight: { value: 0 },
           uFogColor: { value: this.curFogLinear.clone() },
@@ -2272,74 +2217,105 @@ export class WildernessStage {
       }),
     );
     const skyDome = new THREE.Mesh(
-      this._regGeo(new THREE.SphereGeometry(95, 48, 32)),
+      this._regGeo(new THREE.SphereGeometry(95, 56, 36)),
       this.skyMat,
     );
     skyDome.renderOrder = -100;
     this.scene.add(skyDome);
 
-    // Akella Sparkling Sun-Glitter Woodland Lake / Stream nestled in the sunlit valley behind the glade!
-    this.waterMat = this._regMat(
-      new THREE.ShaderMaterial({
-        vertexShader: WATER_VERT,
-        fragmentShader: WATER_FRAG,
-        uniforms: {
-          uTime: { value: 0 },
-          uNight: { value: 0 },
-          uFogColor: { value: this.curFogLinear.clone() },
-        },
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.CustomBlending,
-        blendEquation: THREE.AddEquation,
-        blendSrc: THREE.SrcAlphaFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        blendSrcAlpha: THREE.ZeroFactor,
-        blendDstAlpha: THREE.OneFactor,
-      }),
-    );
-    const lakeGeo = this._regGeo(new THREE.PlaneGeometry(38, 13, 1, 1));
-    lakeGeo.rotateX(-Math.PI * 0.5);
-    const lakeMesh = new THREE.Mesh(lakeGeo, this.waterMat);
-    lakeMesh.position.set(0.5, -0.775, -13.2);
-    this.scene.add(lakeMesh);
+    if (typeof window !== "undefined") {
+      const texLoader = new THREE.TextureLoader();
+      const panoTex = this._regTex(
+        texLoader.load("/assets/wilderness/meadow_2_4k.webp?v=full2", (loaded) => {
+          loaded.minFilter = THREE.LinearMipmapLinearFilter;
+          loaded.magFilter = THREE.LinearFilter;
+          loaded.anisotropy = 8;
+          loaded.needsUpdate = true;
+          this.meadowPanoTex = loaded;
+          this.meadowPanoReady = true;
+          this.skyMat.uniforms.tMeadowPano.value = loaded;
+          this.skyMat.uniforms.uHasPano.value = 1.0;
+          for (const bMat of this.bakedShaderMats) {
+            bMat.uniforms.tMeadowPano.value = loaded;
+            bMat.uniforms.uHasPano.value = 1.0;
+          }
+          // Refresh PMREM environment map once so 3D PBR reflections match the 4K photographic meadow!
+          if (this.envMapRT) {
+            this.envMapRT.dispose();
+            this.envMapRT = null;
+          }
+        }),
+      );
+      this.meadowPanoTex = panoTex;
+    }
   }
 
   private _buildInstancedWindMeadowAndFlowers(): void {
-    // 7,400 3-Blade Splayed Curved Meadow & Shoreline Reed Tufts (= 22,200 Blades in 1 Single Draw Call!)
+    // 26,000 9-Blade Natural V-Keeled Two-Tier Meadow Tussocks (= 234,000 Fine 3D PBR Grass Blades & Seed Stalks in 1 Single Draw Call!)
     const segs = 3;
-    const w0 = 0.021;
-    const hBlade = 0.195;
+    const w0 = 0.0068; // Natural 13.6mm fescue/ryegrass base width tapering smoothly to 1.3mm tip
+    const hBlade = 0.255;
     const pos: number[] = [];
+    const norms: number[] = [];
     const uvs: number[] = [];
+    const bSeeds: number[] = [];
     const idx: number[] = [];
 
-    const bladeAngles = [0, 2.08, -2.08];
-    const bladeTilts = [0.036, 0.046, 0.042];
-    const bladeHeights = [1.0, 0.88, 0.94];
+    const bladeSpecs: {
+      yaw: number;
+      arch: number;
+      hMul: number;
+      wMul: number;
+      offR: number;
+      offAng: number;
+      bSeed: number;
+    }[] = [
+      { yaw: 0.14,  arch: 0.090, hMul: 1.04, wMul: 1.05, offR: 0.010, offAng: 0.20, bSeed: 0.22 },
+      { yaw: 0.92,  arch: 0.120, hMul: 0.84, wMul: 1.12, offR: 0.056, offAng: 0.85, bSeed: 0.46 },
+      { yaw: 1.68,  arch: 0.105, hMul: 1.52, wMul: 0.68, offR: 0.044, offAng: 1.55, bSeed: 0.87 }, // Tall overarching golden oat/fescue stalk
+      { yaw: 2.42,  arch: 0.135, hMul: 0.68, wMul: 1.14, offR: 0.088, offAng: 2.25, bSeed: 0.14 },
+      { yaw: 3.12,  arch: 0.112, hMul: 0.98, wMul: 1.02, offR: 0.068, offAng: 2.95, bSeed: 0.58 },
+      { yaw: -2.38, arch: 0.142, hMul: 0.60, wMul: 1.16, offR: 0.096, offAng: 3.65, bSeed: 0.33 },
+      { yaw: -1.64, arch: 0.118, hMul: 1.16, wMul: 0.96, offR: 0.074, offAng: 4.35, bSeed: 0.72 },
+      { yaw: -0.92, arch: 0.125, hMul: 1.72, wMul: 0.64, offR: 0.052, offAng: 5.05, bSeed: 0.95 }, // Tall sunlit summer seed-head stalk
+      { yaw: -0.26, arch: 0.128, hMul: 0.78, wMul: 1.08, offR: 0.082, offAng: 5.75, bSeed: 0.41 },
+    ];
 
-    for (let bIdx = 0; bIdx < 3; bIdx++) {
-      const yaw = bladeAngles[bIdx];
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const arch = bladeTilts[bIdx];
-      const hMul = bladeHeights[bIdx];
-      const offX = sinY * 0.016;
-      const offZ = cosY * 0.016;
+    for (let bIdx = 0; bIdx < bladeSpecs.length; bIdx++) {
+      const sp = bladeSpecs[bIdx];
+      const cosY = Math.cos(sp.yaw);
+      const sinY = Math.sin(sp.yaw);
+      const offX = Math.cos(sp.offAng) * sp.offR;
+      const offZ = Math.sin(sp.offAng) * sp.offR;
       const vBase = bIdx * (segs + 1) * 2;
 
       for (let s = 0; s <= segs; s++) {
         const t = s / segs;
-        const w = w0 * (1.0 - t * 0.86);
-        const y = t * hBlade * hMul;
-        const fwd = t * t * arch;
-        const lx0 = -w * cosY + fwd * sinY + offX;
-        const lz0 = w * sinY + fwd * cosY + offZ;
-        const lx1 = w * cosY + fwd * sinY + offX;
-        const lz1 = -w * sinY + fwd * cosY + offZ;
+        const w = w0 * sp.wMul * Math.pow(1.0 - t * 0.90, 0.74);
+        const y = t * hBlade * sp.hMul - t * t * sp.arch * 0.22;
+        const fwd = Math.pow(t, 1.55) * sp.arch;
+        const keel = w * 0.26; // Subtle V-keel central crease for 3D cylindrical rib shading
+
+        const lx0 = -w * cosY + (fwd - keel) * sinY + offX;
+        const lz0 =  w * sinY + (fwd - keel) * cosY + offZ;
+        const lx1 =  w * cosY + (fwd - keel) * sinY + offX;
+        const lz1 = -w * sinY + (fwd - keel) * cosY + offZ;
         pos.push(lx0, y, lz0, lx1, y, lz1);
+
+        // Smooth curved blade normal with +-32 deg lateral V-keel spread across width!
+        const slope = 1.55 * Math.pow(Math.max(0.01, t), 0.55) * sp.arch / Math.max(0.08, hBlade * sp.hMul);
+        const ny = Math.min(0.95, 0.36 + slope * 1.4);
+        const nf = -0.82;
+        const nl0x = -0.52 * cosY + nf * sinY;
+        const nl0z =  0.52 * sinY + nf * cosY;
+        const nl1x =  0.52 * cosY + nf * sinY;
+        const nl1z = -0.52 * sinY + nf * cosY;
+        const l0 = Math.hypot(nl0x, ny, nl0z);
+        const l1 = Math.hypot(nl1x, ny, nl1z);
+        norms.push(nl0x / l0, ny / l0, nl0z / l0, nl1x / l1, ny / l1, nl1z / l1);
+
         uvs.push(0, t, 1, t);
+        bSeeds.push(sp.bSeed, sp.bSeed);
         if (s < segs) {
           const b = vBase + s * 2;
           idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -2348,9 +2324,10 @@ export class WildernessStage {
     }
     const bladeGeo = this._regGeo(new THREE.BufferGeometry());
     bladeGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    bladeGeo.setAttribute("normal", new THREE.Float32BufferAttribute(norms, 3));
     bladeGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    bladeGeo.setAttribute("aBladeSeed", new THREE.Float32BufferAttribute(bSeeds, 1));
     bladeGeo.setIndex(idx);
-    bladeGeo.computeVertexNormals();
 
     this.grassMat = this._regMat(
       new THREE.ShaderMaterial({
@@ -2360,15 +2337,15 @@ export class WildernessStage {
           uTime: { value: 0 },
           uNight: { value: 0 },
           uFogColor: { value: this.curFogLinear.clone() },
+          tWindNoise: { value: this.sharedPerlinTex },
         },
         side: THREE.DoubleSide,
       }),
     );
 
-    const MEADOW_TUFTS = 7160;
-    const SHORE_REEDS = 240;
-    const COUNT = MEADOW_TUFTS + SHORE_REEDS;
+    const COUNT = 26000;
     const grassInst = new THREE.InstancedMesh(bladeGeo, this.grassMat, COUNT);
+    grassInst.frustumCulled = false;
     const dummy = new THREE.Object3D();
 
     let placed = 0;
@@ -2378,189 +2355,58 @@ export class WildernessStage {
       return (seed - 1) / 2147483646;
     };
 
-    while (placed < MEADOW_TUFTS) {
+    // Exact match to Blender's `forest_terrain_z(x, y)` (remember `y_bl = -z_three`!)
+    const evalMeadowFloorY = (gx: number, gz: number): number => {
+      const yBl = -gz;
+      const dx = (gx + 0.10) / 1.78;
+      const dy = (yBl + 0.32) / 1.48;
+      const rDeck = Math.max(Math.abs(dx), Math.abs(dy));
+      let tRim = Math.min(1, Math.max(0, (rDeck - 0.92) / 1.15));
+      tRim = tRim * tRim * (3 - 2 * tRim);
+      const rad = Math.hypot(gx, yBl);
+      const microSwells =
+        0.068 * Math.sin(gx * 0.42 + 0.4) * Math.cos(yBl * 0.38 - 0.3) +
+        0.034 * Math.sin(gx * 1.15 - yBl * 0.95);
+      const flankRise =
+        0.18 *
+        Math.pow(Math.min(1, Math.max(0, (Math.abs(gx) - 4.2) / 6.5)), 1.3) *
+        (1.0 - 0.55 * Math.min(1, Math.max(0, (rad - 11.5) / 5.5)));
+      const outerLevel =
+        -0.05 * Math.pow(Math.min(1, Math.max(0, (rad - 11.0) / 6.0)), 1.3);
+      return -0.784 + tRim * (0.026 + microSwells) + flankRise + outerLevel;
+    };
+
+    while (placed < COUNT) {
       const ang = rand() * Math.PI * 2;
-      const r = 1.48 + Math.pow(rand(), 0.64) * 8.45;
-      const gx = Math.cos(ang) * r - 0.1;
-      const gz = Math.sin(ang) * r + 0.25;
-      // Leave clean breathing room around the weathered cedar timber deck & lounge chair apron!
-      if (gx > -1.78 && gx < 1.62 && gz > -0.92 && gz < 1.56) {
+      // High near-field density around the timber deck tapering smoothly into the 13.6m horizon dissolve!
+      const r = 1.24 + Math.pow(rand(), 0.84) * 12.4;
+      const gx = Math.cos(ang) * r - 0.08;
+      const gz = Math.sin(ang) * r + 0.28;
+      // Keep the weathered cedar timber deck planks clean (`X in [-1.64, 1.48], Z in [-0.78, 1.44]`)
+      if (gx > -1.64 && gx < 1.48 && gz > -0.78 && gz < 1.44) {
         continue;
       }
-      const distEdge = Math.hypot(gx + 0.1, gz - 0.25);
-      const microSwell =
-        0.055 * Math.sin(gx * 0.55 + 0.4) * Math.cos(-gz * 0.48 - 0.3);
-      const flankKnoll =
-        0.26 *
-        Math.pow(Math.min(1, Math.max(0, (Math.abs(gx) - 3.6) / 5.2)), 1.35) *
-        (1.0 - 0.45 * Math.min(1, Math.max(0, (-gz - 6.5) / 5.0)));
-      const lakeSlope =
-        -0.22 * Math.pow(Math.min(1, Math.max(0, (-gz - 5.4) / 5.6)), 1.35);
-      const baseY = -0.774 + microSwell + flankKnoll + lakeSlope - Math.max(0, distEdge - 9.5) * 0.032;
+      // Subtle low-cut worn country footpath winding gently back-right toward `meadow_2`'s photographed dirt track!
+      const pathDist = Math.abs(gx - (1.85 + (-gz - 1.2) * 0.24));
+      const onPath = gz < -1.0 && gz > -11.5 && pathDist < 0.38;
+
+      const baseY = evalMeadowFloorY(gx, gz) - 0.008;
       dummy.position.set(gx, baseY, gz);
       dummy.rotation.set(
-        (rand() - 0.5) * 0.18,
+        (rand() - 0.5) * 0.12,
         rand() * Math.PI * 2,
-        (rand() - 0.5) * 0.18,
+        (rand() - 0.5) * 0.12,
       );
-      const sc = 0.72 + rand() * 0.74;
-      dummy.scale.set(sc, sc * (0.84 + rand() * 0.48), sc);
-      dummy.updateMatrix();
-      grassInst.setMatrixAt(placed, dummy.matrix);
-      placed++;
-    }
-
-    // Tall swaying lakeside sedge & shoreline reed clusters along the front lake bank (`z = -5.4 .. -7.5m`)!
-    while (placed < COUNT) {
-      const rx = (rand() - 0.5) * 12.6;
-      const rz = -5.45 - rand() * 2.15;
-      const distEdge = Math.hypot(rx + 0.1, rz - 0.25);
-      const baseY = -0.785 - Math.max(0, distEdge - 6.6) * 0.045;
-      dummy.position.set(rx, baseY, rz);
-      dummy.rotation.set(
-        (rand() - 0.5) * 0.14,
-        rand() * Math.PI * 2,
-        (rand() - 0.5) * 0.14,
-      );
-      const wSc = 0.88 + rand() * 0.45;
-      const hSc = 1.95 + rand() * 1.15;
-      dummy.scale.set(wSc, hSc, wSc);
+      const tussockWave = 0.86 + 0.34 * Math.sin(gx * 1.25 + gz * 1.05);
+      const sc = (0.84 + rand() * 0.56) * (onPath ? 0.45 : 1.0);
+      const hVar = (0.80 + rand() * 0.62) * tussockWave * (onPath ? 0.44 : 1.0);
+      dummy.scale.set(sc, sc * hVar, sc);
       dummy.updateMatrix();
       grassInst.setMatrixAt(placed, dummy.matrix);
       placed++;
     }
     grassInst.instanceMatrix.needsUpdate = true;
     this.scene.add(grassInst);
-
-    // 300 3D Crossed-Blossom Woodland Wildflowers (Chamomile White, Golden Buttercup & Periwinkle Forget-Me-Not)!
-    const p1 = new THREE.CircleGeometry(0.028, 7);
-    p1.rotateX(-Math.PI * 0.36);
-    const p2 = new THREE.CircleGeometry(0.024, 7);
-    p2.rotateX(-Math.PI * 0.24);
-    p2.rotateY(Math.PI * 0.52);
-    p2.translate(0.008, 0.012, 0.006);
-    const blossomGeo = this._regGeo(mergeGeometries([p1, p2], false)!);
-    p1.dispose();
-    p2.dispose();
-
-    const flowerMatWhite = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xfffbed, side: THREE.DoubleSide, fog: true }),
-    );
-    const flowerMatGold = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xffd646, side: THREE.DoubleSide, fog: true }),
-    );
-    const flowerMatBlue = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0x9ec4ff, side: THREE.DoubleSide, fog: true }),
-    );
-    this.flowerBasicMats.push(
-      { mat: flowerMatWhite, dayHex: 0xfffbed, nightHex: 0x263848 },
-      { mat: flowerMatGold, dayHex: 0xffd646, nightHex: 0x2e3626 },
-      { mat: flowerMatBlue, dayHex: 0x9ec4ff, nightHex: 0x1c324a },
-    );
-    const whiteFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatWhite, 130);
-    const goldFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatGold, 95);
-    const blueFlowers = new THREE.InstancedMesh(blossomGeo, flowerMatBlue, 75);
-
-    for (let i = 0; i < 300; i++) {
-      const ang = rand() * Math.PI * 2;
-      const r = 1.58 + rand() * 5.2;
-      const fx = Math.cos(ang) * r - 0.1;
-      const fz = Math.sin(ang) * r + 0.25;
-      if (fx > -1.65 && fx < 1.50 && fz > -0.85 && fz < 1.45) {
-        dummy.scale.setScalar(0.001);
-      } else {
-        dummy.position.set(fx, -0.58 + rand() * 0.10, fz);
-        dummy.rotation.set((rand() - 0.5) * 0.28, rand() * 6.28, (rand() - 0.5) * 0.28);
-        dummy.scale.setScalar(0.85 + rand() * 0.72);
-      }
-      dummy.updateMatrix();
-      if (i < 130) whiteFlowers.setMatrixAt(i, dummy.matrix);
-      else if (i < 225) goldFlowers.setMatrixAt(i - 130, dummy.matrix);
-      else blueFlowers.setMatrixAt(i - 225, dummy.matrix);
-    }
-    whiteFlowers.instanceMatrix.needsUpdate = true;
-    goldFlowers.instanceMatrix.needsUpdate = true;
-    blueFlowers.instanceMatrix.needsUpdate = true;
-    this.scene.add(whiteFlowers, goldFlowers, blueFlowers);
-  }
-
-  private _buildButterfliesAndAkellaHerons(): void {
-    // 1. Comfort-Site Homage: 5 Fluttering 3D Woodland Butterflies (Swallowtail Gold & Sky Morpho)
-    const wingGeoL = this._regGeo(new THREE.PlaneGeometry(0.036, 0.046));
-    wingGeoL.translate(-0.018, 0, 0);
-    wingGeoL.rotateX(-Math.PI * 0.5);
-
-    const wingGeoR = this._regGeo(new THREE.PlaneGeometry(0.036, 0.046));
-    wingGeoR.translate(0.018, 0, 0);
-    wingGeoR.rotateX(-Math.PI * 0.5);
-
-    const bColors = [0xffe066, 0x8ad8ff, 0xffb36b, 0xfff4b8, 0x9ce8ff];
-    const bCenters = [
-      new THREE.Vector3(-1.45, 0.18, 0.65),
-      new THREE.Vector3(1.38, 0.24, 0.55),
-      new THREE.Vector3(-0.85, 0.62, -1.15),
-      new THREE.Vector3(1.15, 0.52, -1.35),
-      new THREE.Vector3(0.25, 0.85, 1.05),
-    ];
-
-    bCenters.forEach((ctr, idx) => {
-      const mat = this._regMat(
-        new THREE.MeshBasicMaterial({
-          color: bColors[idx],
-          side: THREE.DoubleSide,
-        }),
-      );
-      const root = new THREE.Group();
-      const wingL = new THREE.Mesh(wingGeoL, mat);
-      const wingR = new THREE.Mesh(wingGeoR, mat);
-      root.add(wingL, wingR);
-      root.position.copy(ctr);
-      this.scene.add(root);
-      this.butterflies.push({
-        root,
-        wingL,
-        wingR,
-        center: ctr,
-        rx: 0.35 + (idx % 3) * 0.16,
-        rz: 0.30 + (idx % 2) * 0.18,
-        speed: 0.55 + idx * 0.09,
-        phase: idx * 1.7,
-      });
-    });
-
-    // 2. Akella 12-Feather Homage: 3 Graceful White Herons gliding high across the Cobalt Sky & Cloud Bank!
-    const heronWingL = this._regGeo(new THREE.BufferGeometry());
-    heronWingL.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute([0, 0, 0.14, -0.52, 0.04, -0.06, 0, 0, -0.14], 3),
-    );
-    heronWingL.computeVertexNormals();
-
-    const heronWingR = this._regGeo(new THREE.BufferGeometry());
-    heronWingR.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute([0, 0, 0.14, 0, 0, -0.14, 0.52, 0.04, -0.06], 3),
-    );
-    heronWingR.computeVertexNormals();
-
-    const heronMat = this._regMat(
-      new THREE.MeshBasicMaterial({ color: 0xf7f5ec, side: THREE.DoubleSide, fog: false }),
-    );
-    const heronSpecs = [
-      new THREE.Vector3(-9.5, 8.8, -26.0),
-      new THREE.Vector3(-7.8, 9.4, -27.5),
-      new THREE.Vector3(-11.2, 8.3, -28.5),
-    ];
-    heronSpecs.forEach((hp, idx) => {
-      const root = new THREE.Group();
-      const wL = new THREE.Mesh(heronWingL, heronMat);
-      const wR = new THREE.Mesh(heronWingR, heronMat);
-      root.add(wL, wR);
-      root.position.copy(hp);
-      root.rotation.y = 0.45;
-      this.scene.add(root);
-      this.herons.push({ root, wingL: wL, wingR: wR, basePos: hp.clone(), phase: idx * 1.4 });
-    });
   }
 
   private _buildSwitchLabKeyboard(): void {
@@ -3034,10 +2880,22 @@ export class WildernessStage {
     if (typeof window !== "undefined") {
       const texLoader = new THREE.TextureLoader();
       const perlinTex = this._regTex(
-        texLoader.load("/assets/wilderness/monitor/perlin.png"),
+        texLoader.load("/assets/wilderness/monitor/perlin.png", (pt) => {
+          pt.wrapS = THREE.RepeatWrapping;
+          pt.wrapT = THREE.RepeatWrapping;
+          pt.needsUpdate = true;
+          this.sharedPerlinTex = pt;
+          if (this.grassMat) {
+            this.grassMat.uniforms.tWindNoise.value = pt;
+          }
+        }),
       );
       perlinTex.wrapS = THREE.RepeatWrapping;
       perlinTex.wrapT = THREE.RepeatWrapping;
+      this.sharedPerlinTex = perlinTex;
+      if (this.grassMat) {
+        this.grassMat.uniforms.tWindNoise.value = perlinTex;
+      }
 
       this.coffeeSteamMat = this._regMat(
         new THREE.ShaderMaterial({
@@ -3151,6 +3009,9 @@ export class WildernessStage {
               const oldBm = mesh.material as THREE.MeshBasicMaterial;
               const bakedTex = oldBm.map!;
               bakedTex.colorSpace = THREE.NoColorSpace;
+              if (!mesh.geometry.attributes.normal) {
+                mesh.geometry.computeVertexNormals();
+              }
               const isTerrain =
                 nm.includes("ClearingTerrain") || nm.includes("ForestGround");
               const cacheKey = `${oldBm.name || bakedTex.uuid}::${isTerrain ? "terrain" : "prop"}`;
@@ -3163,6 +3024,8 @@ export class WildernessStage {
                     side: THREE.DoubleSide,
                     uniforms: {
                       tBaked: { value: bakedTex },
+                      tMeadowPano: { value: this.meadowPanoTex ?? this.sharedPerlinTex },
+                      uHasPano: { value: this.meadowPanoReady ? 1.0 : 0.0 },
                       uBakeTint: { value: new THREE.Color(0xffffff) },
                       uTime: { value: 0 },
                       uNight: { value: this.nightBlend },
@@ -3199,6 +3062,8 @@ export class WildernessStage {
                     mLow.includes("twigs") ||
                     mLow.includes("celandine") ||
                     mLow.includes("flower") ||
+                    mLow.includes("dandelion") ||
+                    mLow.includes("weed") ||
                     mLow.includes("shrub") ||
                     mLow.includes("fern") ||
                     mLow.includes("grass");
@@ -3207,17 +3072,17 @@ export class WildernessStage {
                     (sm as unknown as { transmission: number }).transmission = 0;
                   }
                   if (isAlphaFoliage) {
-                    // Natural temperate woodland foliage: rich sunlit jade-olive by day, moonlit pine-indigo at night!
+                    // Photographic `meadow_2` olive-sage botanical foliage tint (ZERO saturated neon green!)
                     sm.alphaTest = 0.36;
                     sm.transparent = false;
                     sm.depthWrite = true;
                     sm.side = THREE.DoubleSide;
-                    sm.roughness = 0.62;
+                    sm.roughness = 0.66;
                     sm.metalness = 0.0;
-                    sm.color.setRGB(1.06, 1.12, 0.94);
-                    sm.emissive.setRGB(0.014, 0.038, 0.025);
+                    sm.color.setRGB(0.94, 0.96, 0.84);
+                    sm.emissive.setRGB(0.008, 0.018, 0.008);
                     sm.emissiveIntensity = 1.0;
-                    sm.envMapIntensity = 0.42;
+                    sm.envMapIntensity = 0.38;
                     if (!this.foliageStdMats.includes(sm)) {
                       this.foliageStdMats.push(sm);
                     }
@@ -3408,7 +3273,14 @@ export class WildernessStage {
               };
               buckets.set(key, bucket);
             }
-            bucket.matrices.push(m.matrixWorld.clone());
+            const instMat = m.matrixWorld.clone();
+            if (
+              fRoot.name.startsWith("Foliage_Dandelion") ||
+              fRoot.name.startsWith("Foliage_Celandine")
+            ) {
+              instMat.scale(new THREE.Vector3(1.30, 1.46, 1.30));
+            }
+            bucket.matrices.push(instMat);
             bucket.sourceMeshes.push(m);
             bucket.ownerRoots.add(fRoot);
           });
@@ -3502,9 +3374,9 @@ export class WildernessStage {
                         `
                         #include <emissivemap_fragment>
                         vec3 folViewDir = normalize(cameraPosition - vFolWorldPos);
-                        vec3 folSunDir = normalize(vec3(-0.54, 0.48, -0.69));
-                        float folBackSun = pow(max(0.0, dot(folViewDir, -folSunDir)), 2.5) * smoothstep(0.14, 0.86, folCrownH);
-                        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.36, 0.44, 0.12) * folBackSun * (1.0 - uFoliageNight);
+                        vec3 folSunDir = normalize(vec3(0.7219, 0.4523, -0.5237));
+                        float folBackSun = pow(max(0.0, dot(folViewDir, -folSunDir)), 2.5) * smoothstep(0.10, 0.85, folCrownH);
+                        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.32, 0.38, 0.10) * folBackSun * (1.0 - uFoliageNight);
                         float dSageLamp = length(vFolWorldPos - vec3(0.63, 0.44, -0.43));
                         float sageLampPool = uFoliageNight * 0.72 / (1.0 + dSageLamp * dSageLamp * 1.55);
                         float moonCrownRim = uFoliageNight * smoothstep(0.32, 0.96, folCrownH) * 0.032;
@@ -3570,42 +3442,7 @@ export class WildernessStage {
   }
 
   private _buildCanopySunbeamsAndPollen(): void {
-    const beamConfigs = [
-      { pos: [-1.15, 0.98, -0.55], rot: [-0.46, 0.58, -0.36], size: [1.45, 2.75], op: 0.062 },
-      { pos: [-0.30, 0.92, -0.38], rot: [-0.44, 0.62, -0.32], size: [1.22, 2.55], op: 0.052 },
-      { pos: [0.58, 0.95, -0.62], rot: [-0.48, 0.54, -0.35], size: [1.10, 2.40], op: 0.044 },
-    ];
-    for (const cfg of beamConfigs) {
-      const sMat = this._regMat(
-        new THREE.ShaderMaterial({
-          vertexShader: SUNBEAM_VERT,
-          fragmentShader: SUNBEAM_FRAG,
-          uniforms: {
-            uTime: { value: 0 },
-            uNight: { value: 0 },
-            uOpacity: { value: cfg.op },
-          },
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.CustomBlending,
-          blendEquation: THREE.AddEquation,
-          blendSrc: THREE.SrcAlphaFactor,
-          blendDst: THREE.OneFactor,
-          blendSrcAlpha: THREE.ZeroFactor,
-          blendDstAlpha: THREE.OneFactor,
-          side: THREE.DoubleSide,
-        }),
-      );
-      const sMesh = new THREE.Mesh(
-        this._regGeo(new THREE.PlaneGeometry(cfg.size[0], cfg.size[1], 1, 1)),
-        sMat,
-      );
-      sMesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
-      sMesh.rotation.set(cfg.rot[0], cfg.rot[1], cfg.rot[2]);
-      this.scene.add(sMesh);
-      this.sunbeamMats.push(sMat);
-    }
-
+    // Photographic open-meadow golden pollen motes by day -> glowing fireflies at night (no artificial additive sunbeam fog quads!)
     const count = 96;
     const dustPositions = new Float32Array(count * 3);
     const dustSeeds = new Float32Array(count);
@@ -3659,16 +3496,12 @@ export class WildernessStage {
       .copy(this.dayFogLinear)
       .lerp(this.nightFogLinear, this.nightBlend);
     this.woodlandFog.color.copy(this.curFogLinear);
-    this.woodlandFog.density = THREE.MathUtils.lerp(0.016, 0.028, this.nightBlend);
+    this.woodlandFog.density = THREE.MathUtils.lerp(0.0068, 0.018, this.nightBlend);
     this.scene.background = this.curFogLinear;
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.82, 0.24, this.nightBlend);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.78, 0.22, this.nightBlend);
 
     if (this.skyMat) {
       (this.skyMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
-    }
-    if (this.waterMat) {
-      (this.waterMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
-      this.waterMat.uniforms.uNight.value = this.nightBlend;
     }
     if (this.grassMat) {
       (this.grassMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
@@ -3683,26 +3516,17 @@ export class WildernessStage {
     this.foliageNightUniform.value = this.nightBlend;
     for (const fm of this.foliageStdMats) {
       fm.color.setRGB(
-        THREE.MathUtils.lerp(1.06, 0.38, this.nightBlend),
-        THREE.MathUtils.lerp(1.12, 0.52, this.nightBlend),
-        THREE.MathUtils.lerp(0.94, 0.68, this.nightBlend),
+        THREE.MathUtils.lerp(0.94, 0.34, this.nightBlend),
+        THREE.MathUtils.lerp(0.96, 0.46, this.nightBlend),
+        THREE.MathUtils.lerp(0.84, 0.62, this.nightBlend),
       );
       fm.emissive.setRGB(
-        THREE.MathUtils.lerp(0.014, 0.0018, this.nightBlend),
-        THREE.MathUtils.lerp(0.038, 0.0048, this.nightBlend),
-        THREE.MathUtils.lerp(0.025, 0.0085, this.nightBlend),
+        THREE.MathUtils.lerp(0.008, 0.0015, this.nightBlend),
+        THREE.MathUtils.lerp(0.018, 0.0040, this.nightBlend),
+        THREE.MathUtils.lerp(0.008, 0.0075, this.nightBlend),
       );
-      fm.envMapIntensity = THREE.MathUtils.lerp(0.42, 0.16, this.nightBlend);
+      fm.envMapIntensity = THREE.MathUtils.lerp(0.38, 0.14, this.nightBlend);
     }
-    for (const fl of this.flowerBasicMats) {
-      this.workColor.setHex(fl.dayHex).lerp(new THREE.Color(fl.nightHex), this.nightBlend);
-      fl.mat.color.copy(this.workColor);
-    }
-
-    // Hide daytime butterflies & herons softly as night fireflies awaken!
-    const dayVis = this.nightBlend < 0.65;
-    for (const bf of this.butterflies) bf.root.visible = dayVis;
-    for (const hr of this.herons) hr.root.visible = dayVis;
 
     if (this.dustMat) {
       this.workColor.setHex(0xfff6c8).lerp(this.nightFireflyColor, this.nightBlend);
@@ -4158,14 +3982,9 @@ export class WildernessStage {
 
     this.skyMat.uniforms.uTime.value = time;
     this.skyMat.uniforms.uNight.value = this.nightBlend;
-    this.waterMat.uniforms.uTime.value = time;
     this.grassMat.uniforms.uTime.value = time;
     for (const shMat of this.bakedShaderMats) {
       shMat.uniforms.uTime.value = time;
-    }
-    for (const sm of this.sunbeamMats) {
-      sm.uniforms.uTime.value = time;
-      sm.uniforms.uNight.value = this.nightBlend;
     }
     if (this.coffeeSteamMat) {
       this.coffeeSteamMat.uniforms.uTime.value = time;
@@ -4207,38 +4026,6 @@ export class WildernessStage {
         const w2 = Math.cos(time * (fn.freq * 0.78) + fn.phase * 1.3) * fn.amp * 0.65;
         fn.obj.rotation.x = fn.rx + w1;
         fn.obj.rotation.z = fn.rz + w2;
-      }
-
-      // Fluttering Comfort-Site 3D Butterflies along figure-8 meadow paths!
-      for (let i = 0; i < this.butterflies.length; i++) {
-        const bf = this.butterflies[i];
-        const bt = time * bf.speed + bf.phase;
-        const nx = bf.center.x + Math.sin(bt) * bf.rx;
-        const nz = bf.center.z + Math.sin(bt * 2.0) * bf.rz * 0.65;
-        const ny = bf.center.y + Math.sin(bt * 3.1) * 0.08;
-        const dx = nx - bf.root.position.x;
-        const dz = nz - bf.root.position.z;
-        bf.root.position.set(nx, ny, nz);
-        if (Math.abs(dx) + Math.abs(dz) > 0.0001) {
-          bf.root.rotation.y = Math.atan2(dx, dz);
-        }
-        const flap = Math.sin(time * 13.5 + bf.phase) * 0.85;
-        bf.wingL.rotation.z = flap;
-        bf.wingR.rotation.z = -flap;
-      }
-
-      // Akella 12-Feather White Herons banking across the upper-left cobalt sky!
-      for (let i = 0; i < this.herons.length; i++) {
-        const hr = this.herons[i];
-        const glide = ((time * 0.85 + i * 5.0) % 28.0) - 14.0;
-        hr.root.position.set(
-          hr.basePos.x + glide * 0.95,
-          hr.basePos.y + Math.sin(time * 1.6 + hr.phase) * 0.22,
-          hr.basePos.z - glide * 0.25,
-        );
-        const beat = Math.sin(time * 3.4 + hr.phase) * 0.42;
-        hr.wingL.rotation.z = beat;
-        hr.wingR.rotation.z = -beat;
       }
 
       if (this.chairSeatObj) {

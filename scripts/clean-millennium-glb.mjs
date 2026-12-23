@@ -164,7 +164,9 @@ for (const mat of gltf.materials || []) {
       mLow.includes("flower") ||
       mLow.includes("grass") ||
       mLow.includes("fern") ||
-      mLow.includes("shrub"))
+      mLow.includes("shrub") ||
+      mLow.includes("dandelion") ||
+      mLow.includes("weed"))
   ) {
     mat.alphaMode = "MASK";
     mat.alphaCutoff = 0.36;

@@ -145,9 +145,9 @@ moss_wave = (
     + np.sin((fgu + fgv) * TAU * 3.0) * 0.30
     + np.cos((fgu * 4.0 - fgv * 3.0) * TAU) * 0.25
 )
-loam_rgb = (0.20 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.62) * np.array([0.72, 0.66, 0.48], dtype=np.float32)
-meadow_rgb = (0.18 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.68) * np.array([0.44, 0.78, 0.36], dtype=np.float32)
-moss_blend = np.clip(0.62 + moss_wave * 0.38, 0.15, 0.94)[..., None]
+loam_rgb = (0.16 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.56) * np.array([0.62, 0.58, 0.36], dtype=np.float32)
+meadow_rgb = (0.15 + np.clip(fg_arr[..., :3], 0.0, 1.0) * 0.60) * np.array([0.48, 0.62, 0.26], dtype=np.float32)
+moss_blend = np.clip(0.60 + moss_wave * 0.36, 0.16, 0.92)[..., None]
 rich_forest_floor = np.concatenate([loam_rgb * (1.0 - moss_blend) + meadow_rgb * moss_blend, np.ones((1024, 1024, 1), dtype=np.float32)], axis=-1)
 img_forest_diff = save_np_image("forest_humus_moss_1k", rich_forest_floor)
 img_forest_rough = load_img(os.path.join(ph_root, r"forest_ground_04\forest_ground_04_rough_1k.jpg"), non_color=True, max_res=512)
@@ -533,28 +533,28 @@ def forest_terrain_z(x, y):
     dx = (x + 0.10) / 1.78
     dy = (y + 0.32) / 1.48
     r_deck = max(abs(dx), abs(dy))
-    t_rim = np.clip((r_deck - 0.92) / 1.05, 0.0, 1.0)
+    t_rim = np.clip((r_deck - 0.92) / 1.15, 0.0, 1.0)
     t_rim = t_rim * t_rim * (3.0 - 2.0 * t_rim)
     rad = sqrt(x * x + y * y)
+    # Gentle photorealistic countryside meadow swells (`meadow_2` pasture micro-topography!)
     micro_swells = (
-        0.072 * sin(x * 0.55 + 0.4) * cos(y * 0.48 - 0.3)
-        + 0.038 * sin(x * 1.35 - y * 1.05)
+        0.068 * sin(x * 0.42 + 0.4) * cos(y * 0.38 - 0.3)
+        + 0.034 * sin(x * 1.15 - y * 0.95)
     )
-    # Gentle mossy flanking forest knolls on outer left/right ridges (`|x| > 3.8m`) framing the central lake vista corridor!
-    flank_knoll = 0.28 * (np.clip((abs(x) - 3.6) / 5.2, 0.0, 1.0) ** 1.35) * (1.0 - 0.45 * np.clip((y - 6.5) / 5.0, 0.0, 1.0))
-    lake_slope = -0.24 * (np.clip((y - 5.4) / 5.6, 0.0, 1.0) ** 1.35) - 0.12 * (np.clip((rad - 9.5) / 5.5, 0.0, 1.0) ** 1.4)
-    return (FLOOR_Z - 0.044) + float(t_rim * (0.032 + micro_swells) + flank_knoll + lake_slope)
+    flank_rise = 0.18 * (np.clip((abs(x) - 4.2) / 6.5, 0.0, 1.0) ** 1.3) * (1.0 - 0.55 * np.clip((rad - 11.5) / 5.5, 0.0, 1.0))
+    outer_level = -0.05 * (np.clip((rad - 11.0) / 6.0, 0.0, 1.0) ** 1.3)
+    return (FLOOR_Z - 0.044) + float(t_rim * (0.026 + micro_swells) + flank_rise + outer_level)
 
-# A) 30m x 30m Rolling Woodland Glade Terrain (Cycles-baked canopy AO + live dappled leaf gobo in Three.js!)
+# A) 34m x 34m Open Rolling Summer Meadow Terrain (Cycles-baked under `meadow_2_2k.hdr`!)
 mat_forest_soil = make_gltf_pbr_mat(
     "Mat_ForestGroundSoil",
-    roughness=0.88,
+    roughness=0.92,
     diff_img=img_forest_diff,
     rough_img=img_forest_rough,
 )
 bm_ter = bmesh.new()
-N_GRID = 80
-TER_SIZE = 30.0
+N_GRID = 84
+TER_SIZE = 34.0
 uv_ter = bm_ter.loops.layers.uv.new("OrigUV")
 grid_verts = [[None] * (N_GRID + 1) for _ in range(N_GRID + 1)]
 for iy in range(N_GRID + 1):
@@ -662,8 +662,8 @@ def build_rail_fence_segment(prefix, post_xy_list):
                     group=cedar_objs,
                 )
 
-build_rail_fence_segment("LeftOverlookFence", [(-4.35, 3.35), (-3.15, 4.15), (-1.92, 4.68), (-0.75, 4.95)])
-build_rail_fence_segment("RightOverlookFence", [(1.25, 4.88), (2.52, 4.42), (3.78, 3.68)])
+build_rail_fence_segment("LeftOverlookFence", [(-5.45, 4.45), (-4.15, 5.25), (-2.75, 5.75)])
+build_rail_fence_segment("RightOverlookFence", [(2.35, 5.65), (3.75, 5.05), (5.05, 4.25)])
 
 bpy.ops.object.select_all(action="DESELECT")
 for co in cedar_objs:
@@ -697,19 +697,15 @@ master_log.data.update()
 master_log.name = "Master_MossyTrunk"
 master_log.location = (0, 0, -50.0)
 
-# Spawn grounded mossy fallen nurse logs (`Foliage_MossyLog_*` batched into 1 GPU InstancedMesh draw call — ZERO mid-air logs!)
+# Spawn 2 subtle weathered pasture logs nestled deep in tall outer meadow grass (`ZERO` close clutter!)
 log_instances_spec = [
-    # Right-side mossy fallen log nestled among ferns & boulders (`x=2.78, y_bl=1.45`)
-    ("Foliage_MossyLog_0", 2.78, 1.45, forest_terrain_z(2.78, 1.45) + 0.19, 3.05, (4, -5, -52)),
-    # Left meadow mossy nurse-log nestled in ferns & celandine wildflowers
-    ("Foliage_MossyLog_1", -2.85, 2.75, forest_terrain_z(-2.85, 2.75) + 0.16, 2.45, (-3, 4, 38)),
-    # Outer lakeside mossy driftwood log along the left overlook bank
-    ("Foliage_MossyLog_2", -4.45, 5.15, forest_terrain_z(-4.45, 5.15) + 0.17, 2.75, (2, -3, 18)),
+    ("Foliage_MossyLog_0", 3.55, 2.05, forest_terrain_z(3.55, 2.05) + 0.14, 2.55, (3, -4, -48)),
+    ("Foliage_MossyLog_1", -4.15, 3.95, forest_terrain_z(-4.15, 3.95) + 0.13, 2.35, (-2, 3, 34)),
 ]
 for nm_l, lx, ly, lz, lsc, lrot in log_instances_spec:
     spawn_linked_instance(master_log, nm_l, lx, ly, lz, lsc, rot_deg=lrot)
 
-# C) Photoscanned Mossy & Craggy Forest Boulders (`rock_moss_set_01` + `boulder_01` — crisp 1K Moss & Stone Normal + Roughness!)
+# C) Photoscanned Sun-Warmed Meadow Fieldstones (`rock_moss_set_01` + `boulder_01`, nestled deep into tall pasture turf!)
 rock1_all = import_gltf_meshes(os.path.join(ph_root, r"rock_moss_set_01\rock_moss_set_01_1k.gltf"), max_faces_per_mesh=1600)
 boulder_hero = import_gltf_meshes(os.path.join(ph_root, r"boulder_01\boulder_01_1k.gltf"), max_faces_per_mesh=2800)
 downscale_material_textures({ms.material for rm in (rock1_all + boulder_hero) for ms in rm.material_slots if ms.material}, max_diff=1024, max_aux=512)
@@ -729,45 +725,29 @@ for idx, rm in enumerate(rock_masters):
     rm.name = f"Master_MossRock_{idx}"
     rm.location = (0, 0, -50.0)
 
-# 18 Mossy Boulders: around timber deck, flanking left stepping-stone path, framing right fallen log, and lining the lake bank!
+# 8 Natural Meadow Fieldstones (sunk ~16% into turf so tall grass wraps naturally around their bases!)
 rock_specs = [
-    (0, -1.72, 0.78, 0.86, 18),
-    (1, 1.56, 0.74, 0.84, -34),
-    (2, -1.68, -1.32, 0.62, 42),
-    (3, 1.52, -1.18, 0.58, -18),
-    (0, -1.15, 1.95, 1.02, 64),
-    (1, 1.05, 2.15, 1.08, -45),
-    (2, -2.85, 1.25, 1.22, 12),
-    (3, 2.75, -0.25, 1.00, 85),
-    # Left Red Box stepping-stone boulders & mossy meadow rocks
-    (1, -1.65, 3.10, 0.78, 32),
-    (2, -2.35, 3.85, 0.96, -54),
-    (3, -3.55, 2.45, 1.15, 108),
-    # Right Red Box boulders nestling the fallen mossy log
-    (0, 2.15, 2.65, 0.94, -22),
-    (2, 3.35, 1.95, 1.12, 76),
-    # Lakeside shoreline boulders (`y_bl = 5.6 .. 6.8` -> Three.js `z = -5.6 .. -6.8m`)
-    (0, -3.20, 5.85, 1.35, 44),
-    (1, -1.35, 6.15, 1.18, -28),
-    (2, 0.65, 6.25, 1.26, 95),
-    (3, 2.45, 5.95, 1.32, -62),
-    (1, 4.10, 5.45, 1.40, 18),
+    (0, -1.78, 0.86, 0.68, 18),
+    (1,  1.62, 0.82, 0.64, -34),
+    (2, -3.25, 1.85, 0.92, 12),
+    (3,  3.15, 1.35, 0.84, 85),
+    (1, -2.55, 4.45, 0.78, 32),
+    (2,  2.75, 4.25, 0.86, -54),
+    (0, -5.25, 4.15, 1.05, 64),
+    (3,  4.85, 3.95, 0.98, -22),
 ]
 for idx, (m_i, rx, ry, rsc, ryaw) in enumerate(rock_specs):
-    rz = forest_terrain_z(rx, ry) - 0.06 * rsc
-    # Prefix `InstStatic_` so WildernessStage batches them into 4 rock InstancedMeshes WITHOUT wind sway!
+    rz = forest_terrain_z(rx, ry) - 0.14 * rsc
     spawn_linked_instance(rock_masters[m_i], f"InstStatic_MossRock_{idx}", rx, ry, rz, rsc, rot_deg=(0, 0, ryaw))
 
-# Mossy flat stepping stones winding from deck edge toward the left lake overlook!
+# Subtle flat pasture stepping stones leading gently out from the left deck corner into the meadow path
 stepping_stones = [
-    (-1.55, 1.15, (0.58, 0.44, 0.14), 14),
-    (-1.72, 1.85, (0.64, 0.48, 0.15), -18),
-    (-1.82, 2.58, (0.60, 0.46, 0.14), 8),
-    (-1.75, 3.32, (0.66, 0.50, 0.16), -24),
-    (-1.58, 4.08, (0.62, 0.48, 0.15), 19),
+    (-1.58, 1.18, (0.54, 0.42, 0.11), 14),
+    (-1.76, 1.92, (0.58, 0.44, 0.12), -18),
+    (-1.88, 2.68, (0.55, 0.42, 0.11), 8),
 ]
 for idx, (sx, sy, s_xyz, syaw) in enumerate(stepping_stones):
-    sz = forest_terrain_z(sx, sy) - 0.03
+    sz = forest_terrain_z(sx, sy) - 0.045
     spawn_linked_instance(rock_masters[idx % 2], f"InstStatic_SteppingStone_{idx}", sx, sy, sz, s_xyz, rot_deg=(0, 0, syaw))
 
 # ============================================================================
@@ -2703,148 +2683,145 @@ def load_clean_understory_masters(rel_gltf, prefix, keep_indices=None):
         kept.append(o)
     return kept
 
-# Native low-poly photoscanned ferns (`784..2384` tris), wildflowers (`442..622` tris), and soft low grass tufts (`290..833` tris) — ZERO decimation!
+# Native low-poly photoscanned CC0 Meadow Flora (`grass_medium_02`, `grass_medium_01`, `dandelion_01`, `weed_plant_02`, `celandine_01`, `fern_02`) — ZERO decimation!
 fern_masters = load_clean_understory_masters(r"fern_02\fern_02_1k.gltf", "Master_Fern")
 celandine_masters = load_clean_understory_masters(r"celandine_01\celandine_01_1k.gltf", "Master_Celandine", keep_indices={0, 1, 4})
-grass_masters = load_clean_understory_masters(r"grass_medium_01\grass_medium_01_1k.gltf", "Master_Grass", keep_indices={0, 3, 4, 6})
+grass_masters = load_clean_understory_masters(r"grass_medium_01\grass_medium_01_1k.gltf", "Master_Grass", keep_indices={0, 2, 3, 4, 6})
+grass2_masters = load_clean_understory_masters(r"grass_medium_02\grass_medium_02_1k.gltf", "Master_Grass2")
+weed_masters = load_clean_understory_masters(r"weed_plant_02\weed_plant_02_1k.gltf", "Master_WeedHerb", keep_indices={1, 2, 3, 4})
+dandelion_masters = load_clean_understory_masters(r"dandelion_01\dandelion_01_1k.gltf", "Master_Dandelion", keep_indices={2, 3, 4})
 
 # ============================================================================
-# Layered Woodland Glade Layout (100% Sightline-Clear Camera Corridor & Framing Cathedral Canopy!)
-#   Camera Corridor Guard: ZERO trees or shrubs inside `Y_bl < +2.1m` and `|X_bl| < 5.1m`,
-#   guaranteeing 100% unobstructed views of CRT, keyboard, desk & chair across `桌面` AND `树林全景` (±45 deg orbit)!
+# Open Sun-Drenched Summer Meadow Layout (`meadow_2` Photographic Continuity!)
+#   - 100% OPEN sunlit sky overhead (ZERO low-hanging jungle roof crushing the frame!)
+#   - Distant meadow-edge broadleaf trees & hedgerows placed far back on outer left/right flanks (`r = 7.2..13.5m`)
+#     bridging the 3D rolling pasture seamlessly into `meadow_2_4k.webp`'s real photographed willows & poplars!
+#   - 260+ real photoscanned Poly Haven grass, dry-straw grass, dandelion & meadow-herb clumps anchored around deck & stones!
 # ============================================================================
 
-# 1. Framing High-Canopy Gnarled Broadleaf Oaks (`Master_IslandBroadleaf`, 10 oaks arching around the sunlit glade without choking overhead sky!)
+# 1. Distant Meadow-Edge Broadleaf Grove (`3` mature oaks on far outer flanks `r >= 7.6m` matching `meadow_2` right/left copses!)
 oak_specs = [
-    # Mid-ground Left & Right Glade Framing Arch (open central skylight & lake vista corridor between trunks!)
-    (-3.88, 2.85, (1.18, 1.18, 1.34), (0, -3, 28)),
-    ( 3.88, 2.90, (1.16, 1.16, 1.32), (2,  3, -142)),
-    (-3.25, 5.15, (1.30, 1.30, 1.46), (1,  2, 114)),
-    ( 3.35, 5.20, (1.28, 1.28, 1.44), (-1, 2, -66)),
-    # Outer Flank & Second-Ring Woodland Canopy (well outside camera sightline cone!)
-    (-5.85, 1.15, (1.26, 1.26, 1.42), (0, -2, 62)),
-    ( 5.85, 1.05, (1.24, 1.24, 1.40), (0,  2, -118)),
-    (-5.65, 4.65, (1.40, 1.40, 1.56), (0,  0, 76)),
-    ( 5.55, 4.75, (1.38, 1.38, 1.54), (0,  0, 152)),
-    (-6.85, 7.45, (1.52, 1.52, 1.66), (0,  2, 18)),
-    ( 6.75, 7.35, (1.50, 1.50, 1.64), (0, -2, -96)),
+    ( 7.65, 5.85, (1.28, 1.28, 1.42), (0,  2, -118)),
+    ( 9.85, 3.65, (1.36, 1.36, 1.50), (0,  0,  148)),
+    (-8.45, 6.95, (1.32, 1.32, 1.46), (0, -2,   34)),
 ]
 for idx, (tx, ty, ts, trot) in enumerate(oak_specs):
     tz = forest_terrain_z(tx, ty) - 0.06
     spawn_linked_instance(master_island_oak, f"Foliage_BroadleafOak_{idx}", tx, ty, tz, ts, rot_deg=trot)
 
-# 2. Graceful Multi-Stem Woodland Birches / Alders (`Master_SlenderBroadleaf`, 10 trees)
+# 2. Airy Distant Meadow Birches / Poplars (`5` slender trees along outer meadow hedgerows `r >= 6.8m`)
 slender_specs = [
-    (-2.68, 3.65, 1.00, (1, -2, 42)),
-    ( 2.72, 3.70, 1.02, (-1, 2, -112)),
-    (-4.75, 3.25, 1.10, (0, -3, 92)),
-    ( 4.75, 3.15, 1.08, (2,  2, -88)),
-    (-4.15, 6.25, 1.14, (1, -2, 134)),
-    ( 4.15, 6.35, 1.12, (-1, 2, -46)),
-    (-2.15, 6.85, 1.06, (0,  1, 78)),
-    ( 2.25, 6.95, 1.05, (0, -1, -72)),
-    (-6.35, -1.25, 1.10, (0, -2, 54)),
-    ( 6.35, -1.35, 1.08, (0,  2, -64)),
+    ( 5.95, 7.45, 1.08, (-1, 2, -66)),
+    ( 8.65, 7.85, 1.15, ( 1, 1,  44)),
+    (-6.65, 6.35, 1.06, ( 1,-2,  52)),
+    (-9.25, 4.45, 1.12, ( 0,-2, 118)),
+    (-5.85, 9.45, 1.16, ( 0, 1, -38)),
 ]
 for idx, (tx, ty, ts, trot) in enumerate(slender_specs):
     tz = forest_terrain_z(tx, ty) - 0.05
     spawn_linked_instance(master_slender_tree, f"Foliage_SlenderTree_{idx}", tx, ty, tz, ts, rot_deg=trot)
 
-# 3. Full-Skirted Woodland Conifer Pines & Firs (`Master_FirTall` 8.8m & `Master_FirMed` 5.9m — 22 conifers framing left/right ridges & lake peninsulas!)
-fir_specs = [
-    # Mid-ground Conifer Accents behind the rail fence & flanking ridges (`0` = Tall 8.8m, `1` = Med 5.9m)
-    (1, -4.35, 4.05, 0.78,  22),
-    (1,  4.35, 4.12, 0.80,  86),
-    (1, -2.55, 5.65, 0.74, -35),
-    (1,  2.65, 5.75, 0.76, -92),
-    (0, -5.45, 5.65, 0.86, -68),
-    (0,  5.35, 5.75, 0.88, -124),
-    (1, -5.25, 2.55, 0.76,  14),
-    (1,  5.25, 2.48, 0.76, -42),
-    # Deep Forest Ridge & Lakeside Peninsula Skyline (`Y_bl = 7.0 .. 12.2m`)
-    (0, -4.45, 8.25, 0.96, 114),
-    (0, -6.85, 6.45, 0.94,  48),
-    (0, -8.35, 8.95, 1.06, -26),
-    (1, -3.05, 9.55, 0.92,  74),
-    (1, -5.95, 9.85, 0.95, -84),
-    (0,  4.55, 8.35, 0.98,  42),
-    (0,  6.85, 6.55, 0.92, -58),
-    (0,  8.45, 9.05, 1.05, 132),
-    (1,  3.15, 9.65, 0.90, -18),
-    (1,  5.95, 9.95, 0.94,  62),
-    # Outer Flank Conifer Screen (`|X_bl| >= 6.8m`)
-    (0, -7.15, 3.15, 0.88,  55),
-    (0,  7.15, 3.05, 0.86, -48),
-    (1, -7.45, -0.35, 0.84, 102),
-    (1,  7.45, -0.45, 0.84, -84),
-]
-for idx, (m_idx, fx, fy, fs, fyaw) in enumerate(fir_specs):
-    fm = fir_masters[m_idx]
-    fz = forest_terrain_z(fx, fy) - 0.06
-    spawn_linked_instance(fm, f"Foliage_FirSapling_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
-
-# 4. Soft Rounded Broadleaf Woodland Shrubs (`20` low bushes nestling Fence Posts, Outer Boulders & Shoreline — kept >= 2.8m from desk!)
+# 3. Natural Meadow Hedgerow Bushes (`12` low bushes along distant pasture fence & outer tree bases `r >= 4.4m`)
 shrub_specs = [
-    (-2.65, 2.25, 0.82,  15), ( 2.65, 2.28, 0.84, -118),
-    (-3.35, 1.55, 0.78, -85), ( 3.35, 1.48, 0.76,  134),
-    (-2.45, 3.65, 0.88,  28), (-3.35, 4.15, 0.94,  -74),
-    (-1.85, 4.72, 0.84,  62), (-0.82, 5.02, 0.76,  -18),
-    ( 1.32, 4.92, 0.78,  48), ( 2.52, 4.42, 0.90,  -92),
-    ( 3.68, 3.62, 0.92, 128), ( 3.05, 2.65, 0.84,  -36),
-    (-3.95, 2.35, 0.88,  84), ( 3.95, 2.25, 0.86,  -54),
-    (-3.15, 5.75, 0.96, -52), ( 2.95, 5.85, 0.94,   76),
-    (-1.45, 6.05, 0.82, 110), ( 1.55, 6.12, 0.82, -110),
-    (-4.55, 3.45, 0.95,  40), ( 4.55, 3.35, 0.95,  -32),
+    (-5.55, 4.55, 0.86,  28), (-4.25, 5.35, 0.80, -74),
+    ( 3.85, 5.15, 0.82, -92), ( 5.15, 4.35, 0.88, 128),
+    ( 6.85, 6.35, 0.96,  48), ( 8.15, 5.15, 0.94, -36),
+    (-6.95, 6.15, 0.92,  84), (-8.15, 5.25, 0.95, -52),
+    ( 5.65, 7.95, 0.90,  76), (-5.45, 8.85, 0.88, 110),
+    ( 9.15, 3.25, 0.92, -44), (-8.85, 3.85, 0.90,  32),
 ]
 for idx, (sx, sy, ss, syaw) in enumerate(shrub_specs):
     sm = shrub_masters[idx % len(shrub_masters)]
     sz = forest_terrain_z(sx, sy) - 0.04
     spawn_linked_instance(sm, f"Foliage_Shrub_{idx}", sx, sy, sz, ss, rot_deg=(0, 0, syaw))
 
-# 5. Delicate Low Woodland Ferns (`fern_02`, 30 ferns hugging Timber Deck Rim, Mossy Nurse Logs & Boulders at natural 0.72..0.98 scale!)
-fern_specs = [
-    (-1.62, 0.66, 0.78,  24), (-1.15, 0.88, 0.72, -35), ( 0.82, 0.88, 0.74, -18), ( 1.42, 0.70, 0.80, 112),
-    ( 1.62, 0.10, 0.74, -74), ( 1.58, -0.82, 0.72, 46), (-1.68, -0.88, 0.76, -118), (-2.18, -0.48, 0.86, 84),
-    (-2.12, 0.38, 0.84, -42), (-1.58, 1.38, 0.90,  54), (-0.88, 1.65, 0.86,  30), ( 0.76, 1.68, 0.86, -66),
-    ( 1.48, 1.48, 0.88,  18), ( 2.04, 1.18, 0.94, 128), ( 2.38, 1.64, 0.92, -15), (-2.48, 1.08, 0.88, -105),
-    (-2.18, 2.38, 0.94,  44), (-2.78, 2.86, 0.98, -62), (-1.48, 2.88, 0.86,  92), (-1.98, 3.96, 0.90, -28),
-    ( 2.76, 1.46, 0.98,  66), ( 2.26, 2.26, 0.92, -84), ( 3.16, 1.76, 0.96,  18), ( 1.78, 2.78, 0.88, -46),
-    (-3.16, 2.16, 0.92, 118), (-2.56, 4.46, 0.90, -72), ( 2.36, 4.56, 0.88,  52), ( 0.88, 4.96, 0.84, -34),
-    (-3.45, 5.45, 0.94,  64), ( 3.35, 5.55, 0.94, -58),
-]
-for idx, (fx, fy, fs, fyaw) in enumerate(fern_specs):
-    fm = fern_masters[idx % len(fern_masters)]
-    fz = forest_terrain_z(fx, fy) - 0.025
-    spawn_linked_instance(fm, f"Foliage_Fern_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
+# Helper to scatter organic botanical clumps outside the cedar timber deck (`X in [-1.72, 1.56], Y in [-1.52, 0.84]`)
+def in_deck_clear_zone(px, py, pad=0.0):
+    return (-1.72 - pad) < px < (1.56 + pad) and (-1.52 - pad) < py < (0.84 + pad)
 
-# 6. Soft Low Woodland Fescue Grass Clumps (`grass_medium_01` clean native tufts at natural 0.68..0.88 scale — NEVER tall spiky swords!)
-grass_specs = [
-    (-1.58, 0.88, 0.72), (-0.86, 0.92, 0.68), ( 0.92, 0.90, 0.68), ( 1.54, 0.54, 0.74),
-    ( 1.58, -0.34, 0.68), (-1.82, -0.56, 0.74), (-1.80, 0.28, 0.72), (-1.28, 1.52, 0.80),
-    ( 1.24, 1.46, 0.78), ( 1.88, 0.72, 0.78), (-2.28, 0.60, 0.80), (-0.94, 2.05, 0.82),
-    ( 0.98, 2.02, 0.82), (-1.84, 1.18, 0.78), ( 1.78, 1.22, 0.78), (-2.18, 3.08, 0.86),
-    (-2.98, 3.58, 0.88), (-1.38, 3.88, 0.82), (-2.28, 4.78, 0.84), ( 2.18, 3.18, 0.86),
-    ( 2.98, 3.58, 0.88), ( 1.58, 4.18, 0.82), ( 2.68, 4.88, 0.84), ( 0.15, 4.65, 0.80),
-]
-for idx, (gx, gy, gs) in enumerate(grass_specs):
-    gm = grass_masters[idx % len(grass_masters)]
+# 4. 96 Real Photoscanned Green + Dry Golden-Straw Meadow Grass Clumps (`grass_medium_02`)
+g2_placed = 0
+while g2_placed < 96:
+    ang = float(rng.uniform(0, TAU))
+    rad_g = 1.45 + (float(rng.random()) ** 0.72) * 8.2
+    gx = cos(ang) * rad_g - 0.08
+    gy = sin(ang) * rad_g + 0.55
+    if in_deck_clear_zone(gx, gy, pad=0.08):
+        continue
+    gm2 = grass2_masters[g2_placed % len(grass2_masters)]
+    gsc = float(rng.uniform(0.85, 1.32))
     gz = forest_terrain_z(gx, gy) - 0.02
-    spawn_linked_instance(gm, f"Foliage_Grass_{idx}", gx, gy, gz, gs, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+    spawn_linked_instance(gm2, f"Foliage_Grass2_{g2_placed}", gx, gy, gz, gsc, rot_deg=(float(rng.uniform(-4, 4)), float(rng.uniform(-4, 4)), float(rng.uniform(0, 360))))
+    g2_placed += 1
 
-# 7. Photoscanned 3D Yellow Flowering Celandine Groundcover (`celandine_01`, 18 clumps brightening Deck Rim, Logs & Stepping Stones!)
+# 5. 76 Real Photoscanned Wild Fescue & Seed-Plume Grass Clumps (`grass_medium_01`)
+g1_placed = 0
+while g1_placed < 76:
+    ang = float(rng.uniform(0, TAU))
+    rad_g = 1.42 + (float(rng.random()) ** 0.68) * 7.6
+    gx = cos(ang) * rad_g - 0.08
+    gy = sin(ang) * rad_g + 0.45
+    if in_deck_clear_zone(gx, gy, pad=0.06):
+        continue
+    gm1 = grass_masters[g1_placed % len(grass_masters)]
+    gsc = float(rng.uniform(0.74, 1.08))
+    gz = forest_terrain_z(gx, gy) - 0.02
+    spawn_linked_instance(gm1, f"Foliage_Grass_{g1_placed}", gx, gy, gz, gsc, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+    g1_placed += 1
+
+# 6. 52 Real Photoscanned 3D Wild Yellow Dandelions (`dandelion_01` — replaces all fake CircleGeometry confetti!)
+dn_placed = 0
+while dn_placed < 52:
+    ang = float(rng.uniform(0, TAU))
+    rad_d = 1.52 + (float(rng.random()) ** 0.70) * 6.8
+    dx_f = cos(ang) * rad_d - 0.08
+    dy_f = sin(ang) * rad_d + 0.45
+    if in_deck_clear_zone(dx_f, dy_f, pad=0.14):
+        continue
+    dm = dandelion_masters[dn_placed % len(dandelion_masters)]
+    dsc = float(rng.uniform(0.88, 1.35))
+    dz_f = forest_terrain_z(dx_f, dy_f) - 0.015
+    spawn_linked_instance(dm, f"Foliage_GrassDandelion_{dn_placed}", dx_f, dy_f, dz_f, dsc, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+    dn_placed += 1
+
+# 7. 34 Real Photoscanned Wild Broadleaf Meadow Dock Herbs (`weed_plant_02`)
+wd_placed = 0
+while wd_placed < 34:
+    ang = float(rng.uniform(0, TAU))
+    rad_w = 1.58 + (float(rng.random()) ** 0.72) * 6.5
+    wx_f = cos(ang) * rad_w - 0.08
+    wy_f = sin(ang) * rad_w + 0.45
+    if in_deck_clear_zone(wx_f, wy_f, pad=0.16):
+        continue
+    wm = weed_masters[wd_placed % len(weed_masters)]
+    wsc = float(rng.uniform(0.72, 1.06))
+    wz_f = forest_terrain_z(wx_f, wy_f) - 0.018
+    spawn_linked_instance(wm, f"Foliage_GrassWeed_{wd_placed}", wx_f, wy_f, wz_f, wsc, rot_deg=(0, 0, float(rng.uniform(0, 360))))
+    wd_placed += 1
+
+# 8. 20 Photoscanned Meadow Wildflower Clusters (`celandine_01`) + 12 Low Ferns nestling Stump, Logs & Fieldstones!
 celandine_specs = [
-    (-1.66, 0.94, 0.96), (-1.94, 1.66, 1.04), (-2.14, 2.46, 1.02), (-1.54, 3.46, 1.06),
-    (-2.66, 3.26, 1.08), (-1.18, 2.36, 0.98), ( 1.60, 0.90, 0.96), ( 2.16, 1.36, 1.04),
-    ( 2.66, 1.96, 1.08), ( 1.86, 2.66, 1.02), ( 2.96, 2.96, 1.06), ( 1.18, 2.36, 0.96),
-    (-1.74, -0.96, 0.92), ( 1.70, -0.94, 0.92), (-0.56, 4.46, 1.04), ( 0.96, 4.56, 1.04),
-    (-2.36, 0.16, 0.98), ( 2.36, 0.26, 0.98),
+    (-1.74, 0.94, 0.88), (-1.96, 1.68, 0.94), (-2.18, 2.48, 0.92), (-1.58, 3.48, 0.96),
+    (-2.75, 3.28, 0.98), ( 1.66, 0.92, 0.88), ( 2.22, 1.42, 0.94), ( 2.75, 2.02, 0.96),
+    ( 1.92, 2.72, 0.92), ( 3.05, 3.02, 0.96), (-1.82, -0.98, 0.84), ( 1.74, -0.96, 0.84),
+    (-0.62, 4.48, 0.94), ( 0.98, 4.58, 0.94), (-2.42, 0.18, 0.88), ( 2.42, 0.28, 0.88),
+    (-3.85, 3.75, 0.96), ( 3.65, 2.25, 0.96), (-4.95, 4.35, 0.95), ( 4.75, 4.05, 0.95),
 ]
 for idx, (cx_f, cy_f, cs_f) in enumerate(celandine_specs):
     cm_f = celandine_masters[idx % len(celandine_masters)]
     cz_f = forest_terrain_z(cx_f, cy_f) - 0.015
     spawn_linked_instance(cm_f, f"Foliage_ShrubCelandine_{idx}", cx_f, cy_f, cz_f, cs_f, rot_deg=(0, 0, float(rng.uniform(0, 360))))
 
-temp_gobo = spawn_linked_instance(shrub_masters[0], "Temp_OverheadCanopyGobo", -1.5, 1.0, 2.4, 2.2, rot_deg=(24, 18, -32))
+fern_specs = [
+    (-2.16, -0.46, 0.76, 84), (-2.10, 0.36, 0.74, -42), (-1.84, 0.92, 0.72, 24),
+    ( 1.68, 0.86, 0.72, 112), ( 3.38, 1.92, 0.82, 66), ( 3.72, 2.18, 0.80, -84),
+    (-3.98, 3.82, 0.80, 44), (-4.32, 4.08, 0.82, -62), (-3.18, 1.92, 0.76, 118),
+    ( 3.08, 1.42, 0.76, 18), (-5.15, 4.25, 0.80, -72), ( 4.92, 4.02, 0.78, 52),
+]
+for idx, (fx, fy, fs, fyaw) in enumerate(fern_specs):
+    fm = fern_masters[idx % len(fern_masters)]
+    fz = forest_terrain_z(fx, fy) - 0.025
+    spawn_linked_instance(fm, f"Foliage_Fern_{idx}", fx, fy, fz, fs, rot_deg=(0, 0, fyaw))
 
 for m_hold in (
     [master_island_oak, master_slender_tree, master_log]
@@ -2853,70 +2830,58 @@ for m_hold in (
     + fir_masters
     + fern_masters
     + grass_masters
+    + grass2_masters
+    + weed_masters
+    + dandelion_masters
     + celandine_masters
 ):
     if m_hold.name in bpy.data.objects:
         bpy.data.objects.remove(m_hold, do_unlink=True)
 
 # ============================================================================
-# 8. Woodland HDRI + Sun Rig + Dedicated 2K Honey-Oak Contact-Shadow Bake!
+# 8. Real `meadow_2_2k.hdr` Photographic Sky Lighting + Exact Sun Vector + 2K Honey-Oak AO Bake!
 # ============================================================================
-world = bpy.data.worlds.new("WoodlandWorld")
+world = bpy.data.worlds.new("MeadowWorld")
 scene.world = world
 wnt = world.node_tree
 wnt.nodes.clear()
 w_out = wnt.nodes.new("ShaderNodeOutputWorld")
 w_bg = wnt.nodes.new("ShaderNodeBackground")
 w_env = wnt.nodes.new("ShaderNodeTexEnvironment")
-w_env.image = bpy.data.images.load(os.path.join(ph_root, r"hdris\epping_forest_01_2k.hdr"))
+w_env.image = bpy.data.images.load(os.path.join(ph_root, r"hdris\meadow_2_2k.hdr"))
 w_map = wnt.nodes.new("ShaderNodeMapping")
 w_tc = wnt.nodes.new("ShaderNodeTexCoord")
-w_map.inputs["Rotation"].default_value = (0.0, 0.0, radians(-38.0))
-w_mix = wnt.nodes.new("ShaderNodeMixRGB")
-w_mix.blend_type = "MIX"
-w_mix.inputs["Fac"].default_value = 0.42
-w_mix.inputs["Color2"].default_value = (0.48, 0.72, 0.98, 1.0)
-w_bg.inputs["Strength"].default_value = 1.35
+# Align `meadow_2_2k.hdr` (`u_sun = 0.6001`) to exact Three.js sun azimuth (+54.04 deg east of North/+Y_bl)!
+w_map.inputs["Rotation"].default_value = (0.0, 0.0, radians(-18.0))
+w_bg.inputs["Strength"].default_value = 1.05
 wnt.links.new(w_tc.outputs["Generated"], w_map.inputs["Vector"])
 wnt.links.new(w_map.outputs["Vector"], w_env.inputs["Vector"])
-wnt.links.new(w_env.outputs["Color"], w_mix.inputs["Color1"])
-wnt.links.new(w_mix.outputs["Color"], w_bg.inputs["Color"])
+wnt.links.new(w_env.outputs["Color"], w_bg.inputs["Color"])
 wnt.links.new(w_bg.outputs["Background"], w_out.inputs["Surface"])
 
-sun_data = bpy.data.lights.new("ForestCanopySun", type="SUN")
-sun_data.energy = 6.8
-sun_data.color = (1.0, 0.95, 0.82)
-sun_data.angle = radians(2.5)
-sun = bpy.data.objects.new("ForestCanopySun", sun_data)
+sun_data = bpy.data.lights.new("MeadowAfternoonSun", type="SUN")
+sun_data.energy = 5.4
+sun_data.color = (1.0, 0.96, 0.88)
+sun_data.angle = radians(1.6)
+sun = bpy.data.objects.new("MeadowAfternoonSun", sun_data)
 main_col.objects.link(sun)
-sun_dir = Vector((0.56, -0.52, -0.64)).normalized()
+# Exact ray vector from `meadow_2` sun (+0.7219, +0.5237, +0.4523) down onto the meadow desk!
+sun_dir = Vector((-0.7219, -0.5237, -0.4523)).normalized()
 sun.rotation_euler = (-sun_dir).to_track_quat("Z", "Y").to_euler()
-
-lamp_spot_d = bpy.data.lights.new("DeskLampWarmPool", type="SPOT")
-lamp_spot_d.energy = 10.0
-lamp_spot_d.color = (1.0, 0.76, 0.48)
-lamp_spot_d.spot_size = radians(64)
-lamp_spot_d.spot_blend = 0.65
-lamp_spot_d.shadow_soft_size = 0.05
-lamp_spot = bpy.data.objects.new("DeskLampWarmPool", lamp_spot_d)
-main_col.objects.link(lamp_spot)
-lamp_spot.location = (0.56, 0.14, 0.42)
-lamp_spot.rotation_euler = (Vector((0.62, -0.14, 0.0)) - lamp_spot.location).to_track_quat("-Z", "Y").to_euler()
 
 scr_area_d = bpy.data.lights.new("XpScreenCoolGlow", type="AREA")
 scr_area_d.shape = "RECTANGLE"
 scr_area_d.size = SCREEN_W * 0.94
 scr_area_d.size_y = SCREEN_H * 0.94
-scr_area_d.energy = 6.0
-scr_area_d.color = (0.48, 0.80, 1.0)
+scr_area_d.energy = 3.5
+scr_area_d.color = (0.52, 0.82, 1.0)
 scr_area = bpy.data.objects.new("XpScreenCoolGlow", scr_area_d)
 main_col.objects.link(scr_area)
 scr_area.location = (0.0, SCREEN_Y_BL - 0.015, SCREEN_Z_BL)
 scr_area.rotation_euler = (radians(-93), 0, 0)
 
-mat_temp_xp = make_gltf_pbr_mat("Mat_TempXp", base_rgba=(0.22, 0.56, 0.90, 1.0), roughness=0.25, emission_rgba=(0.25, 0.60, 0.94, 1.0), emission_str=1.15)
+mat_temp_xp = make_gltf_pbr_mat("Mat_TempXp", base_rgba=(0.22, 0.56, 0.90, 1.0), roughness=0.25, emission_rgba=(0.25, 0.60, 0.94, 1.0), emission_str=0.95)
 temp_xp = add_box("Temp_XpScreen", (SCREEN_W, 0.005, SCREEN_H), (0.0, SCREEN_Y_BL + 0.004, SCREEN_Z_BL), mat_temp_xp, rot_deg=(SCREEN_TILT_DEG, 0, 0), bevel_width=0.0)
-temp_gobo.location = Vector((-0.15, 0.0, -0.6)) - sun_dir * 3.4
 
 # A) Bake Cycles OptiX Ambient Occlusion & Prop Contact Shadows onto `UV1` (`TEXCOORD_1`) as a dedicated glTF `occlusionTexture`,
 #    keeping our 4,100 px/m seamless 2K `wood_table_001` grain on `UVMap` (`TEXCOORD_0`) 100% razor-sharp!
