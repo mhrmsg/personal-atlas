@@ -13,7 +13,6 @@ import {
   type SAOLinkStartInstance,
 } from "./sao-link-start";
 import { MillenniumXpSystem } from "./xp-desktop";
-import { WorldlineDivergenceLoader } from "./worldline-loader";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -31,8 +30,6 @@ let locale: Locale = "zh",
   palette: PaletteMode = "morning";
 let world: ReturnType<typeof createWorld> | undefined;
 let saoIntro: SAOLinkStartInstance | null = null;
-let cityWorldlineLoader: WorldlineDivergenceLoader | null = null;
-let hasPlayedInitialCityWorldline = false;
 let xpSystem: MillenniumXpSystem | null = null;
 let hasPlayedInitialDive = false;
 let diveActive = false;
@@ -1036,8 +1033,6 @@ function render() {
   [titleTimer, panelTimer, loadingTimer, portalTimer, toastTimer].forEach(
     clearTimeout,
   );
-  cityWorldlineLoader?.dispose();
-  cityWorldlineLoader = null;
   xpSystem?.dispose();
   xpSystem = null;
   world?.dispose();
@@ -1479,32 +1474,8 @@ function render() {
     }
   }
 
-  if (
-    realm === "city" &&
-    !hasPlayedInitialCityWorldline &&
-    new URLSearchParams(location.search).get("view") !== "static"
-  ) {
-    hasPlayedInitialCityWorldline = true;
-    q(".loading").setAttribute("hidden", "");
-    cityWorldlineLoader = new WorldlineDivergenceLoader({
-      host: document.body,
-      targetDivergence: "1.048596",
-      initialDivergence: "0.571024",
-      attractorLabel:
-        locale === "zh"
-          ? "STEINS GATE // 世界线变动率观测"
-          : "STEINS GATE // WORLDLINE DIVERGENCE",
-      statusText: t(
-        "正在跨越变动率收束至 1.048596% · 载入手绘微缩城市",
-        "CONVERGING TO 1.048596% · LOADING MINIATURE CITY",
-      ),
-      minSpinMs: 1380,
-    });
-  }
-
   const fallback = () => {
     if (token !== version) return;
-    cityWorldlineLoader?.dismissImmediate();
     failed = true;
     ready = true;
     realm = "city";
@@ -1603,12 +1574,6 @@ function render() {
             ready = true;
             q(".experience").classList.add("is-ready");
             q(".loading").classList.add("is-finished");
-            cityWorldlineLoader?.markReady(
-              t(
-                "世界线 1.048596% 收束完成 · 观测者视界重构",
-                "WORLDLINE 1.048596% LOCKED · READING STEINER",
-              ),
-            );
             loadingTimer = window.setTimeout(
               () => {
                 if (token === version) q(".loading").setAttribute("hidden", "");
@@ -2359,8 +2324,6 @@ if (import.meta.hot)
     [titleTimer, panelTimer, loadingTimer, portalTimer, toastTimer].forEach(
       clearTimeout,
     );
-    cityWorldlineLoader?.dispose();
-    cityWorldlineLoader = null;
     xpSystem?.dispose();
     xpSystem = null;
     world?.dispose();
