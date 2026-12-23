@@ -486,80 +486,211 @@ const WOODLAND_SKY_VALLEY_GLSL = /* glsl */ `
   float fbmCloud(vec2 p) {
     float s = 0.0;
     float a = 0.54;
+    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
     for (int i = 0; i < 5; i++) {
       s += a * vnoise(p);
-      p = p * 2.06 + vec2(5.7, 2.9);
+      p = rot * p * 2.05 + vec2(5.7, 2.9);
       a *= 0.50;
     }
     return s;
   }
 
-  uniform sampler2D tMeadowPano;
-  uniform float uHasPano;
-
-  // Real 360-Degree Poly Haven CC0 meadow_2 4K Photographic Summer Meadow Sky & Distant Treeline Panorama!
+  // Native-4K Physical Rayleigh + Mie Atmospheric Summer Sky & 3D Perspective-Projected Cloud Layers
+  // (100% analytic & infinite-DPI — ZERO stretched 2D equirectangular background photo!)
   vec3 evalLuminousSkyAndValley(vec3 rawDir, float time, float nightAmt, vec3 fogColor) {
     vec3 dir = normalize(rawDir);
     float y = dir.y;
     float az = atan(dir.z, dir.x);
+    vec3 sunDir = normalize(vec3(0.7219, 0.4523, -0.5237));
+    float sunCos = clamp(dot(dir, sunDir), 0.0, 1.0);
 
-    if (uHasPano > 0.5) {
-      float uP = fract(0.450 + atan(dir.x, -dir.z) / (2.0 * PI));
-      float vP = clamp(asin(clamp(y, -1.0, 1.0)) / PI + 0.5, 0.002, 0.998);
-      vec3 srgb = texture2D(tMeadowPano, vec2(uP, vP)).rgb;
-      vec3 dayPano = pow(max(srgb, vec3(0.0)), vec3(2.2));
-      float sLum = dot(dayPano, vec3(0.2126, 0.7152, 0.0722));
-      dayPano += dayPano * smoothstep(0.84, 0.995, sLum) * 1.45;
+    // 1. Physical Afternoon Rayleigh + Mie Sky Gradient calibrated to clear summer daylight
+    // (camera top ray is y ~ 0.13..0.22, so horizon haze stays tight to y < 0.045 while upper sky opens into rich cerulean!)
+    float zenithT = pow(clamp(y * 3.4, 0.0, 1.0), 0.62);
+    float horizonHaze = exp(-max(0.0, y) * 20.0);
+    vec3 dayZenith  = vec3(0.048, 0.158, 0.445);
+    vec3 dayMidSky  = vec3(0.135, 0.318, 0.625);
+    vec3 dayHorizon = vec3(0.435, 0.578, 0.722);
 
-      if (nightAmt <= 0.001) {
-        return dayPano;
-      }
+    vec3 daySky = mix(dayMidSky, dayZenith, smoothstep(0.08, 0.92, zenithT));
+    daySky = mix(daySky, dayHorizon, horizonHaze);
 
-      // Physical Nocturnal Grading of Real Photographic Meadow Panorama:
-      //   - Sky dome shifts into deep starry midnight indigo + glowing silver moon
-      //   - Real photographed horizon willows, poplars & hedgerows darken into crisp moonlit silhouettes!
-      float skyness = smoothstep(-0.005, 0.035, y) * smoothstep(-0.04, 0.08, srgb.b - srgb.g * 0.90);
-      vec3 nightSkyDome = mix(
-        vec3(0.024, 0.052, 0.098),
-        vec3(0.004, 0.011, 0.034),
-        smoothstep(0.0, 0.42, max(0.0, y))
-      );
-      if (y > 0.04) {
-        vec2 suv = vec2(az * 28.0, y * 52.0);
-        float st = hash21(floor(suv));
-        if (st > 0.987) {
-          float tw = 0.55 + 0.45 * sin(time * 2.4 + st * 90.0);
-          nightSkyDome += vec3(0.70, 0.82, 1.0) * tw * smoothstep(0.04, 0.20, y) * 0.85;
-        }
-      }
-      vec3 moonDir = normalize(vec3(0.7219, 0.36, -0.5237));
-      float moonCos = max(0.0, dot(dir, moonDir));
-      float moonDisc = smoothstep(0.99915, 0.99955, moonCos);
-      float moonHalo = pow(moonCos, 24.0) * 0.30 + pow(moonCos, 6.5) * 0.075;
-      nightSkyDome += vec3(0.88, 0.93, 1.02) * moonDisc * 1.35 + vec3(0.14, 0.26, 0.44) * moonHalo;
+    // Warm forward Mie solar aureole & crisp soft solar disc (+26.9 deg upper-right afternoon sun)
+    float mieWide = pow(sunCos, 5.0) * 0.14 * (0.40 + 0.60 * horizonHaze);
+    float mieCore = pow(sunCos, 34.0) * 0.30;
+    float sunDisc = smoothstep(0.9991, 0.99982, sunCos) * 2.35;
+    daySky += vec3(0.96, 0.88, 0.70) * mieWide + vec3(1.05, 0.97, 0.82) * (mieCore + sunDisc);
 
-      vec3 nightSilhouette = dayPano * vec3(0.026, 0.048, 0.074);
-      vec3 nightPano = mix(nightSilhouette, nightSkyDome, skyness);
-      return mix(dayPano, nightPano, nightAmt);
+    // 2. Two-Altitude 3D Perspective-Projected Summer Clouds (Cirrus Mares'-Tails + Fair-Weather Cumulus Humilis)
+    if (y > 0.003) {
+      // Layer A: High-altitude (8km) wind-sheared ice-crystal cirrus wisps
+      vec2 cirrusPlane = dir.xz / (y + 0.11);
+      vec2 cWind = vec2(time * 0.0055, -time * 0.0035);
+      float cWarp = fbmCloud(cirrusPlane * 0.30 + cWind);
+      vec2 cAniso = vec2(cirrusPlane.x * 0.52 + cirrusPlane.y * 0.24, cirrusPlane.y * 1.55 - cirrusPlane.x * 0.32);
+      float cirrusF = fbmCloud(cAniso + vec2(cWarp * 0.85, -cWarp * 0.45) + cWind * 1.4);
+      float cirrusAlpha = smoothstep(0.54, 0.84, cirrusF) * smoothstep(0.012, 0.09, y) * 0.30;
+      vec3 cirrusCol = mix(vec3(0.90, 0.95, 1.00), vec3(1.06, 1.01, 0.93), pow(sunCos, 3.0));
+      daySky = mix(daySky, cirrusCol, cirrusAlpha);
+
+      // Layer B: Lower-troposphere (1.9km) fair-weather summer cumulus banks foreshortened toward the horizon
+      vec2 cumPlane = dir.xz / (y + 0.052);
+      vec2 mWind = vec2(time * 0.010, -time * 0.0070);
+      float warp = fbmCloud(cumPlane * 0.17 + mWind * 0.7);
+      float baseD = fbmCloud(cumPlane * 0.31 + vec2(warp * 0.62, -warp * 0.48) + mWind);
+      float detailD = fbmCloud(cumPlane * 0.86 - mWind * 1.3 + warp * 0.4);
+      float cloudField = baseD * 0.74 + detailD * 0.26;
+
+      // Sculpt distinct fair-weather summer cumulus puffs visible right in the upper 28% sky band (y = 0.015..0.18)!
+      float horizonGather = mix(0.55, 0.47, smoothstep(0.18, 0.02, y));
+      float cloudDensity = smoothstep(horizonGather, horizonGather + 0.21, cloudField);
+      float cloudMask = cloudDensity * smoothstep(0.005, 0.038, y) * (1.0 - smoothstep(0.36, 0.78, y) * 0.55);
+
+      // Internal Beer-Lambert cloud self-shadowing along sun vector + silver-lining Mie rim
+      vec2 sunStep = sunDir.xz * 0.085;
+      float litSample = fbmCloud((cumPlane + sunStep) * 0.31 + vec2(warp * 0.62, -warp * 0.48) + mWind);
+      float topLight = clamp(0.56 + (cloudField - litSample) * 2.5 + y * 0.85, 0.0, 1.0);
+      vec3 cloudShade = mix(vec3(0.34, 0.45, 0.60), dayHorizon * 0.96, horizonHaze * 0.50);
+      vec3 cloudBright = mix(vec3(0.98, 0.99, 1.00), vec3(1.10, 1.04, 0.94), pow(sunCos, 2.2));
+      vec3 cumCol = mix(cloudShade, cloudBright, smoothstep(0.14, 0.86, topLight));
+      cumCol = mix(dayHorizon, cumCol, smoothstep(0.003, 0.045, y));
+      daySky = mix(daySky, cumCol, cloudMask * 0.88);
+    } else {
+      // Natural warm-olive meadow ground bounce hemisphere below horizon (feeds PMREM PBR reflections!)
+      vec3 groundBounce = mix(dayHorizon, vec3(0.135, 0.198, 0.062), smoothstep(0.004, -0.14, y));
+      daySky = groundBounce;
     }
 
-    // Instant <100ms pre-texture fallback matched to meadow_2 natural photographic tones
-    vec3 dayZenith  = vec3(0.055, 0.165, 0.440);
-    vec3 dayHorizon = vec3(0.380, 0.540, 0.720);
-    vec3 sky = mix(dayHorizon, dayZenith, smoothstep(0.0, 0.45, max(0.0, y)));
-    if (y < 0.02) {
-      vec3 gDay = vec3(0.125, 0.195, 0.052);
-      sky = mix(sky, gDay, smoothstep(0.02, -0.04, y));
+    if (nightAmt <= 0.001) {
+      return daySky;
     }
-    return mix(sky, sky * vec3(0.04, 0.08, 0.14), nightAmt);
+
+    // 3. Nocturnal Starry Midnight Dome & Lunar Halo
+    vec3 nightSky = mix(
+      vec3(0.022, 0.048, 0.092),
+      vec3(0.004, 0.011, 0.032),
+      smoothstep(0.0, 0.46, max(0.0, y))
+    );
+    if (y > 0.035) {
+      vec2 suv = vec2(az * 30.0, y * 54.0);
+      float st = hash21(floor(suv));
+      if (st > 0.986) {
+        float tw = 0.55 + 0.45 * sin(time * 2.4 + st * 90.0);
+        nightSky += vec3(0.72, 0.84, 1.0) * tw * smoothstep(0.035, 0.20, y) * 0.85;
+      }
+    } else {
+      nightSky = mix(nightSky, vec3(0.006, 0.014, 0.024), smoothstep(0.02, -0.12, y));
+    }
+    vec3 moonDir = normalize(vec3(0.7219, 0.36, -0.5237));
+    float moonCos = max(0.0, dot(dir, moonDir));
+    float moonDisc = smoothstep(0.99915, 0.99955, moonCos);
+    float moonHalo = pow(max(1e-4, moonCos), 24.0) * 0.30 + pow(max(1e-4, moonCos), 6.5) * 0.075;
+    nightSky += vec3(0.88, 0.93, 1.02) * moonDisc * 1.35 + vec3(0.14, 0.26, 0.44) * moonHalo;
+
+    return mix(daySky, nightSky, nightAmt);
   }
 
-  // Soft Rolling Cumulus Cloud-Shadow Drift across the Open Summer Meadow
+  // Soft Rolling Cumulus Cloud-Shadow Drift across the Open Summer Countryside
   float evalCanopyGobo(vec2 worldXZ, float time) {
-    vec2 w1 = worldXZ * 0.09 + vec2(time * 0.018, -time * 0.013);
-    vec2 w2 = worldXZ * 0.24 - vec2(time * 0.026, time * 0.019);
+    vec2 w1 = worldXZ * 0.045 + vec2(time * 0.014, -time * 0.010);
+    vec2 w2 = worldXZ * 0.130 - vec2(time * 0.020, time * 0.015);
     float g = vnoise(w1) * 0.68 + vnoise(w2) * 0.32;
-    return smoothstep(0.26, 0.74, g);
+    return smoothstep(0.24, 0.76, g);
+  }
+
+  // Winding Double-Track Country Farm Lane sweeping diagonally across the gentle left-mid pasture
+  float evalCountryLaneRutMask(vec2 worldXZ) {
+    float zForward = -worldXZ.y;
+    if (zForward < 7.5 || zForward > 68.0) return 0.0;
+    float s = zForward - 7.5;
+    float laneCenter = -6.2 - 3.6 * sin(s * 0.075) - s * 0.42;
+    float dCenter = (worldXZ.x - laneCenter) * 0.91;
+    float rutL = 1.0 - smoothstep(0.12, 0.42, abs(dCenter + 0.52));
+    float rutR = 1.0 - smoothstep(0.12, 0.42, abs(dCenter - 0.52));
+    float endFade = smoothstep(7.5, 11.5, zForward) * (1.0 - smoothstep(50.0, 66.0, zForward));
+    return clamp(max(rutL, rutR) * endFade, 0.0, 1.0);
+  }
+
+  // Shared Multi-Scale 3D Pasture Hillside & Under-Turf Shader (Zero 2D Photo Projection!)
+  // Evaluated identically on both the near clearing sheet and the 106m 3D rolling countryside hills!
+  vec3 evalSharedPastureTurf(
+    vec3 worldPos,
+    vec3 normalW,
+    float time,
+    float nightAmt,
+    vec3 fogColor,
+    sampler2D windTex
+  ) {
+    vec2 xz = worldPos.xz;
+    float distCam = length(worldPos - cameraPosition);
+
+    // Distance mip-fade on high-frequency turf noise eliminates sub-pixel horizon shimmer!
+    float detailKeep = 1.0 - smoothstep(22.0, 68.0, distCam);
+    float macroSwath = texture2D(windTex, xz * 0.018).r;
+    float patchN     = vnoise(xz * 0.28) * 0.65 + texture2D(windTex, xz * 0.065 + vec2(0.31, 0.17)).r * 0.35;
+    float midClump   = vnoise(xz * 1.35);
+    float microTurf  = mix(0.5, vnoise(xz * 5.2) * 0.6 + vnoise(xz * 13.5) * 0.4, detailKeep);
+
+    // Anisotropic wind-combed pasture grain across distant hillsides
+    vec2 windDir = normalize(vec2(0.80, -0.60));
+    vec2 windOrtho = vec2(-windDir.y, windDir.x);
+    float combedStreak = vnoise(vec2(dot(xz, windDir) * 0.35, dot(xz, windOrtho) * 1.85));
+
+    vec3 humusLoam   = vec3(0.045, 0.048, 0.019);
+    vec3 lushClover  = vec3(0.056, 0.118, 0.027);
+    vec3 oliveRye    = vec3(0.118, 0.192, 0.046);
+    vec3 sunFescue   = vec3(0.188, 0.262, 0.068);
+    vec3 goldenStraw = vec3(0.285, 0.246, 0.104);
+
+    vec3 albedo = mix(lushClover, oliveRye, smoothstep(0.22, 0.72, patchN));
+    albedo = mix(albedo, sunFescue, smoothstep(0.42, 0.86, macroSwath * 0.6 + combedStreak * 0.4) * 0.75);
+    float strawSwath = smoothstep(0.54, 0.86, macroSwath * 0.58 + patchN * 0.42);
+    albedo = mix(albedo, goldenStraw, strawSwath * 0.56);
+    albedo = mix(humusLoam, albedo, smoothstep(0.14, 0.54, microTurf * 0.55 + midClump * 0.45));
+
+    // Sun-baked chalk-ochre & sandy loam along the winding double-track country farm lane
+    float rutMask = evalCountryLaneRutMask(xz);
+    if (rutMask > 0.005) {
+      vec3 chalkLoam = mix(vec3(0.215, 0.186, 0.124), vec3(0.295, 0.260, 0.182), midClump);
+      albedo = mix(albedo, chalkLoam, rutMask * 0.78);
+    }
+
+    // Synchronized traveling wind-wave normal tilt & golden sun-sheen ripples across 12m..104m hills!
+    float macroWave = texture2D(windTex, xz * 0.048 - windDir * time * 0.095).r;
+    float midGust   = texture2D(windTex, xz * 0.135 - windDir * time * 0.185 + vec2(0.37, 0.19)).r;
+    float gust = (macroWave - 0.36) * 0.78 + (midGust - 0.42) * 0.48;
+
+    vec3 N = normalize(normalW + vec3(-windDir.x * gust * 0.22, 0.0, -windDir.y * gust * 0.22) * (1.0 - rutMask * 0.8));
+    vec3 V = normalize(cameraPosition - worldPos);
+    vec3 L = normalize(vec3(0.7219, 0.4523, -0.5237));
+
+    float gobo = evalCanopyGobo(xz, time);
+    float sunVis = mix(0.70, 1.12, gobo);
+    float ndl = clamp(dot(N, L) * 0.72 + 0.28, 0.0, 1.0);
+    vec3 sunRad = vec3(1.48, 1.40, 1.20) * ndl * sunVis;
+    vec3 skyAmb = mix(vec3(0.16, 0.21, 0.13), vec3(0.25, 0.38, 0.52), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+
+    // Distant wind-wave waxy grass-stalk sheen + backlit chlorophyll scatter on hillside crests
+    vec3 H = normalize(L + V + vec3(0.0, 1e-4, 0.0));
+    float waveSheen = pow(max(1e-4, dot(N, H)), 18.0) * clamp(gust * 0.9 + 0.35, 0.0, 1.0) * sunVis * (1.0 - rutMask);
+    float backCrest = pow(max(1e-4, dot(V, -L)), 2.6) * smoothstep(0.15, 0.85, 1.0 - N.y) * sunVis;
+    vec3 dayCol = albedo * (sunRad + skyAmb) + vec3(0.16, 0.15, 0.10) * waveSheen + albedo * vec3(0.85, 0.92, 0.32) * backCrest;
+
+    // Moonlit nocturnal hillsides + warm right-desk lamp pool near the deck
+    vec3 moonL = normalize(vec3(0.7219, 0.36, -0.5237));
+    float moonNdl = clamp(dot(N, moonL) * 0.60 + 0.40, 0.0, 1.0);
+    vec3 nightCol = albedo * vec3(0.052, 0.098, 0.155) * moonNdl;
+    float dLamp = length(worldPos - vec3(0.63, 0.44, -0.43));
+    nightCol += albedo * vec3(1.58, 0.94, 0.42) * (0.95 / (1.0 + dLamp * dLamp * 1.55));
+
+    vec3 col = mix(dayCol, nightCol, nightAmt);
+
+    // Physical Rayleigh + Mie Aerial Perspective across 14m..106m 3D countryside ridges
+    float hazeDist = max(0.0, distCam - 8.0);
+    float aerialF = 1.0 - exp(-pow(hazeDist * 0.0108, 1.32));
+    float sunForward = pow(max(1e-4, dot(-V, L)), 3.0) * (1.0 - nightAmt);
+    vec3 aerialCol = mix(fogColor, fogColor * vec3(1.12, 1.06, 0.95), sunForward * 0.45);
+    return mix(col, aerialCol, clamp(aerialF, 0.0, 0.76));
   }
 `;
 
@@ -609,6 +740,7 @@ const FOREST_GROUND_VERT = /* glsl */ `
 
 const FOREST_GROUND_FRAG = /* glsl */ `
   uniform sampler2D tBaked;
+  uniform sampler2D tWindNoise;
   uniform vec3 uBakeTint;
   uniform float uTime;
   uniform float uNight;
@@ -626,39 +758,29 @@ const FOREST_GROUND_FRAG = /* glsl */ `
 
     float rad = length(vWorldPos.xz);
 
-    // Robust normal Y: KHR_materials_unlit terrain primitives may omit vertex normals, so fall back to exact dFdx/dFdy geometric normal!
+    // Robust normal: KHR_materials_unlit terrain primitives omit vertex normals, so fall back to exact dFdx/dFdy geometric normal!
     vec3 geoN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+    if (geoN.y < 0.0) geoN = -geoN;
     float normLen = dot(vNormalW, vNormalW);
-    float absNy = normLen > 0.10 ? abs(vNormalW.y / sqrt(normLen)) : abs(geoN.y);
+    vec3 effN = normLen > 0.10 ? normalize(vNormalW) : geoN;
+    if (effN.y < 0.0 && uIsTerrain > 0.5) effN = -effN;
+    float absNy = abs(effN.y);
 
-    // Isolate the rolling meadow terrain sheet across ALL heights (including +0.18m outer flank swells!),
-    // while keeping the central cedar deck (rad < 2.1) and the two rail-fence top rails (rad < 6.7, y > -0.52) 100% baked wood!
+    // Keep central cedar deck (rad < 2.1) and the two rail-fence top rails (rad < 6.7, y > -0.52) 100% baked wood!
     float fenceKeepMask = 1.0 - (1.0 - smoothstep(6.6, 7.2, rad)) * smoothstep(-0.56, -0.49, vWorldPos.y);
     float terrainSheetMask = uIsTerrain
       * smoothstep(0.75, 0.90, absNy)
       * fenceKeepMask;
 
-    // Trim the outer polygon rim completely once 100% dissolved into meadow_2_4k.webp & beyond the 13.6m 3D grass carpet!
-    if (rad > 13.7 && terrainSheetMask > 0.5) {
+    // Hand off seamlessly at rad = 9.8m to the continuous 106m 3D CountrysideHillsMesh (which starts tucked underneath at rad = 8.4m)!
+    if (rad > 9.8 && terrainSheetMask > 0.5) {
       discard;
     }
 
     float outerMeadow = smoothstep(1.52, 2.35, rad) * terrainSheetMask;
+    vec3 liveMeadow = evalSharedPastureTurf(vWorldPos, vec3(0.0, 1.0, 0.0), uTime, uNight, uFogColor, tWindNoise);
 
-    // Photographic meadow under-thatch & earthy olive-ochre soil matched 1:1 to meadow_2!
-    float patchN = vnoise(vWorldPos.xz * 0.55);
-    float thatchMicro = vnoise(vWorldPos.xz * 4.5) * 0.60 + vnoise(vWorldPos.xz * 14.0) * 0.40;
-    vec3 humusLoam   = vec3(0.044, 0.048, 0.018);
-    vec3 meadowShade = vec3(0.072, 0.122, 0.032);
-    vec3 meadowSun   = vec3(0.175, 0.245, 0.064);
-    vec3 dryThatch   = vec3(0.215, 0.195, 0.082);
     float gobo = evalCanopyGobo(vWorldPos.xz, uTime);
-    vec3 liveMeadow = mix(meadowShade, meadowSun, clamp(gobo * 0.72 + patchN * 0.28, 0.0, 1.0));
-    liveMeadow = mix(liveMeadow, dryThatch, smoothstep(0.58, 0.88, patchN * 0.65 + thatchMicro * 0.35) * 0.42);
-    liveMeadow = mix(humusLoam, liveMeadow, smoothstep(0.18, 0.58, thatchMicro + patchN * 0.22));
-    liveMeadow = mix(liveMeadow, liveMeadow * vec3(0.05, 0.09, 0.14), uNight);
-
-    // Subtle cloud-shadow modulation across open sunny pasture, plus warm vintage sage desk-lamp pool at night!
     float deckDapple = mix(0.92, 1.06, gobo);
     vec3 litDeckAndRocks = bakedLin * mix(deckDapple, 1.0, uNight * 0.85);
     vec3 lampPos = vec3(0.63, 0.44, -0.43);
@@ -666,26 +788,49 @@ const FOREST_GROUND_FRAG = /* glsl */ `
     float lampGlow = uNight * 1.18 / (1.0 + dLamp * dLamp * 2.4);
     litDeckAndRocks += bakedLin * vec3(1.58, 0.94, 0.44) * lampGlow;
 
-    vec3 col = mix(litDeckAndRocks, mix(litDeckAndRocks * 0.38 + liveMeadow * 0.68, liveMeadow, 0.82), outerMeadow);
-
-    float distCam = length(vWorldPos - cameraPosition);
-    float fogF = 1.0 - exp(-pow(distCam * 0.0085, 2.0));
-    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.38));
-
-    vec3 rayDir = normalize(vWorldPos - cameraPosition);
-    vec3 backdropCol = evalLuminousSkyAndValley(rayDir, uTime, uNight, uFogColor);
-
-    float edgeBlend = smoothstep(7.2, 11.2, rad) * terrainSheetMask;
-    col = mix(col, backdropCol, edgeBlend);
+    vec3 woodAndSoil = mix(litDeckAndRocks * 0.32 + liveMeadow * 0.72, liveMeadow, smoothstep(1.9, 3.4, rad));
+    vec3 col = mix(litDeckAndRocks, woodAndSoil, outerMeadow);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-// Photorealistic 234,000-Blade V-Keeled PBR Anisotropic Wind-Wave Meadow Grass Engine (`Chartogne-Taillet` x `meadow_2`)!
+const COUNTRYSIDE_HILL_VERT = /* glsl */ `
+  varying vec3 vWorldPos;
+  varying vec3 vNormalW;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vNormalW = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const COUNTRYSIDE_HILL_FRAG = /* glsl */ `
+  uniform sampler2D tWindNoise;
+  uniform float uTime;
+  uniform float uNight;
+  uniform vec3 uFogColor;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalW;
+
+  ${WOODLAND_SKY_VALLEY_GLSL}
+
+  void main() {
+    vec3 col = evalSharedPastureTurf(vWorldPos, normalize(vNormalW), uTime, uNight, uFogColor, tWindNoise);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// Photorealistic Two-Tier 414,000-Blade V-Keeled PBR Anisotropic Wind-Wave Meadow & Hillside Grass Engine!
 const GRASS_VERT = /* glsl */ `
   attribute float aBladeSeed;
   uniform float uTime;
   uniform sampler2D tWindNoise;
+  uniform float uFadeInStart;
+  uniform float uFadeInEnd;
+  uniform float uFadeOutStart;
+  uniform float uFadeOutEnd;
+  uniform float uMaxWidthBoost;
   varying float vHeightFrac;
   varying float vCrossU;
   varying vec3 vWorldPos;
@@ -702,16 +847,18 @@ const GRASS_VERT = /* glsl */ `
     vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     vClumpSeed = fract(sin(dot(instOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
 
-    // Smooth outer-rim height & width taper so 3D pasture turf melts invisibly into meadow_2_4k.webp tall meadow horizon!
-    float horizonTaper = 1.0 - smoothstep(9.4, 13.4, length(instOrigin.xz));
+    float radOrigin = length(instOrigin.xz);
+    float fadeIn = uFadeInEnd > 0.0 ? smoothstep(uFadeInStart, uFadeInEnd, radOrigin) : 1.0;
+    float fadeOut = 1.0 - smoothstep(uFadeOutStart, uFadeOutEnd, radOrigin);
+    float horizonTaper = fadeIn * fadeOut;
     float widthVanish = smoothstep(0.01, 0.22, horizonTaper);
 
-    // Distance anti-aliasing width boost closes mid-ground gaps & eliminates sub-pixel shimmer at 4..13m!
+    // Distance anti-aliasing width boost closes mid-to-far hillside gaps & eliminates sub-pixel shimmer out to 46m!
     float distCam = length(instOrigin.xyz - cameraPosition);
-    float widthBoost = (1.0 + smoothstep(4.2, 13.5, distCam) * 1.45) * widthVanish;
+    float widthBoost = (1.0 + smoothstep(4.2, 34.0, distCam) * uMaxWidthBoost) * widthVanish;
     vec3 pos = position;
-    pos.x *= mix(widthVanish, widthBoost, 0.72);
-    pos.z *= mix(widthVanish, widthBoost, 0.72);
+    pos.x *= mix(widthVanish, widthBoost, 0.74);
+    pos.z *= mix(widthVanish, widthBoost, 0.74);
     pos.y *= horizonTaper;
 
     vec4 wp = instanceMatrix * vec4(pos, 1.0);
@@ -839,8 +986,11 @@ const GRASS_FRAG = /* glsl */ `
     vec3 col = mix(dayCol, nightCol, uNight);
 
     float dist = length(vWorldPos - cameraPosition);
-    float fogF = 1.0 - exp(-pow(dist * 0.0085, 2.0));
-    col = mix(col, uFogColor, clamp(fogF, 0.0, 0.38));
+    float hazeDist = max(0.0, dist - 8.0);
+    float aerialF = 1.0 - exp(-pow(hazeDist * 0.0108, 1.32));
+    float sunForward = pow(max(1e-4, dot(-V, L)), 3.0) * (1.0 - uNight);
+    vec3 aerialCol = mix(uFogColor, uFogColor * vec3(1.12, 1.06, 0.95), sunForward * 0.45);
+    col = mix(col, aerialCol, clamp(aerialF, 0.0, 0.72));
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -1905,7 +2055,7 @@ interface FoliageSwayItem {
 
 export class WildernessStage {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.06, 220);
+  camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.06, 280);
 
   // Default Workstation Linkage Framing (0.52): showcases BOTH the 19" HP Windows XP monitor AND the 82-key 3D mechanical keyboard together!
   walkProgress = 0.10;
@@ -1960,10 +2110,10 @@ export class WildernessStage {
   private woodlandFog!: THREE.FogExp2;
 
   private skyMat!: THREE.ShaderMaterial;
+  private countrysideHillMat!: THREE.ShaderMaterial;
   private bakedShaderMats: THREE.ShaderMaterial[] = [];
   private grassMat!: THREE.ShaderMaterial;
-  private meadowPanoTex: THREE.Texture | null = null;
-  private meadowPanoReady = false;
+  private midGrassMat!: THREE.ShaderMaterial;
   private sharedPerlinTex!: THREE.Texture;
   private coffeeSteamMat: THREE.ShaderMaterial | null = null;
   private lcdHolePunchMat: THREE.ShaderMaterial | null = null;
@@ -2032,10 +2182,10 @@ export class WildernessStage {
   private dustMat!: THREE.ShaderMaterial;
   private envMapRT: THREE.WebGLRenderTarget | null = null;
 
-  // Neutral photographic afternoon horizon haze matched to `meadow_2` -> serene moonlit indigo at night!
-  private readonly dayFogLinear = new THREE.Color().setRGB(0.42, 0.56, 0.72);
+  // Neutral photographic afternoon horizon haze -> serene moonlit indigo at night!
+  private readonly dayFogLinear = new THREE.Color().setRGB(0.445, 0.582, 0.718);
   private readonly nightFogLinear = new THREE.Color().setRGB(0.014, 0.034, 0.068);
-  private readonly curFogLinear = new THREE.Color().setRGB(0.42, 0.56, 0.72);
+  private readonly curFogLinear = new THREE.Color().setRGB(0.445, 0.582, 0.718);
   private readonly nightSunColor = new THREE.Color(0x6e9bc4);
   private readonly nightFireflyColor = new THREE.Color(0xc8ff68);
   private readonly workColor = new THREE.Color();
@@ -2091,7 +2241,7 @@ export class WildernessStage {
     this.composer = new WoodlandPostComposer(maxSamples);
 
     this.scene.background = this.curFogLinear.clone();
-    this.woodlandFog = new THREE.FogExp2(0x9ab8d4, 0.0068);
+    this.woodlandFog = new THREE.FogExp2(0x9cb8d4, 0.0086);
     this.woodlandFog.color.copy(this.dayFogLinear);
     this.scene.fog = this.woodlandFog;
 
@@ -2199,14 +2349,84 @@ export class WildernessStage {
     this.scene.add(this.screenBounceLight);
   }
 
+  // Unified 3D Countryside Topography (`0m .. 106m`):
+  //   - Inside `rad <= 9.2m`: matches Blender's `forest_terrain_z(x, y)` to the millimeter!
+  //   - Outside `rad > 9.2m`: sculpts multi-plane 3D rolling pastoral hills, valleys & horizon ridges with real parallax!
+  private _evalCountrysideFloorY(gx: number, gz: number): number {
+    const yBl = -gz;
+    const dx = (gx + 0.10) / 1.78;
+    const dy = (yBl + 0.32) / 1.48;
+    const rDeck = Math.max(Math.abs(dx), Math.abs(dy));
+    let tRim = Math.min(1, Math.max(0, (rDeck - 0.92) / 1.15));
+    tRim = tRim * tRim * (3 - 2 * tRim);
+    const rad = Math.hypot(gx, yBl);
+    const microSwells =
+      0.068 * Math.sin(gx * 0.42 + 0.4) * Math.cos(yBl * 0.38 - 0.3) +
+      0.034 * Math.sin(gx * 1.15 - yBl * 0.95);
+    const flankRise =
+      0.18 *
+      Math.pow(Math.min(1, Math.max(0, (Math.abs(gx) - 4.2) / 6.5)), 1.3) *
+      (1.0 - 0.55 * Math.min(1, Math.max(0, (rad - 11.5) / 5.5)));
+    const outerLevel =
+      -0.05 * Math.pow(Math.min(1, Math.max(0, (rad - 11.0) / 6.0)), 1.3);
+    const nearY = -0.784 + tRim * (0.026 + microSwells) + flankRise + outerLevel;
+
+    if (rad <= 9.2) {
+      return nearY;
+    }
+
+    const hillMask = smooth(9.2, 19.0, rad);
+    // Expansive Golden-Ratio Pastoral Topography:
+    //   - Plane 1 (12..28m) rolls GENTLY (+0.35..+0.78m, staying below the 1.46m camera eye!) so you look OUT across
+    //     a wide 95m meadow valley instead of staring into a steep near grass wall!
+    //   - Plane 2 (34..54m) rises softly (+0.75..+1.35m) with full 3D trees & hedgerows visible from trunk to crown!
+    //   - Plane 3 (58..104m) frames the distant pastoral horizon (+1.25..+2.45m), leaving the top ~28% of the screen
+    //     open to clear cerulean summer sky & sunlit fair-weather cumulus clouds!
+    const knollLeft =
+      0.72 * Math.exp(-(((gx + 18.5) / 13.5) ** 2 + ((gz + 23.0) / 11.8) ** 2));
+    const knollRight =
+      0.84 * Math.exp(-(((gx - 19.5) / 15.0) ** 2 + ((gz + 25.0) / 13.0) ** 2));
+
+    // Plane 2: Mid-far undulating pasture ridge behind a real 3D valley swale at z ~ -32m
+    const midRidgeCenterZ = -44.0 - Math.sin(gx * 0.068) * 4.2;
+    const ridgeMid =
+      (0.92 + 0.42 * Math.sin(gx * 0.082 + 0.85) + 0.24 * Math.cos(gx * 0.15 - 0.4)) *
+      Math.exp(-(((gz - midRidgeCenterZ) / 13.5) ** 2));
+
+    // Plane 3: Distant pastoral horizon crest (52m..104m) dipping gently in the central sky vista
+    const valleyWindow = Math.exp(-(((gx + 1.0) / 21.0) ** 2)) * (gz < 0 ? 1.0 : 0.0);
+    const ridgeFar =
+      smooth(48.0, 92.0, rad) *
+      (1.85 +
+        0.72 * Math.sin(gx * 0.048 - 0.55) +
+        0.42 * Math.cos(gz * 0.046 + 1.05) -
+        0.75 * valleyWindow);
+
+    const pastoralRoll =
+      0.16 * Math.sin(gx * 0.125 + gz * 0.10) +
+      0.09 * Math.cos(gx * 0.25 - gz * 0.21);
+
+    return nearY + hillMask * (knollLeft + knollRight + ridgeMid + ridgeFar + pastoralRoll);
+  }
+
+  private _evalCountryLaneRutWeight(gx: number, gz: number): number {
+    const zForward = -gz;
+    if (zForward < 7.5 || zForward > 68.0) return 0;
+    const s = zForward - 7.5;
+    const laneCenter = -6.2 - 3.6 * Math.sin(s * 0.075) - s * 0.42;
+    const dCenter = (gx - laneCenter) * 0.91;
+    const rutL = 1 - smooth(0.12, 0.44, Math.abs(dCenter + 0.52));
+    const rutR = 1 - smooth(0.12, 0.44, Math.abs(dCenter - 0.52));
+    const endFade = smooth(7.5, 11.5, zForward) * (1 - smooth(50.0, 66.0, zForward));
+    return Math.max(rutL, rutR) * endFade;
+  }
+
   private _buildLuminousSkyAndGlitterLake(): void {
     this.skyMat = this._regMat(
       new THREE.ShaderMaterial({
         vertexShader: SKY_DOME_VERT,
         fragmentShader: SKY_DOME_FRAG,
         uniforms: {
-          tMeadowPano: { value: this.sharedPerlinTex },
-          uHasPano: { value: 0.0 },
           uTime: { value: 0 },
           uNight: { value: 0 },
           uFogColor: { value: this.curFogLinear.clone() },
@@ -2217,43 +2437,92 @@ export class WildernessStage {
       }),
     );
     const skyDome = new THREE.Mesh(
-      this._regGeo(new THREE.SphereGeometry(95, 56, 36)),
+      this._regGeo(new THREE.SphereGeometry(155, 60, 40)),
       this.skyMat,
     );
     skyDome.renderOrder = -100;
     this.scene.add(skyDome);
 
-    if (typeof window !== "undefined") {
-      const texLoader = new THREE.TextureLoader();
-      const panoTex = this._regTex(
-        texLoader.load("/assets/wilderness/meadow_2_4k.webp?v=full2", (loaded) => {
-          loaded.minFilter = THREE.LinearMipmapLinearFilter;
-          loaded.magFilter = THREE.LinearFilter;
-          loaded.anisotropy = 8;
-          loaded.needsUpdate = true;
-          this.meadowPanoTex = loaded;
-          this.meadowPanoReady = true;
-          this.skyMat.uniforms.tMeadowPano.value = loaded;
-          this.skyMat.uniforms.uHasPano.value = 1.0;
-          for (const bMat of this.bakedShaderMats) {
-            bMat.uniforms.tMeadowPano.value = loaded;
-            bMat.uniforms.uHasPano.value = 1.0;
-          }
-          // Refresh PMREM environment map once so 3D PBR reflections match the 4K photographic meadow!
-          if (this.envMapRT) {
-            this.envMapRT.dispose();
-            this.envMapRT = null;
-          }
-        }),
-      );
-      this.meadowPanoTex = panoTex;
+    // Build Continuous 3D Rolling Countryside Hills & Valleys Mesh (`r = 8.4m .. 106m`, 17,024 tris, 1 draw call!)
+    const ANG_SEGS = 112;
+    const RAD_RINGS = 76;
+    const R_MIN = 8.4;
+    const R_MAX = 106.0;
+    const hillPos = new Float32Array((RAD_RINGS + 1) * (ANG_SEGS + 1) * 3);
+    const hillNorm = new Float32Array((RAD_RINGS + 1) * (ANG_SEGS + 1) * 3);
+    const hillIdx: number[] = [];
+
+    const sampleHillY = (x: number, z: number, r: number): number => {
+      // Tuck 1.6cm cleanly under Forest_ClearingTerrain at r = 8.4..9.4m so handoff at r = 9.8m has zero gap or Z-fight!
+      const tuck = -0.016 * (1 - smooth(8.4, 9.5, r));
+      return this._evalCountrysideFloorY(x, z) + tuck;
+    };
+
+    let vPtr = 0;
+    for (let ri = 0; ri <= RAD_RINGS; ri++) {
+      const tr = ri / RAD_RINGS;
+      const r = R_MIN + Math.pow(tr, 1.55) * (R_MAX - R_MIN);
+      for (let ai = 0; ai <= ANG_SEGS; ai++) {
+        const ang = (ai / ANG_SEGS) * Math.PI * 2;
+        const x = Math.cos(ang) * r;
+        const z = Math.sin(ang) * r;
+        const y = sampleHillY(x, z, r);
+        hillPos[vPtr * 3] = x;
+        hillPos[vPtr * 3 + 1] = y;
+        hillPos[vPtr * 3 + 2] = z;
+
+        const eps = 0.35;
+        const hx = this._evalCountrysideFloorY(x + eps, z) - this._evalCountrysideFloorY(x - eps, z);
+        const hz = this._evalCountrysideFloorY(x, z + eps) - this._evalCountrysideFloorY(x, z - eps);
+        let nx = -hx;
+        let ny = 2 * eps;
+        let nz = -hz;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        hillNorm[vPtr * 3] = nx / nl;
+        hillNorm[vPtr * 3 + 1] = ny / nl;
+        hillNorm[vPtr * 3 + 2] = nz / nl;
+        vPtr++;
+      }
     }
+
+    const rowStride = ANG_SEGS + 1;
+    for (let ri = 0; ri < RAD_RINGS; ri++) {
+      for (let ai = 0; ai < ANG_SEGS; ai++) {
+        const a = ri * rowStride + ai;
+        const b = a + 1;
+        const c = (ri + 1) * rowStride + ai;
+        const d = c + 1;
+        hillIdx.push(a, b, c, b, d, c);
+      }
+    }
+
+    const hillGeo = this._regGeo(new THREE.BufferGeometry());
+    hillGeo.setAttribute("position", new THREE.BufferAttribute(hillPos, 3));
+    hillGeo.setAttribute("normal", new THREE.BufferAttribute(hillNorm, 3));
+    hillGeo.setIndex(hillIdx);
+
+    this.countrysideHillMat = this._regMat(
+      new THREE.ShaderMaterial({
+        vertexShader: COUNTRYSIDE_HILL_VERT,
+        fragmentShader: COUNTRYSIDE_HILL_FRAG,
+        uniforms: {
+          tWindNoise: { value: this.sharedPerlinTex },
+          uTime: { value: 0 },
+          uNight: { value: 0 },
+          uFogColor: { value: this.curFogLinear.clone() },
+        },
+        side: THREE.FrontSide,
+      }),
+    );
+    const hillMesh = new THREE.Mesh(hillGeo, this.countrysideHillMat);
+    hillMesh.receiveShadow = false;
+    this.scene.add(hillMesh);
   }
 
   private _buildInstancedWindMeadowAndFlowers(): void {
-    // 26,000 9-Blade Natural V-Keeled Two-Tier Meadow Tussocks (= 234,000 Fine 3D PBR Grass Blades & Seed Stalks in 1 Single Draw Call!)
+    // Tier 1: 26,000 9-Blade Hero Near-Field V-Keeled Tussocks (`r = 1.24m .. 13.8m`, 234,000 blades in 1 draw call!)
     const segs = 3;
-    const w0 = 0.0068; // Natural 13.6mm fescue/ryegrass base width tapering smoothly to 1.3mm tip
+    const w0 = 0.0068;
     const hBlade = 0.255;
     const pos: number[] = [];
     const norms: number[] = [];
@@ -2272,62 +2541,79 @@ export class WildernessStage {
     }[] = [
       { yaw: 0.14,  arch: 0.090, hMul: 1.04, wMul: 1.05, offR: 0.010, offAng: 0.20, bSeed: 0.22 },
       { yaw: 0.92,  arch: 0.120, hMul: 0.84, wMul: 1.12, offR: 0.056, offAng: 0.85, bSeed: 0.46 },
-      { yaw: 1.68,  arch: 0.105, hMul: 1.52, wMul: 0.68, offR: 0.044, offAng: 1.55, bSeed: 0.87 }, // Tall overarching golden oat/fescue stalk
+      { yaw: 1.68,  arch: 0.105, hMul: 1.52, wMul: 0.68, offR: 0.044, offAng: 1.55, bSeed: 0.87 },
       { yaw: 2.42,  arch: 0.135, hMul: 0.68, wMul: 1.14, offR: 0.088, offAng: 2.25, bSeed: 0.14 },
       { yaw: 3.12,  arch: 0.112, hMul: 0.98, wMul: 1.02, offR: 0.068, offAng: 2.95, bSeed: 0.58 },
       { yaw: -2.38, arch: 0.142, hMul: 0.60, wMul: 1.16, offR: 0.096, offAng: 3.65, bSeed: 0.33 },
       { yaw: -1.64, arch: 0.118, hMul: 1.16, wMul: 0.96, offR: 0.074, offAng: 4.35, bSeed: 0.72 },
-      { yaw: -0.92, arch: 0.125, hMul: 1.72, wMul: 0.64, offR: 0.052, offAng: 5.05, bSeed: 0.95 }, // Tall sunlit summer seed-head stalk
+      { yaw: -0.92, arch: 0.125, hMul: 1.72, wMul: 0.64, offR: 0.052, offAng: 5.05, bSeed: 0.95 },
       { yaw: -0.26, arch: 0.128, hMul: 0.78, wMul: 1.08, offR: 0.082, offAng: 5.75, bSeed: 0.41 },
     ];
 
-    for (let bIdx = 0; bIdx < bladeSpecs.length; bIdx++) {
-      const sp = bladeSpecs[bIdx];
-      const cosY = Math.cos(sp.yaw);
-      const sinY = Math.sin(sp.yaw);
-      const offX = Math.cos(sp.offAng) * sp.offR;
-      const offZ = Math.sin(sp.offAng) * sp.offR;
-      const vBase = bIdx * (segs + 1) * 2;
+    const buildTussockGeometry = (
+      bladeList: typeof bladeSpecs,
+      segCount: number,
+      baseHalfWidth: number,
+      baseHeight: number,
+    ): THREE.BufferGeometry => {
+      const pArr: number[] = [];
+      const nArr: number[] = [];
+      const uArr: number[] = [];
+      const sArr: number[] = [];
+      const iArr: number[] = [];
+      for (let bIdx = 0; bIdx < bladeList.length; bIdx++) {
+        const sp = bladeList[bIdx];
+        const cosY = Math.cos(sp.yaw);
+        const sinY = Math.sin(sp.yaw);
+        const offX = Math.cos(sp.offAng) * sp.offR;
+        const offZ = Math.sin(sp.offAng) * sp.offR;
+        const vBase = bIdx * (segCount + 1) * 2;
+        for (let s = 0; s <= segCount; s++) {
+          const t = s / segCount;
+          const w = baseHalfWidth * sp.wMul * Math.pow(1.0 - t * 0.88, 0.74);
+          const y = t * baseHeight * sp.hMul - t * t * sp.arch * 0.22;
+          const fwd = Math.pow(t, 1.55) * sp.arch;
+          const keel = w * 0.26;
 
-      for (let s = 0; s <= segs; s++) {
-        const t = s / segs;
-        const w = w0 * sp.wMul * Math.pow(1.0 - t * 0.90, 0.74);
-        const y = t * hBlade * sp.hMul - t * t * sp.arch * 0.22;
-        const fwd = Math.pow(t, 1.55) * sp.arch;
-        const keel = w * 0.26; // Subtle V-keel central crease for 3D cylindrical rib shading
+          pArr.push(
+            -w * cosY + (fwd - keel) * sinY + offX,
+            y,
+             w * sinY + (fwd - keel) * cosY + offZ,
+             w * cosY + (fwd - keel) * sinY + offX,
+            y,
+            -w * sinY + (fwd - keel) * cosY + offZ,
+          );
 
-        const lx0 = -w * cosY + (fwd - keel) * sinY + offX;
-        const lz0 =  w * sinY + (fwd - keel) * cosY + offZ;
-        const lx1 =  w * cosY + (fwd - keel) * sinY + offX;
-        const lz1 = -w * sinY + (fwd - keel) * cosY + offZ;
-        pos.push(lx0, y, lz0, lx1, y, lz1);
+          const slope = 1.55 * Math.pow(Math.max(0.01, t), 0.55) * sp.arch / Math.max(0.08, baseHeight * sp.hMul);
+          const ny = Math.min(0.95, 0.36 + slope * 1.4);
+          const nf = -0.82;
+          const nl0x = -0.52 * cosY + nf * sinY;
+          const nl0z =  0.52 * sinY + nf * cosY;
+          const nl1x =  0.52 * cosY + nf * sinY;
+          const nl1z = -0.52 * sinY + nf * cosY;
+          const l0 = Math.hypot(nl0x, ny, nl0z);
+          const l1 = Math.hypot(nl1x, ny, nl1z);
+          nArr.push(nl0x / l0, ny / l0, nl0z / l0, nl1x / l1, ny / l1, nl1z / l1);
 
-        // Smooth curved blade normal with +-32 deg lateral V-keel spread across width!
-        const slope = 1.55 * Math.pow(Math.max(0.01, t), 0.55) * sp.arch / Math.max(0.08, hBlade * sp.hMul);
-        const ny = Math.min(0.95, 0.36 + slope * 1.4);
-        const nf = -0.82;
-        const nl0x = -0.52 * cosY + nf * sinY;
-        const nl0z =  0.52 * sinY + nf * cosY;
-        const nl1x =  0.52 * cosY + nf * sinY;
-        const nl1z = -0.52 * sinY + nf * cosY;
-        const l0 = Math.hypot(nl0x, ny, nl0z);
-        const l1 = Math.hypot(nl1x, ny, nl1z);
-        norms.push(nl0x / l0, ny / l0, nl0z / l0, nl1x / l1, ny / l1, nl1z / l1);
-
-        uvs.push(0, t, 1, t);
-        bSeeds.push(sp.bSeed, sp.bSeed);
-        if (s < segs) {
-          const b = vBase + s * 2;
-          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          uArr.push(0, t, 1, t);
+          sArr.push(sp.bSeed, sp.bSeed);
+          if (s < segCount) {
+            const b = vBase + s * 2;
+            iArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          }
         }
       }
-    }
-    const bladeGeo = this._regGeo(new THREE.BufferGeometry());
-    bladeGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    bladeGeo.setAttribute("normal", new THREE.Float32BufferAttribute(norms, 3));
-    bladeGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    bladeGeo.setAttribute("aBladeSeed", new THREE.Float32BufferAttribute(bSeeds, 1));
-    bladeGeo.setIndex(idx);
+      const g = this._regGeo(new THREE.BufferGeometry());
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pArr, 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(nArr, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uArr, 2));
+      g.setAttribute("aBladeSeed", new THREE.Float32BufferAttribute(sArr, 1));
+      g.setIndex(iArr);
+      return g;
+    };
+
+    void pos; void norms; void uvs; void bSeeds; void idx;
+    const bladeGeo = buildTussockGeometry(bladeSpecs, segs, w0, hBlade);
 
     this.grassMat = this._regMat(
       new THREE.ShaderMaterial({
@@ -2338,6 +2624,11 @@ export class WildernessStage {
           uNight: { value: 0 },
           uFogColor: { value: this.curFogLinear.clone() },
           tWindNoise: { value: this.sharedPerlinTex },
+          uFadeInStart: { value: -1.0 },
+          uFadeInEnd: { value: -0.5 },
+          uFadeOutStart: { value: 10.6 },
+          uFadeOutEnd: { value: 13.8 },
+          uMaxWidthBoost: { value: 1.45 },
         },
         side: THREE.DoubleSide,
       }),
@@ -2355,42 +2646,20 @@ export class WildernessStage {
       return (seed - 1) / 2147483646;
     };
 
-    // Exact match to Blender's `forest_terrain_z(x, y)` (remember `y_bl = -z_three`!)
-    const evalMeadowFloorY = (gx: number, gz: number): number => {
-      const yBl = -gz;
-      const dx = (gx + 0.10) / 1.78;
-      const dy = (yBl + 0.32) / 1.48;
-      const rDeck = Math.max(Math.abs(dx), Math.abs(dy));
-      let tRim = Math.min(1, Math.max(0, (rDeck - 0.92) / 1.15));
-      tRim = tRim * tRim * (3 - 2 * tRim);
-      const rad = Math.hypot(gx, yBl);
-      const microSwells =
-        0.068 * Math.sin(gx * 0.42 + 0.4) * Math.cos(yBl * 0.38 - 0.3) +
-        0.034 * Math.sin(gx * 1.15 - yBl * 0.95);
-      const flankRise =
-        0.18 *
-        Math.pow(Math.min(1, Math.max(0, (Math.abs(gx) - 4.2) / 6.5)), 1.3) *
-        (1.0 - 0.55 * Math.min(1, Math.max(0, (rad - 11.5) / 5.5)));
-      const outerLevel =
-        -0.05 * Math.pow(Math.min(1, Math.max(0, (rad - 11.0) / 6.0)), 1.3);
-      return -0.784 + tRim * (0.026 + microSwells) + flankRise + outerLevel;
-    };
-
     while (placed < COUNT) {
       const ang = rand() * Math.PI * 2;
-      // High near-field density around the timber deck tapering smoothly into the 13.6m horizon dissolve!
-      const r = 1.24 + Math.pow(rand(), 0.84) * 12.4;
+      const r = 1.24 + Math.pow(rand(), 0.84) * 12.55;
       const gx = Math.cos(ang) * r - 0.08;
       const gz = Math.sin(ang) * r + 0.28;
-      // Keep the weathered cedar timber deck planks clean (`X in [-1.64, 1.48], Z in [-0.78, 1.44]`)
       if (gx > -1.64 && gx < 1.48 && gz > -0.78 && gz < 1.44) {
         continue;
       }
-      // Subtle low-cut worn country footpath winding gently back-right toward `meadow_2`'s photographed dirt track!
-      const pathDist = Math.abs(gx - (1.85 + (-gz - 1.2) * 0.24));
-      const onPath = gz < -1.0 && gz > -11.5 && pathDist < 0.38;
+      const rutW = this._evalCountryLaneRutWeight(gx, gz);
+      if (rutW > 0.55 && rand() < 0.72) {
+        continue;
+      }
 
-      const baseY = evalMeadowFloorY(gx, gz) - 0.008;
+      const baseY = this._evalCountrysideFloorY(gx, gz) - 0.008;
       dummy.position.set(gx, baseY, gz);
       dummy.rotation.set(
         (rand() - 0.5) * 0.12,
@@ -2398,8 +2667,9 @@ export class WildernessStage {
         (rand() - 0.5) * 0.12,
       );
       const tussockWave = 0.86 + 0.34 * Math.sin(gx * 1.25 + gz * 1.05);
-      const sc = (0.84 + rand() * 0.56) * (onPath ? 0.45 : 1.0);
-      const hVar = (0.80 + rand() * 0.62) * tussockWave * (onPath ? 0.44 : 1.0);
+      const laneCut = 1.0 - rutW * 0.62;
+      const sc = (0.84 + rand() * 0.56) * laneCut;
+      const hVar = (0.80 + rand() * 0.62) * tussockWave * laneCut;
       dummy.scale.set(sc, sc * hVar, sc);
       dummy.updateMatrix();
       grassInst.setMatrixAt(placed, dummy.matrix);
@@ -2407,6 +2677,75 @@ export class WildernessStage {
     }
     grassInst.instanceMatrix.needsUpdate = true;
     this.scene.add(grassInst);
+
+    // Tier 2: 30,000 6-Blade Mid-to-Far Rolling Hillside 3D Grass Tussocks (`r = 10.6m .. 46.5m`, 180,000 blades in 1 draw call!)
+    // Gives true 3D depth parallax & visible rolling wind billows across the surrounding hills and tree groves!
+    const midSpecs: typeof bladeSpecs = [
+      { yaw: 0.20,  arch: 0.11, hMul: 1.05, wMul: 1.15, offR: 0.04, offAng: 0.3,  bSeed: 0.24 },
+      { yaw: 1.25,  arch: 0.13, hMul: 0.86, wMul: 1.22, offR: 0.14, offAng: 1.3,  bSeed: 0.52 },
+      { yaw: 2.30,  arch: 0.12, hMul: 1.56, wMul: 0.82, offR: 0.11, offAng: 2.4,  bSeed: 0.88 },
+      { yaw: -2.85, arch: 0.14, hMul: 0.78, wMul: 1.20, offR: 0.16, offAng: 3.5,  bSeed: 0.16 },
+      { yaw: -1.80, arch: 0.12, hMul: 1.18, wMul: 1.06, offR: 0.13, offAng: 4.6,  bSeed: 0.68 },
+      { yaw: -0.75, arch: 0.13, hMul: 1.68, wMul: 0.78, offR: 0.10, offAng: 5.5,  bSeed: 0.94 },
+    ];
+    const midBladeGeo = buildTussockGeometry(midSpecs, 2, 0.0155, 0.31);
+    this.midGrassMat = this._regMat(
+      new THREE.ShaderMaterial({
+        vertexShader: GRASS_VERT,
+        fragmentShader: GRASS_FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uNight: { value: 0 },
+          uFogColor: { value: this.curFogLinear.clone() },
+          tWindNoise: { value: this.sharedPerlinTex },
+          uFadeInStart: { value: 10.4 },
+          uFadeInEnd: { value: 13.0 },
+          uFadeOutStart: { value: 31.5 },
+          uFadeOutEnd: { value: 46.5 },
+          uMaxWidthBoost: { value: 2.35 },
+        },
+        side: THREE.DoubleSide,
+      }),
+    );
+
+    const MID_COUNT = 30000;
+    const midGrassInst = new THREE.InstancedMesh(midBladeGeo, this.midGrassMat, MID_COUNT);
+    midGrassInst.frustumCulled = false;
+    let midPlaced = 0;
+    while (midPlaced < MID_COUNT) {
+      // Concentrate 85% of hillside 3D grass inside the forward & flank camera vista (ang in [-1.18*PI, 0.18*PI] -> z < +6m)
+      let ang: number;
+      if (rand() < 0.85) {
+        ang = -Math.PI * 0.5 + (rand() - 0.5) * Math.PI * 1.28;
+      } else {
+        ang = Math.PI * 0.5 + (rand() - 0.5) * Math.PI * 0.72;
+      }
+      const r = 10.6 + Math.pow(rand(), 0.92) * 35.6;
+      const gx = Math.cos(ang) * r;
+      const gz = Math.sin(ang) * r;
+
+      const rutW = this._evalCountryLaneRutWeight(gx, gz);
+      if (rutW > 0.48 && rand() < 0.78) {
+        continue;
+      }
+
+      const baseY = this._evalCountrysideFloorY(gx, gz) - 0.015;
+      dummy.position.set(gx, baseY, gz);
+      dummy.rotation.set(
+        (rand() - 0.5) * 0.14,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 0.14,
+      );
+      const laneCut = 1.0 - rutW * 0.65;
+      const sc = (0.90 + rand() * 0.65) * laneCut;
+      const hVar = (0.82 + rand() * 0.58) * laneCut;
+      dummy.scale.set(sc, sc * hVar, sc);
+      dummy.updateMatrix();
+      midGrassInst.setMatrixAt(midPlaced, dummy.matrix);
+      midPlaced++;
+    }
+    midGrassInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(midGrassInst);
   }
 
   private _buildSwitchLabKeyboard(): void {
@@ -2888,6 +3227,15 @@ export class WildernessStage {
           if (this.grassMat) {
             this.grassMat.uniforms.tWindNoise.value = pt;
           }
+          if (this.midGrassMat) {
+            this.midGrassMat.uniforms.tWindNoise.value = pt;
+          }
+          if (this.countrysideHillMat) {
+            this.countrysideHillMat.uniforms.tWindNoise.value = pt;
+          }
+          for (const bMat of this.bakedShaderMats) {
+            bMat.uniforms.tWindNoise.value = pt;
+          }
         }),
       );
       perlinTex.wrapS = THREE.RepeatWrapping;
@@ -3024,8 +3372,7 @@ export class WildernessStage {
                     side: THREE.DoubleSide,
                     uniforms: {
                       tBaked: { value: bakedTex },
-                      tMeadowPano: { value: this.meadowPanoTex ?? this.sharedPerlinTex },
-                      uHasPano: { value: this.meadowPanoReady ? 1.0 : 0.0 },
+                      tWindNoise: { value: this.sharedPerlinTex },
                       uBakeTint: { value: new THREE.Color(0xffffff) },
                       uTime: { value: 0 },
                       uNight: { value: this.nightBlend },
@@ -3286,6 +3633,158 @@ export class WildernessStage {
           });
         }
 
+        // Plant Real 3D Poly Haven Countryside Groves, Meandering Pasture Hedgerows & Fieldstones (`13.5m .. 74m`)
+        // directly onto the 3D rolling hills (`_evalCountrysideFloorY`) — zero extra draw calls, true 3D depth parallax!
+        interface ArchetypeProto {
+          localMinY: number;
+          entries: { bucket: FoliageBatchBucket }[];
+        }
+        const captureArchetype = (prefix: string): ArchetypeProto | null => {
+          for (const fRoot of foliageTopRoots) {
+            if (!fRoot.name.startsWith(prefix)) continue;
+            let localMinY = Infinity;
+            const entries: { bucket: FoliageBatchBucket }[] = [];
+            const kind: "static" | "small" | "tree" =
+              prefix.startsWith("InstStatic_")
+                ? "static"
+                : prefix.includes("Shrub")
+                  ? "small"
+                  : "tree";
+            fRoot.traverse((child) => {
+              if (!(child as THREE.Mesh).isMesh || Array.isArray((child as THREE.Mesh).material)) {
+                return;
+              }
+              const m = child as THREE.Mesh;
+              if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+              if (m.geometry.boundingBox) {
+                localMinY = Math.min(localMinY, m.geometry.boundingBox.min.y);
+              }
+              const key = `${m.geometry.uuid}::${(m.material as THREE.Material).uuid}::${kind}`;
+              const bucket = buckets.get(key);
+              if (bucket) entries.push({ bucket });
+            });
+            if (entries.length > 0 && Number.isFinite(localMinY)) {
+              return { localMinY, entries };
+            }
+          }
+          return null;
+        };
+
+        const oakProto = captureArchetype("Foliage_BroadleafOak_");
+        const slenderProto = captureArchetype("Foliage_SlenderTree_");
+        const shrubProto = captureArchetype("Foliage_Shrub_");
+        const rockProto = captureArchetype("InstStatic_MossRock_");
+
+        const tmpPos = new THREE.Vector3();
+        const tmpQuat = new THREE.Quaternion();
+        const tmpEuler = new THREE.Euler();
+        const tmpScale = new THREE.Vector3();
+
+        const pushGroundedProto = (
+          proto: ArchetypeProto | null,
+          x: number,
+          z: number,
+          sx: number,
+          sy: number,
+          yaw: number,
+          tiltX: number,
+          tiltZ: number,
+          sink: number,
+        ) => {
+          if (!proto) return;
+          const groundY = this._evalCountrysideFloorY(x, z);
+          tmpPos.set(x, groundY - proto.localMinY * sy - sink, z);
+          tmpEuler.set(tiltX, yaw, tiltZ);
+          tmpQuat.setFromEuler(tmpEuler);
+          tmpScale.set(sx, sy, sx);
+          const mat4 = new THREE.Matrix4().compose(tmpPos, tmpQuat, tmpScale);
+          for (const e of proto.entries) {
+            e.bucket.matrices.push(mat4.clone());
+          }
+        };
+
+        // Curated Multi-Plane 3D Countryside Tree Groves (Left knoll copse, Right slope trees with open sky gaps,
+        // Mid-far valley parallax pair, and Distant horizon crest silhouettes — keeping central vista open!)
+        const hillsideTrees: [
+          kind: "oak" | "slender",
+          x: number,
+          z: number,
+          s: number,
+          yaw: number,
+        ][] = [
+          // Plane 1 Left Knoll & Farm-Lane Grove (`15m .. 34m`)
+          ["oak",     -13.5, -16.2, 3.85, 0.7],
+          ["slender", -18.2, -19.8, 3.45, 2.1],
+          ["oak",     -23.5, -24.5, 4.25, 3.9],
+          ["slender", -10.8, -24.2, 3.15, 5.1],
+          ["oak",     -16.4, -31.0, 4.10, 1.4],
+          ["slender", -27.0, -17.5, 3.55, 4.2],
+          // Plane 1b Right Rolling Pasture Copse (`16m .. 38m`, airy spacing with hillside visible between trunks!)
+          ["slender",  12.4, -16.8, 3.35, 1.8],
+          ["oak",      18.6, -20.5, 4.05, 3.3],
+          ["slender",  24.8, -18.2, 3.40, 0.5],
+          ["oak",      14.8, -29.5, 3.95, 4.8],
+          ["slender",  22.5, -32.8, 3.60, 2.6],
+          ["oak",      29.5, -26.4, 4.30, 1.1],
+          // Plane 2 Mid-Far Valley Ridge Parallax Trees (`40m .. 54m`)
+          ["slender",  -8.4, -43.5, 3.50, 0.9],
+          ["oak",     -19.5, -45.0, 4.35, 2.8],
+          ["slender",  10.6, -45.5, 3.45, 4.1],
+          ["oak",      21.0, -47.2, 4.20, 5.5],
+          ["oak",     -32.0, -41.5, 4.45, 1.7],
+          ["slender",  34.0, -42.0, 3.75, 3.0],
+          // Plane 3 Distant Pastoral Horizon Crest Silhouettes (`58m .. 76m`)
+          ["oak",     -26.0, -63.0, 4.55, 0.4],
+          ["slender", -14.5, -66.5, 3.80, 2.2],
+          ["slender",   5.8, -69.0, 3.65, 3.7],
+          ["oak",      17.5, -65.0, 4.50, 5.0],
+          ["oak",      31.5, -62.0, 4.65, 1.3],
+          ["slender", -40.0, -58.0, 3.95, 4.5],
+        ];
+        for (const [tk, tx, tz, ts, tyaw] of hillsideTrees) {
+          const proto = tk === "oak" ? oakProto : slenderProto;
+          const sy = tk === "oak" ? ts * 1.09 : ts;
+          pushGroundedProto(proto, tx, tz, ts, sy, tyaw, 0.015 * Math.sin(tyaw), -0.015 * Math.cos(tyaw), 0.08);
+        }
+
+        // Meandering 3D Pasture Hedgerow Bushes (`Foliage_Shrub`) along the farm-lane verge & hillside contours!
+        let hSeed = 9041;
+        const hRand = () => {
+          hSeed = (hSeed * 16807) % 2147483647;
+          return (hSeed - 1) / 2147483646;
+        };
+        // Left lane-side hedgerow cluster (`z = -12 .. -48m`)
+        for (let i = 0; i < 24; i++) {
+          const zf = 12.0 + i * 1.55 + (hRand() - 0.5) * 0.8;
+          if (i % 5 === 2) continue;
+          const s = zf - 7.5;
+          const laneCenter = -6.2 - 3.6 * Math.sin(s * 0.075) - s * 0.42;
+          const side = i % 3 === 0 ? 1.85 + hRand() * 1.2 : -(2.15 + hRand() * 2.4);
+          const hx = laneCenter + side;
+          const hz = -zf;
+          const hs = 0.85 + hRand() * 0.65;
+          pushGroundedProto(shrubProto, hx, hz, hs * 1.12, hs * 0.96, hRand() * Math.PI * 2, 0, 0, 0.05);
+        }
+        // Right hillside contour hedgerow (`x = +7.5 .. +32m, z = -13 .. -46m`)
+        for (let i = 0; i < 26; i++) {
+          const t = i / 25;
+          if (i % 6 === 3) continue;
+          const hx = 7.8 + t * 24.5 + (hRand() - 0.5) * 2.2;
+          const hz = -13.5 - t * 31.0 + Math.sin(t * 5.2) * 2.8 + (hRand() - 0.5) * 1.4;
+          const hs = 0.88 + hRand() * 0.72;
+          pushGroundedProto(shrubProto, hx, hz, hs * 1.14, hs, hRand() * Math.PI * 2, 0, 0, 0.05);
+        }
+        // Scattered sun-warmed mossy fieldstones along the lane & hillside knolls (`11m .. 28m`)
+        for (let i = 0; i < 14; i++) {
+          const zf = 10.5 + i * 1.35;
+          const s = zf - 7.5;
+          const laneCenter = -6.2 - 3.6 * Math.sin(s * 0.075) - s * 0.42;
+          const rx = i % 2 === 0 ? laneCenter - (1.45 + hRand() * 1.6) : 8.2 + hRand() * 11.5;
+          const rz = -zf - hRand() * 1.8;
+          const rs = 0.42 + hRand() * 0.48;
+          pushGroundedProto(rockProto, rx, rz, rs * 1.15, rs * 0.82, hRand() * Math.PI * 2, (hRand() - 0.5) * 0.15, (hRand() - 0.5) * 0.15, 0.12 * rs);
+        }
+
         const instancedRoots = new Set<THREE.Object3D>();
         const windMatCache = new Map<string, THREE.Material>();
         for (const [, bucket] of buckets) {
@@ -3503,9 +4002,17 @@ export class WildernessStage {
     if (this.skyMat) {
       (this.skyMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
     }
+    if (this.countrysideHillMat) {
+      (this.countrysideHillMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
+      this.countrysideHillMat.uniforms.uNight.value = this.nightBlend;
+    }
     if (this.grassMat) {
       (this.grassMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
       this.grassMat.uniforms.uNight.value = this.nightBlend;
+    }
+    if (this.midGrassMat) {
+      (this.midGrassMat.uniforms.uFogColor.value as THREE.Color).copy(this.curFogLinear);
+      this.midGrassMat.uniforms.uNight.value = this.nightBlend;
     }
     for (const shMat of this.bakedShaderMats) {
       (shMat.uniforms.uBakeTint.value as THREE.Color).copy(dayBake);
@@ -3982,7 +4489,9 @@ export class WildernessStage {
 
     this.skyMat.uniforms.uTime.value = time;
     this.skyMat.uniforms.uNight.value = this.nightBlend;
+    this.countrysideHillMat.uniforms.uTime.value = time;
     this.grassMat.uniforms.uTime.value = time;
+    this.midGrassMat.uniforms.uTime.value = time;
     for (const shMat of this.bakedShaderMats) {
       shMat.uniforms.uTime.value = time;
     }
