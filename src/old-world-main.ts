@@ -1799,6 +1799,8 @@ class OldWorldIllustrationApp {
   private switchHousingProto: THREE.BufferGeometry | null = null;
   private switchStemProto: THREE.BufferGeometry | null = null;
   private pendingSwitchMounts: { rt: KeyRuntime; x: number; z: number }[] = [];
+  private pointerHeldKey: KeyRuntime | null = null;
+  private pointerHeldAt = 0;
 
   // Angler, Rod, Toe Anchors, Bobber, Duckweed & Swimming 3D Koi
   private anglerHolder = new THREE.Group();
@@ -1853,6 +1855,7 @@ class OldWorldIllustrationApp {
   private lineTension = 0;
   private reelProgress = 0;
   private overloadTimer = 0;
+  private reelIdleTimer = 0;
   private koiSurgeTimer = 1.1;
   private koiSurgeActive = false;
   private fightAngle = 0;
@@ -3169,8 +3172,21 @@ class OldWorldIllustrationApp {
     });
   }
 
-  private _triggerBiteAndRipple(): void {
-    this.bitePulse = 1.0;
+  private _releasePointerHeldKey(immediate = false): void {
+    const heldKey = this.pointerHeldKey;
+    if (!heldKey) return;
+    this.pointerHeldKey = null;
+    const elapsed = performance.now() - this.pointerHeldAt;
+    const minHoldMs = 115;
+    if (immediate || elapsed >= minHoldMs) {
+      heldKey.held = false;
+    } else {
+      window.setTimeout(() => {
+        if (this.pointerHeldKey !== heldKey) {
+          heldKey.held = false;
+        }
+      }, minHoldMs - elapsed);
+    }
   }
 
   private _impartTailBounce(upImpulse: number, wagImpulse = 0): void {
@@ -3361,6 +3377,7 @@ class OldWorldIllustrationApp {
     this.lineTension = 0.28;
     this.reelProgress = 0.12;
     this.overloadTimer = 0;
+    this.reelIdleTimer = 0;
     this.koiSurgeActive = false;
     this.koiSurgeTimer = 1.05;
     this.fightAngle = Math.random() * Math.PI * 2;
@@ -3411,31 +3428,57 @@ class OldWorldIllustrationApp {
       if (rt) rt.held = false;
     });
 
-    // Pointer hover, tactile fishing hook/reel hold, subtle damped orbit drag & 3D keycap/angler click
+    // Pointer hover, immediate 3D keycap mouse press, tactile pond-only fishing hook/reel, & damped orbit drag
     this.canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       this.pointerNdc.y = -(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
 
-      if (this.fishPhase === "bite") {
+      this.dragStart.x = e.clientX;
+      this.dragStart.y = e.clientY;
+      this.dragMoved = false;
+
+      // 1. ALWAYS check 3D keycaps, exposed switches & DeepSeek娘 FIRST so fishing NEVER swallows keyboard clicks!
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const hits = this.raycaster.intersectObjects(this.hitMeshes, false);
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        const rt = this.keyByHitMesh.get(hitObj);
+        if (rt) {
+          this._releasePointerHeldKey(true);
+          this.pointerHeldKey = rt;
+          this.pointerHeldAt = performance.now();
+          this._pressKey(rt, true);
+          this.dragging = true;
+          return;
+        }
+        if (hitObj === this.anglerHitMesh) {
+          this.dragging = true;
+          return;
+        }
+      }
+
+      // 2. Only when clicking on open pond water (`z > 0.242`, off the keyboard chassis!) engage fishing hook-set & reel-hold!
+      const pondHits = this.raycaster.intersectObject(this.waterMesh, false);
+      const clickedOpenPond = pondHits.length > 0 && pondHits[0].point.z > 0.242;
+      if (this.fishPhase === "bite" && clickedOpenPond) {
         this.reelInputPointer = true;
         this.dragging = false;
         this._setHookOnBitingKoi();
         return;
       }
-      if (this.fishPhase === "reeling") {
+      if (this.fishPhase === "reeling" && clickedOpenPond) {
         this.reelInputPointer = true;
         this.dragging = false;
         return;
       }
 
       this.dragging = true;
-      this.dragMoved = false;
-      this.dragStart.x = e.clientX;
-      this.dragStart.y = e.clientY;
     });
 
     window.addEventListener("pointercancel", () => {
+      this._releasePointerHeldKey(true);
       this.reelInputPointer = false;
       this.dragging = false;
     });
@@ -3448,7 +3491,15 @@ class OldWorldIllustrationApp {
       if (this.dragging) {
         const dx = e.clientX - this.dragStart.x;
         const dy = e.clientY - this.dragStart.y;
-        if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
+        const dist = Math.hypot(dx, dy);
+        // Require >8px drag threshold before orbiting so fast mouse clicks on keycaps never drift!
+        if (!this.dragMoved && dist <= 8) {
+          return;
+        }
+        if (!this.dragMoved) {
+          this.dragMoved = true;
+          this._releasePointerHeldKey(true);
+        }
         this.targetAzimuth = THREE.MathUtils.clamp(
           this.targetAzimuth - dx * 0.0022,
           -0.28,
@@ -3480,9 +3531,12 @@ class OldWorldIllustrationApp {
 
     window.addEventListener("pointerup", (e) => {
       this.reelInputPointer = false;
+      const hadPointerKey = this.pointerHeldKey !== null;
+      this._releasePointerHeldKey(false);
+
       const wasClick = this.dragging && !this.dragMoved;
       this.dragging = false;
-      if (!wasClick) return;
+      if (!wasClick || hadPointerKey) return;
 
       const rect = this.canvas.getBoundingClientRect();
       if (
@@ -3503,11 +3557,6 @@ class OldWorldIllustrationApp {
           this.bitePulse = 0.85;
           this.tailPatTimer = 1.15;
           this._impartTailBounce(1.15, 0.48);
-          return;
-        }
-        const rt = this.keyByHitMesh.get(obj);
-        if (rt) {
-          this._pressKey(rt, false);
           return;
         }
       }
@@ -3834,6 +3883,7 @@ class OldWorldIllustrationApp {
       }
 
       if (reelingNow) {
+        this.reelIdleTimer = 0;
         const tGain = this.koiSurgeActive ? 0.62 : 0.20;
         const pGain = this.koiSurgeActive ? 0.16 : 0.39;
         this.lineTension = Math.min(1.04, this.lineTension + tGain * dt);
@@ -3844,6 +3894,7 @@ class OldWorldIllustrationApp {
           this.sound.playReelClick(this.lineTension);
         }
       } else {
+        this.reelIdleTimer += dt;
         this.lineTension = Math.max(0.08, this.lineTension - 0.54 * dt);
         this.reelProgress = Math.max(
           0.04,
@@ -3864,9 +3915,10 @@ class OldWorldIllustrationApp {
           ? this.overloadTimer + dt
           : Math.max(0, this.overloadTimer - dt * 2.2);
 
-      if (this.overloadTimer > 0.34) {
+      if (this.overloadTimer > 0.34 || this.reelIdleTimer > 4.8) {
+        const wasIdle = this.reelIdleTimer > 4.8 && this.overloadTimer <= 0.34;
         if (this.hookedKoiIdx >= 0) {
-          this._releaseKoiToCircuit(this.hookedKoiIdx, 1.38);
+          this._releaseKoiToCircuit(this.hookedKoiIdx, wasIdle ? 0.95 : 1.38);
           this.hookedKoiIdx = -1;
         }
         this.reelInputPointer = false;
@@ -3874,12 +3926,13 @@ class OldWorldIllustrationApp {
         this.lineTension = 0;
         this.reelProgress = 0;
         this.overloadTimer = 0;
-        this.rodBendVel -= 2.1;
+        this.reelIdleTimer = 0;
+        this.rodBendVel -= wasIdle ? 0.9 : 2.1;
         this.fishPhase = "waiting";
         this.waitLureTimer = 2.6;
         this._updateFishingHud(true);
         const prmEl = document.getElementById("ow-fish-prompt");
-        if (prmEl) prmEl.textContent = "鱼线张力满载，锦鲤摆尾脱钩游入浮萍深处…";
+        if (prmEl && !wasIdle) prmEl.textContent = "鱼线张力满载，锦鲤摆尾脱钩游入浮萍深处…";
       } else if (this.reelProgress >= 1.0 && this.hookedKoiIdx >= 0) {
         const caught = this.koiActors[this.hookedKoiIdx];
         const rawCm = 20.4 + caught.scale * 16.4 + (Math.random() - 0.32) * 2.4;
