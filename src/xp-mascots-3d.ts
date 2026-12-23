@@ -145,7 +145,7 @@ interface BubbleParticle {
   maxLife: number;
 }
 
-const DESK_SURFACE_Y = 0.0026;
+const DESK_SURFACE_Y = 0.0004;
 export const XP_ANIME_GIRLS_GLB_URL =
   "/assets/wilderness/xp_anime_girls.glb?v=2026aigirls3";
 // Raw VRoid/Tripo height is ~1.52m -> 0.088 scale yields an adorable 13.4 cm desktop figurine!

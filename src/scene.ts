@@ -321,6 +321,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     projected = new THREE.Vector3(),
     cursorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -4.5),
     worldCursor = new THREE.Vector3(999, 999, 999);
+  function computeCityDpr(w: number, h: number): number {
+    const rawDpr = Math.min(devicePixelRatio || 1, w < 700 ? 1.4 : 1.75);
+    const budgetDpr = Math.sqrt(3_686_400 / Math.max(1, w * h));
+    return Math.max(0.85, Math.min(rawDpr, budgetDpr));
+  }
   function computeWildernessDpr(w: number, h: number): number {
     const rawDpr = Math.min(devicePixelRatio || 1, w < 700 ? 1.5 : 1.75);
     const maxPixels = 2_350_000;
@@ -330,7 +335,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
 
   let width = innerWidth,
     height = innerHeight,
-    cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75),
+    cityDpr = computeCityDpr(width, height),
     wildernessDpr = computeWildernessDpr(width, height),
     dpr = options.realm === "celestial" ? wildernessDpr : cityDpr,
     pinsHiddenInCelestial = false,
@@ -479,7 +484,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
   function resize() {
     width = innerWidth;
     height = innerHeight;
-    cityDpr = Math.min(devicePixelRatio, width < 700 ? 1.4 : 1.75);
+    cityDpr = computeCityDpr(width, height);
     wildernessDpr = computeWildernessDpr(width, height);
     dpr = renderedRealm === "celestial" ? wildernessDpr : cityDpr;
     camera.aspect = width / height;
@@ -941,6 +946,16 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
       now < diveBootUntil
     ) {
       last = now;
+      return;
+    }
+    // Cap continuous 3D rendering to 60 fps on 144Hz/165Hz/240Hz displays so GPU fans stay whisper-quiet
+    if (
+      !drag &&
+      !twoFinger &&
+      !(arenaPaused && !inspecting && realm === "celestial") &&
+      now - last < 15.6
+    ) {
+      request();
       return;
     }
     syncActiveDpr();

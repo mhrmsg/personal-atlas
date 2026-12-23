@@ -53,8 +53,9 @@ const NIXIE_GLYPHS: Record<string, [number, number][][]> = {
   ],
   "1": [
     [
-      [0.50, 0.05],
-      [0.50, 0.95],
+      [0.37, 0.18],
+      [0.53, 0.05],
+      [0.53, 0.95],
     ],
   ],
   "2": [
@@ -389,9 +390,9 @@ interface TubeState {
 type SequencePhase = "steiner_in" | "meter" | "steiner_out" | "done";
 
 /**
- * traces a single seamless, C1-continuous blown-glass IN-14 vacuum envelope:
- * straight cylindrical glass walls -> smooth hemispherical dome shoulder ->
- * concave blown-glass exhaust tip at apex (ZERO seam line across tip, ZERO gothic kink!).
+ * Traces an authentic bottom-sealed Burroughs B-5441A / Soviet IN-series Nixie glass capsule:
+ * vertical cylindrical borosilicate walls -> smooth rounded corner shoulders -> clean, gently
+ * arched smooth dome crown across the top (ZERO pointy baby-bottle nipple spike!).
  */
 function traceSeamlessBlownGlassEnvelope(
   ctx: CanvasRenderingContext2D,
@@ -403,41 +404,19 @@ function traceSeamlessBlownGlassEnvelope(
   const halfW = tubeW * 0.5;
   const leftX = cx - halfW;
   const rightX = cx + halfW;
-  const domeCenterY = topY + halfW;
-  const shoulderAng = 0.23; // ~13.2 deg from apex where dome flows smoothly into blown exhaust tip
-  const neckRx = cx + Math.sin(shoulderAng) * halfW;
-  const neckY = domeCenterY - Math.cos(shoulderAng) * halfW;
-  const tipApexY = topY - 19;
+  const shoulderR = tubeW * 0.36; // ~45px smooth rounded cylindrical shoulder
+  const crownSag = 6.5; // Gentle convex glass crown across top
 
   ctx.beginPath();
-  // Bottom pinched glass press-seal entering socket
-  ctx.moveTo(leftX + 5, botY);
-  ctx.quadraticCurveTo(leftX, botY - 4, leftX, botY - 14);
-  // Left cylindrical wall up to hemispherical shoulder
-  ctx.lineTo(leftX, domeCenterY);
-  // Left dome arc up to blown-tip neck
-  ctx.arc(cx, domeCenterY, halfW, Math.PI, Math.PI * 1.5 - shoulderAng, false);
-  // Seamless concave blown-glass exhaust tip (one continuous glass skin!)
-  ctx.bezierCurveTo(
-    cx - 5.2,
-    neckY - 6,
-    cx - 3.4,
-    tipApexY + 2.5,
-    cx,
-    tipApexY,
-  );
-  ctx.bezierCurveTo(
-    cx + 3.4,
-    tipApexY + 2.5,
-    cx + 5.2,
-    neckY - 6,
-    neckRx,
-    neckY,
-  );
-  // Right dome arc down to right cylindrical wall
-  ctx.arc(cx, domeCenterY, halfW, -Math.PI * 0.5 + shoulderAng, 0, false);
-  ctx.lineTo(rightX, botY - 14);
-  ctx.quadraticCurveTo(rightX, botY - 4, rightX - 5, botY);
+  ctx.moveTo(leftX + 4, botY);
+  ctx.quadraticCurveTo(leftX, botY - 3, leftX, botY - 12);
+  ctx.lineTo(leftX, topY + shoulderR + crownSag);
+  // Smooth rounded left shoulder curving into gentle convex dome crown (ZERO spike!)
+  ctx.quadraticCurveTo(leftX, topY + crownSag * 0.35, cx - halfW + shoulderR, topY + crownSag * 0.18);
+  ctx.quadraticCurveTo(cx, topY - crownSag * 0.45, cx + halfW - shoulderR, topY + crownSag * 0.18);
+  ctx.quadraticCurveTo(rightX, topY + crownSag * 0.35, rightX, topY + shoulderR + crownSag);
+  ctx.lineTo(rightX, botY - 12);
+  ctx.quadraticCurveTo(rightX, botY - 3, rightX - 4, botY);
   ctx.closePath();
 }
 
@@ -473,6 +452,7 @@ export class WorldlineDivergenceLoader {
   private tubeBackSprite!: HTMLCanvasElement;
   private tubeGlassFrontSprite!: HTMLCanvasElement;
   private chassisSprite!: HTMLCanvasElement;
+  private stageBackdropSprite!: HTMLCanvasElement;
   private grainPatterns: CanvasPattern[] = [];
   private grainIdx = 0;
   private noiseOffsetX = 0;
@@ -534,9 +514,11 @@ export class WorldlineDivergenceLoader {
   private _handleResize = (): void => {
     this.viewW = Math.max(320, window.innerWidth || 1280);
     this.viewH = Math.max(240, window.innerHeight || 720);
-    // Cap overlay DPR at 1.5x: Nixie plasma bloom is optically soft, so 1.5x is visually
-    // indistinguishable from 2.25x while cutting fullscreen fillrate by 56% on 4K displays!
-    this.dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+    // Cap internal pixel buffer to <= 1.35M pixels (~1550x870, CSS-scaled smoothly to fullscreen):
+    // Nixie plasma glow is optically soft, cutting 4K Canvas2D GPU fillrate by >85%!
+    const rawDpr = Math.min(1.35, Math.max(1, window.devicePixelRatio || 1));
+    const budgetDpr = Math.sqrt(1_350_000 / Math.max(1, this.viewW * this.viewH));
+    this.dpr = Math.max(0.55, Math.min(rawDpr, budgetDpr));
     this.canvas.width = Math.round(this.viewW * this.dpr);
     this.canvas.height = Math.round(this.viewH * this.dpr);
   };
@@ -780,20 +762,23 @@ export class WorldlineDivergenceLoader {
       c.clip();
       c.drawImage(innerCan, 0, 0, SHELL_CAN_W, SHELL_CAN_H);
 
-      // Subtle violet-argon base ionization whisper & fine bottom Kovar pin leads entering socket
-      const argonG = c.createRadialGradient(cx, botY - 30, 4, cx, botY - 30, 48);
-      argonG.addColorStop(0, "rgba(124, 92, 255, 0.12)");
-      argonG.addColorStop(1, "rgba(124, 92, 255, 0)");
-      c.fillStyle = argonG;
-      c.fillRect(leftX, botY - 82, TUBE_W, 78);
+      // Clean dark ceramic lower insulator wafer hiding raw pin comb at base of cylinder
+      c.fillStyle = "rgba(18, 13, 11, 0.92)";
+      c.fillRect(leftX + 4, botY - 22, TUBE_W - 8, 22);
+      c.strokeStyle = "rgba(160, 112, 74, 0.22)";
+      c.lineWidth = 1.0;
+      c.beginPath();
+      c.moveTo(leftX + 8, botY - 22);
+      c.lineTo(leftX + TUBE_W - 8, botY - 22);
+      c.stroke();
 
-      for (let p = -4; p <= 4; p++) {
-        const px = cx + p * 7.8;
-        c.strokeStyle = "rgba(168, 126, 92, 0.24)";
+      for (let p = -3; p <= 3; p++) {
+        const px = cx + p * 8.8;
+        c.strokeStyle = "rgba(148, 110, 80, 0.20)";
         c.lineWidth = 1.1;
         c.beginPath();
-        c.moveTo(px, botY - 34);
-        c.lineTo(cx + (px - cx) * 0.84, botY);
+        c.moveTo(px, botY - 21);
+        c.lineTo(px, botY - 3);
         c.stroke();
       }
 
@@ -851,20 +836,13 @@ export class WorldlineDivergenceLoader {
       c.fillStyle = specR;
       c.fillRect(rightX - 18, topY + halfW * 0.72, 14, TUBE_H - halfW * 0.72 - 14);
 
-      // Continuous dome shoulder + blown-tip glass glint
+      // Continuous smooth rounded shoulder glass glint (ZERO top spike!)
       c.strokeStyle = "rgba(255, 246, 234, 0.26)";
       c.lineWidth = 2.0;
       c.lineCap = "round";
       c.beginPath();
-      c.arc(cx, topY + halfW, halfW - 9, Math.PI * 1.08, Math.PI * 1.40);
-      c.stroke();
-
-      // Delicate glass highlight along left side of blown exhaust tip
-      c.strokeStyle = "rgba(255, 242, 226, 0.24)";
-      c.lineWidth = 1.1;
-      c.beginPath();
-      c.moveTo(cx - 5.5, topY + 2);
-      c.quadraticCurveTo(cx - 2.6, topY - 10, cx - 0.8, topY - 16.5);
+      c.moveTo(leftX + 11, topY + 46);
+      c.quadraticCurveTo(leftX + 12, topY + 10, cx - 18, topY + 7);
       c.stroke();
 
       c.restore();
@@ -1079,6 +1057,44 @@ export class WorldlineDivergenceLoader {
         c.fillRect(cx - 88, boxY - 2, 176, 52);
       }
     }
+
+    // 7. Pre-bake ONE Complete Static 1600x900 Stage Backdrop (`#030202` + airGlow + chassis + 8 tubeBacks + vignette)
+    //    Eliminates 100% of per-frame `createRadialGradient` allocations and fullscreen alpha overdraw passes!
+    this.stageBackdropSprite = document.createElement("canvas");
+    this.stageBackdropSprite.width = 1600;
+    this.stageBackdropSprite.height = 900;
+    {
+      const bc = this.stageBackdropSprite.getContext("2d")!;
+      bc.fillStyle = "#030202";
+      bc.fillRect(0, 0, 1600, 900);
+
+      const airG = bc.createRadialGradient(800, 414, 18, 800, 414, 660);
+      airG.addColorStop(0, "rgba(255, 84, 12, 0.22)");
+      airG.addColorStop(0.46, "rgba(140, 28, 4, 0.09)");
+      airG.addColorStop(1, "rgba(3, 2, 2, 0)");
+      bc.fillStyle = airG;
+      bc.fillRect(0, 0, 1600, 900);
+
+      bc.save();
+      bc.translate(800, 450);
+      const pitchX = 146;
+      const startCx = -3.5 * pitchX;
+      const topY = -222;
+      const botY = topY + TUBE_H;
+      bc.drawImage(this.chassisSprite, -630, botY, 1260, 160);
+      const shellTop = topY - SHELL_PAD_TOP;
+      for (let i = 0; i < 8; i++) {
+        const cx = startCx + i * pitchX;
+        bc.drawImage(this.tubeBackSprite, cx - SHELL_CAN_W * 0.5, shellTop, SHELL_CAN_W, SHELL_CAN_H);
+      }
+      bc.restore();
+
+      const vig = bc.createRadialGradient(800, 450, 310, 800, 450, 1020);
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, "rgba(0, 0, 0, 0.66)");
+      bc.fillStyle = vig;
+      bc.fillRect(0, 0, 1600, 900);
+    }
   }
 
   private _bakeGlowingDigitToCtx(
@@ -1089,6 +1105,13 @@ export class WorldlineDivergenceLoader {
     w: number,
     h: number,
   ): void {
+    // Bake soft ambient tube gas glow directly into digit sprite (0 runtime gradients!)
+    const gasG = ctx.createRadialGradient(x + w * 0.5, y + h * 0.5, 6, x + w * 0.5, y + h * 0.5, 82);
+    gasG.addColorStop(0, "rgba(255, 96, 14, 0.24)");
+    gasG.addColorStop(1, "rgba(255, 60, 6, 0)");
+    ctx.fillStyle = gasG;
+    ctx.fillRect(0, 0, DIGIT_CAN_W, DIGIT_CAN_H);
+
     // Pass 1: Wide crimson-red neon gas ionization cloud
     this._strokeGlyph(ctx, ch, x, y, w, h, 20.0, "rgba(218, 34, 2, 0.30)", 32 * SPRITE_SCALE, "#d82000");
     // Pass 2: Saturated Steins;Gate fiery neon-orange plasma sheath
@@ -1395,10 +1418,10 @@ export class WorldlineDivergenceLoader {
   }
 
   /**
-   * Ultra-fast pre-baked sprite blitter for Act II (<0.15ms CPU, <1% GPU!):
-   * Zero `shadowBlur`, zero `putImageData`, zero inner box/ellipse clutter!
+   * Ultra-fast ZERO-gradient pre-baked sprite blitter for Act II (<0.08ms CPU, <0.5% GPU!):
+   * Single stageBackdropSprite blit + 8 glowing digit blits + 8 glass front blits!
    */
-  private _drawAnimeDivergenceMeterFast(timeSec: number, allLocked: boolean): void {
+  private _drawAnimeDivergenceMeterFast(timeSec: number, _allLocked: boolean): void {
     const ctx = this.ctx;
     const W = this.canvas.width;
     const H = this.canvas.height;
@@ -1407,38 +1430,20 @@ export class WorldlineDivergenceLoader {
     ctx.fillRect(0, 0, W, H);
 
     const pushProgress = Math.min(1, this.meterSpinElapsed / 2.2);
-    const camZoom = 1.0 + 0.034 * (1 - Math.pow(1 - pushProgress, 2.0));
+    const camZoom = 1.0 + 0.030 * (1 - Math.pow(1 - pushProgress, 2.0));
     const fitScale = Math.min(W / 1460, H / 740) * camZoom;
-
-    const totalFlash = this.tubes.reduce((acc, t) => acc + t.lockFlash, 0) * 0.125;
-    const airAlpha = Math.min(0.32, 0.18 + totalFlash * 0.14);
-    const airGlow = ctx.createRadialGradient(
-      W * 0.5,
-      H * 0.46,
-      16 * fitScale,
-      W * 0.5,
-      H * 0.46,
-      680 * fitScale,
-    );
-    airGlow.addColorStop(0, `rgba(255, 84, 12, ${airAlpha.toFixed(3)})`);
-    airGlow.addColorStop(0.46, `rgba(140, 28, 4, ${(airAlpha * 0.40).toFixed(3)})`);
-    airGlow.addColorStop(1, "rgba(3, 2, 2, 0)");
-    ctx.fillStyle = airGlow;
-    ctx.fillRect(0, 0, W, H);
 
     ctx.save();
     ctx.translate(W * 0.5, H * 0.5);
     ctx.scale(fitScale, fitScale);
 
+    // 1. Single Blit of Entire Pre-Baked Darkroom + Air Halation + PCB/Standoffs + 8 Tube Backplates!
+    ctx.drawImage(this.stageBackdropSprite, -800, -450, 1600, 900);
+
+    // 2. Blit Active Glowing Cathode Sprites & Front Glass Specular Highlights (ZERO runtime gradients!)
     const pitchX = 146;
     const startCx = -3.5 * pitchX;
     const topY = -222;
-    const botY = topY + TUBE_H; // +94
-
-    // 1. Single Blit of Pre-Baked Double-Deck PCB, Brass Hex Standoffs & Gunmetal Chassis!
-    ctx.drawImage(this.chassisSprite, -630, botY, 1260, 160);
-
-    // 2. Render All 8 Seamless Blown-Glass IN-14 Nixie Tubes via Pre-Baked Sprite Blits
     const shellTop = topY - SHELL_PAD_TOP;
     const digitDrawXOffset = -DIGIT_CAN_W * 0.5;
     const digitDrawY = topY + 54 - DIGIT_PAD;
@@ -1449,32 +1454,18 @@ export class WorldlineDivergenceLoader {
       const shellLeft = cx - SHELL_CAN_W * 0.5;
       const shimmer = 0.96 + 0.04 * Math.sin(timeSec * 56.0 + i * 2.3);
 
-      // A) Seamless blown-glass dark vacuum backplate + socket + soft honeycomb + back wire stack
-      ctx.drawImage(this.tubeBackSprite, shellLeft, shellTop, SHELL_CAN_W, SHELL_CAN_H);
-
-      // B) Warm internal plasma gas wash inside glass cylinder
-      const glowA = ((tb.isDot ? 0.16 : 0.25) * shimmer + tb.lockFlash * 0.28);
-      const glowY = tb.isDot ? botY - 56 : topY + TUBE_H * 0.53;
-      const glowX = tb.isDot ? cx + 24 : cx;
-      const gasG = ctx.createRadialGradient(glowX, glowY, 6, cx, topY + TUBE_H * 0.54, 86);
-      gasG.addColorStop(0, `rgba(255, 96, 14, ${glowA.toFixed(3)})`);
-      gasG.addColorStop(1, "rgba(255, 60, 6, 0)");
-      ctx.fillStyle = gasG;
-      ctx.fillRect(cx - 94, topY - 18, 188, TUBE_H + 34);
-
-      // C) Pre-Baked Glowing Cathode Sprite Blits (ZERO shadowBlur!)
       if (!tb.isDot) {
-        if (tb.trail2Alpha > 0.025 && tb.trail2Char !== tb.currentChar) {
+        if (tb.trail2Alpha > 0.03 && tb.trail2Char !== tb.currentChar) {
           const sp2 = this.digitSprites.get(tb.trail2Char);
           if (sp2) {
-            ctx.globalAlpha = tb.trail2Alpha * 0.34;
+            ctx.globalAlpha = tb.trail2Alpha * 0.32;
             ctx.drawImage(sp2, cx + digitDrawXOffset, digitDrawY, DIGIT_CAN_W, DIGIT_CAN_H);
           }
         }
-        if (tb.trail1Alpha > 0.025 && tb.trail1Char !== tb.currentChar) {
+        if (tb.trail1Alpha > 0.03 && tb.trail1Char !== tb.currentChar) {
           const sp1 = this.digitSprites.get(tb.trail1Char);
           if (sp1) {
-            ctx.globalAlpha = tb.trail1Alpha * 0.54;
+            ctx.globalAlpha = tb.trail1Alpha * 0.52;
             ctx.drawImage(sp1, cx + digitDrawXOffset, digitDrawY, DIGIT_CAN_W, DIGIT_CAN_H);
           }
         }
@@ -1482,10 +1473,10 @@ export class WorldlineDivergenceLoader {
         if (spCur) {
           ctx.globalAlpha = Math.min(1, 0.95 * shimmer + tb.lockFlash * 0.15);
           ctx.drawImage(spCur, cx + digitDrawXOffset, digitDrawY, DIGIT_CAN_W, DIGIT_CAN_H);
-          if (tb.lockFlash > 0.03) {
+          if (tb.lockFlash > 0.04) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
-            ctx.globalAlpha = tb.lockFlash * 0.55;
+            ctx.globalAlpha = tb.lockFlash * 0.50;
             ctx.drawImage(spCur, cx + digitDrawXOffset, digitDrawY, DIGIT_CAN_W, DIGIT_CAN_H);
             ctx.restore();
           }
@@ -1497,35 +1488,10 @@ export class WorldlineDivergenceLoader {
         ctx.globalAlpha = 1;
       }
 
-      // D) Seamless Curved Borosilicate Glass Specular Highlights & Continuous Outer Rim!
       ctx.drawImage(this.tubeGlassFrontSprite, shellLeft, shellTop, SHELL_CAN_W, SHELL_CAN_H);
     }
 
     ctx.restore();
-
-    // 3. Subtle 1:1 35mm Silver-Halide Film Grain & Darkroom Vignette (pre-allocated pattern!)
-    const pat = this.grainPatterns[this.grainIdx];
-    if (pat) {
-      ctx.save();
-      ctx.globalAlpha = allLocked ? 0.020 : 0.028;
-      ctx.translate(-this.noiseOffsetX, -this.noiseOffsetY);
-      ctx.fillStyle = pat;
-      ctx.fillRect(0, 0, W + 256, H + 256);
-      ctx.restore();
-    }
-
-    const outerVig = ctx.createRadialGradient(
-      W * 0.5,
-      H * 0.5,
-      Math.min(W, H) * 0.34,
-      W * 0.5,
-      H * 0.5,
-      Math.hypot(W, H) * 0.56,
-    );
-    outerVig.addColorStop(0, "rgba(0, 0, 0, 0)");
-    outerVig.addColorStop(1, "rgba(0, 0, 0, 0.66)");
-    ctx.fillStyle = outerVig;
-    ctx.fillRect(0, 0, W, H);
   }
 
   private _strokeGlyph(

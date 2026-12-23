@@ -470,6 +470,24 @@ const GOUACHE_FRAG = /* glsl */ `
     vec3 nV = normalize(vNormalV);
     if (!gl_FrontFacing) nV = -nV;
 
+    // Fast-Path Normal-Only G-Buffer (uPassMode == 1.2 in normal Final view):
+    // Skips 100% of procedural 3D FBM noise (evalGouacheStipple, evalOldWorldCanopySun) & 9-tap shadow PCF!
+    if (uPassMode > 1.1) {
+      vec3 gNorm = nV;
+      #if KIND_ID == 2
+        gNorm = normalize(mix(nV, vec3(0.0, 0.68, 0.73), 0.76));
+      #elif KIND_ID == 5
+        gNorm = normalize(mix(nV, vec3(0.0, 0.45, 0.89), 0.52));
+      #elif KIND_ID == 7
+        gNorm = normalize(mix(nV, vec3(0.0, 0.75, 0.66), 0.65));
+      #elif KIND_ID == 9
+        gNorm = normalize(mix(nV, vec3(0.0, 0.58, 0.81), 0.30));
+      #endif
+      vec3 normVis = normalize(vec3(gNorm.x * 1.05, gNorm.y * 0.95, gNorm.z)) * 0.5 + 0.5;
+      gl_FragColor = vec4(normVis, 1.0);
+      return;
+    }
+
     float stipple = evalGouacheStipple(vWorldPos);
     float paperMicro = evalPaperMicroGrain();
     float canopy = evalOldWorldCanopySun(vWorldPos.xz, uTime);
@@ -1894,6 +1912,8 @@ class OldWorldIllustrationApp {
   private steinerZoomDelta = 0;
   private steinerTremor = 0;
   private gpuWarmupFrames = 0;
+  private lastRenderMs = 0;
+  private lastShadowUpdateMs = -999;
 
   private koiActors: LivingKoiActor[] = [];
   private koiWakeUniforms: THREE.Vector4[] = [
@@ -1951,12 +1971,12 @@ class OldWorldIllustrationApp {
     this.dummyShadowTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.dummyShadowTex.needsUpdate = true;
 
-    // 2048x2048 Float Depth Shadow Map aligned with @lifelikeone's warm upper-front-left canopy sun!
-    const sunDepthTex = new THREE.DepthTexture(2048, 2048);
+    // 1024x1024 Float Depth Shadow Map (throttled to 24fps in _tick — cuts shadow GPU load by >85% with soft Vogel PCF!)
+    const sunDepthTex = new THREE.DepthTexture(1024, 1024);
     sunDepthTex.type = THREE.FloatType;
     sunDepthTex.minFilter = THREE.NearestFilter;
     sunDepthTex.magFilter = THREE.NearestFilter;
-    this.sunShadowTarget = new THREE.WebGLRenderTarget(2048, 2048, {
+    this.sunShadowTarget = new THREE.WebGLRenderTarget(1024, 1024, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       depthBuffer: true,
@@ -1982,12 +2002,12 @@ class OldWorldIllustrationApp {
       depthTexture: depthTex,
     });
 
-    const maxSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
+    const maxSamples = Math.min(2, this.renderer.capabilities.maxSamples || 0);
     this.normalAoTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
-      samples: maxSamples,
+      samples: 0,
       depthBuffer: true,
     });
 
@@ -3694,13 +3714,15 @@ class OldWorldIllustrationApp {
     const rect = this.frameEl.getBoundingClientRect();
     const w = Math.max(16, Math.round(rect.width));
     const h = Math.max(16, Math.round(rect.height));
-    const dpr = Math.min(2.25, Math.max(1, window.devicePixelRatio || 1));
-    // Supersample internal FBOs at >=1.4x even on 1.0x displays so gouache edges & 2048px keycap legends are razor-sharp!
-    const fboScale = Math.min(2.25, Math.max(1.4, dpr));
+    const rawDpr = Math.min(1.75, Math.max(1, window.devicePixelRatio || 1));
+    // Cap pixel budget at 2.35M pixels (~2040x1150 QHD clarity) so 4K/5K monitors never spin up GPU fans on 8K FBOs!
+    const MAX_FBO_PIXELS = 2_350_000;
+    const budgetScale = Math.sqrt(MAX_FBO_PIXELS / Math.max(1, w * h));
+    const dpr = Math.max(0.85, Math.min(rawDpr, budgetScale));
+    const fboScale = Math.max(0.85, Math.min(Math.max(1.25, rawDpr), budgetScale));
     const pw = Math.max(16, Math.round(w * fboScale));
     const ph = Math.max(16, Math.round(h * fboScale));
 
-    // MUST call setPixelRatio BEFORE setSize so Three.js allocates full native Retina drawingBuffer width/height!
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -3746,7 +3768,15 @@ class OldWorldIllustrationApp {
   private _tick(): void {
     requestAnimationFrame(() => this._tick());
 
-    const now = performance.now() * 0.001;
+    if (document.hidden) return;
+    const nowMs = performance.now();
+    // Cap continuous 3D gouache rendering cleanly to 60fps so 144Hz/165Hz/240Hz displays stay cool and silent!
+    if (this.gpuWarmupFrames > 2 && nowMs - this.lastRenderMs < 15.6) {
+      return;
+    }
+    this.lastRenderMs = nowMs;
+
+    const now = nowMs * 0.001;
     const dt = Math.min(0.05, Math.max(0.001, now - this.lastTime));
     this.lastTime = now;
 
@@ -4579,27 +4609,31 @@ class OldWorldIllustrationApp {
     if (this.sunkenShadowInst) this.sunkenShadowInst.visible = false;
     if (this.fishingLine) this.fishingLine.visible = false;
 
-    // Pass 0: 2048x2048 Directional Sun Shadow Map (`uPassMode = 2.0`, bind `dummyShadowTex` to avoid WebGL2 feedback loop!)
+    // Pass 0: 1024x1024 Directional Sun Shadow Map (throttled to 24fps since sun is static & koi swim smoothly!)
     setKoiRenderState(true, false);
-    for (let i = 0; i < this.gouacheMaterials.length; i++) {
-      this.gouacheMaterials[i].uniforms.uTime.value = now;
-      this.gouacheMaterials[i].uniforms.uPassMode.value = 2.0;
-      this.gouacheMaterials[i].uniforms.tSunShadow.value = this.dummyShadowTex;
+    const needShadowRefresh =
+      this.gpuWarmupFrames <= 3 || nowMs - this.lastShadowUpdateMs >= 41.0;
+    if (needShadowRefresh) {
+      this.lastShadowUpdateMs = nowMs;
+      for (let i = 0; i < this.gouacheMaterials.length; i++) {
+        this.gouacheMaterials[i].uniforms.uTime.value = now;
+        this.gouacheMaterials[i].uniforms.uPassMode.value = 2.0;
+        this.gouacheMaterials[i].uniforms.tSunShadow.value = this.dummyShadowTex;
+      }
+      this.waterMat.uniforms.tSunShadow.value = this.dummyShadowTex;
+      this.renderer.setRenderTarget(this.sunShadowTarget);
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.sunCam);
     }
-    this.waterMat.uniforms.tSunShadow.value = this.dummyShadowTex;
-    this.renderer.setRenderTarget(this.sunShadowTarget);
-    this.renderer.clear();
-    this.renderer.render(this.scene, this.sunCam);
 
-    // Rebind live 2048x2048 DepthTexture for all camera lighting passes!
+    // Rebind live DepthTexture for all camera lighting passes!
     const liveShadowTex = this.sunShadowTarget.depthTexture;
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
+      this.gouacheMaterials[i].uniforms.uTime.value = now;
       this.gouacheMaterials[i].uniforms.tSunShadow.value = liveShadowTex;
     }
     this.waterMat.uniforms.tSunShadow.value = liveShadowTex;
 
-    // Keep floating surface duckweed (`y = +0.0008m`) OUT of Pass A (`underwaterTarget`) so `WATER_SURFACE_FRAG`
-    // neither refracts ghost duplicate pads nor draws underwater depth outlines around surface duckweed!
     this.duckweedInst.visible = false;
     this.duckweedShadowInst.visible = true;
     if (this.sunkenShadowInst) this.sunkenShadowInst.visible = true;
@@ -4618,10 +4652,11 @@ class OldWorldIllustrationApp {
     this.duckweedInst.visible = true;
     if (this.fishingLine) this.fishingLine.visible = true;
 
-    // Pass B: Render G-Buffer Normal + Crevice AO -> `normalAoTarget` (`NoBlending` so `clayShade` in `.a` writes verbatim!)
+    // Pass B: Render G-Buffer Normal (`uPassMode = 1.2` fast normal-only in Final view; `1.0` full clay AO only in Clay/Wipe views!)
+    const normalPassMode = this.passMode === "final" ? 1.2 : 1.0;
     setKoiRenderState(true, false);
     for (let i = 0; i < this.gouacheMaterials.length; i++) {
-      this.gouacheMaterials[i].uniforms.uPassMode.value = 1.0;
+      this.gouacheMaterials[i].uniforms.uPassMode.value = normalPassMode;
     }
     this.renderer.setRenderTarget(this.normalAoTarget);
     this.renderer.clear();

@@ -59,13 +59,13 @@ if hasattr(scene.cycles, "denoiser"):
     except Exception:
         pass
 
-# Exact 19-Inch 4:3 HP TCO '03 LCD Monitor Aperture Constants
+# Exact 19-Inch 4:3 Vintage Y2K Beige CRT Monitor Aperture Constants (`monitor_base` from `computer_setup.glb`)
 SCREEN_W = 0.600
-SCREEN_H = 0.480
+SCREEN_H = 0.479
 SCREEN_X = 0.0
-SCREEN_Y_BL = 0.16      # -> Three.js MONITOR_SCREEN_Z = -0.16
-SCREEN_Z_BL = 0.42      # -> Three.js MONITOR_SCREEN_Y = +0.42
-SCREEN_TILT_DEG = -3.0  # -> Three.js MONITOR_TILT_X = -3 deg
+SCREEN_Y_BL = 0.1480     # -> Three.js MONITOR_SCREEN_Z = -0.1480
+SCREEN_Z_BL = 0.4554     # -> Three.js MONITOR_SCREEN_Y = +0.4554
+SCREEN_TILT_DEG = -3.28  # -> Three.js MONITOR_TILT_X = -3.28 deg
 FLOOR_Z = -0.74
 DESK_Z = 0.0
 
@@ -934,74 +934,244 @@ def import_gltf_assembled(path, target_total_faces=5600):
         bpy.ops.object.modifier_apply(modifier=dec.name)
     return joined
 
-radio_obj = import_gltf_assembled(os.path.join(ph_root, r"vintage_radio_transceiver\vintage_radio_transceiver_1k.gltf"), target_total_faces=5400)
-if radio_obj:
-    downscale_material_textures({ms.material for ms in radio_obj.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded([radio_obj], target_x=1.13, target_y=0.08, surface_z=crate_top_z - 0.002, target_dim=0.44, dim_axis="max", rot_deg=(0, 0, -16))
-    radio_obj.name = "Comp_computer"
+# C2) Import Open-Source Y2K Vintage Beige IBM/Trinitron CRT Monitor (`monitor_base`) & Desktop PC Unit (`computer`) from `computer_setup.glb`!
+comp_baked_arr = load_np_rgba(os.path.join(scratch, "baked_computer_clean.png"), (1024, 1024))
+cb_lum = np.clip(comp_baked_arr[..., 0:1], 0.0, 1.0)
+# Color-grade AO/detail bake into authentic 2001-2004 sun-warmed Putty-Beige CRT ABS polymer (`#dcd5c4` highlights -> `#98907f` bevels -> `#1a1918` louver vents & serial decal)
+beige_hi = np.array([0.845, 0.812, 0.735], dtype=np.float32)
+beige_mid = np.array([0.625, 0.592, 0.525], dtype=np.float32)
+beige_dark = np.array([0.075, 0.072, 0.070], dtype=np.float32)
+t_hi = np.clip((cb_lum - 0.35) / 0.65, 0.0, 1.0) ** 0.88
+t_lo = np.clip(cb_lum / 0.35, 0.0, 1.0)
+crt_rgb = np.where(
+    cb_lum >= 0.35,
+    beige_mid + (beige_hi - beige_mid) * t_hi,
+    beige_dark + (beige_mid - beige_dark) * t_lo,
+)
+# Add subtle fine molded ABS polymer micro-speckle so close-up CRT bezel has tactile vintage plastic tooth
+crt_noise = np.random.default_rng(200309).normal(0.0, 0.012, (1024, 1024, 1)).astype(np.float32)
+crt_rgba = np.concatenate([np.clip(crt_rgb + crt_noise * np.clip(cb_lum, 0.15, 1.0), 0.0, 1.0), np.ones((1024, 1024, 1), dtype=np.float32)], axis=-1)
+img_crt_beige_diff = save_np_image("pbr_vintage_crt_beige_1k", crt_rgba)
 
-# D) Stitched Botanical-Slate Woven Wool Desk Mat (`0.77m x 0.228m x 2.3mm`) framing BOTH 3D Keyboard & Mouse!
-mat_desk_felt = make_gltf_pbr_mat(
-    "PBR_WovenWoolDeskMat",
-    base_rgba=(0.15, 0.20, 0.19, 1.0),
-    roughness=0.86,
+# Tiled 512x512 fine ABS polymer normal map for vintage CRT & PC housing
+gy_p, gx_p = np.mgrid[0:128, 0:128].astype(np.float32)
+p_rng = np.random.default_rng(200205)
+hf_p = p_rng.normal(0.0, 1.0, (128, 128)).astype(np.float32)
+hf_p = 0.5 * hf_p + 0.25 * (np.roll(hf_p, 1, 0) + np.roll(hf_p, 1, 1))
+dx_p = (np.roll(hf_p, -1, 1) - np.roll(hf_p, 1, 1)) * 0.11
+dy_p = (np.roll(hf_p, -1, 0) - np.roll(hf_p, 1, 0)) * 0.11
+nz_p = np.ones_like(dx_p)
+inv_p = 1.0 / np.sqrt(dx_p * dx_p + dy_p * dy_p + nz_p * nz_p)
+tile_p = np.stack([0.5 + 0.5 * dx_p * inv_p, 0.5 + 0.5 * dy_p * inv_p, 0.5 + 0.5 * nz_p * inv_p, np.ones_like(dx_p)], axis=-1)
+img_crt_abs_nor = save_np_image("pbr_crt_abs_nor_512", np.tile(tile_p, (4, 4, 1)), non_color=True)
+
+mat_vintage_crt = make_gltf_pbr_mat(
+    "PBR_VintageBeigeCRT",
+    roughness=0.47,
+    metallic=0.02,
+    diff_img=img_crt_beige_diff,
+    nor_img=img_crt_abs_nor,
+    nor_strength=0.38,
+)
+mat_crt_throat = make_gltf_pbr_mat("PBR_CrtInnerShadowMask", base_rgba=(0.055, 0.058, 0.064, 1.0), roughness=0.58, metallic=0.05)
+
+before_cs = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(scratch, "computer_setup.glb"))
+cs_new = [o for o in bpy.data.objects if o not in before_cs]
+raw_crt_mon = None
+raw_pc_case = None
+for o in list(cs_new):
+    if o.name == "monitor_base" and o.type == "MESH":
+        raw_crt_mon = o
+    elif o.name == "computer" and o.type == "MESH":
+        raw_pc_case = o
+    else:
+        bpy.data.objects.remove(o, do_unlink=True)
+
+for o_cs in [x for x in (raw_crt_mon, raw_pc_case) if x is not None]:
+    o_cs.parent = None
+    bpy.ops.object.select_all(action="DESELECT")
+    o_cs.select_set(True)
+    bpy.context.view_layer.objects.active = o_cs
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    while len(o_cs.data.color_attributes) > 0:
+        o_cs.data.color_attributes.remove(o_cs.data.color_attributes[0])
+    while len(o_cs.data.uv_layers) > 1:
+        o_cs.data.uv_layers.remove(o_cs.data.uv_layers[-1])
+    if len(o_cs.data.uv_layers) == 1:
+        o_cs.data.uv_layers[0].name = "UVMap"
+    o_cs.data.materials.clear()
+    o_cs.data.materials.append(mat_vintage_crt)
+
+# Place matching Vintage Beige Horizontal PC Desktop Case (`Comp_computer`, CD-ROM & Floppy unit) on the pine crate beside right desk leg!
+if raw_pc_case is not None:
+    place_grounded([raw_pc_case], target_x=1.13, target_y=0.08, surface_z=crate_top_z - 0.001, target_dim=0.45, dim_axis="max", rot_deg=(0, 0, -16))
+    raw_pc_case.name = "Comp_computer"
+
+# D) Authentic Early-2000s Compact Cloth-on-Rubber Optical Mousepad (`25.8cm x 21.8cm x 3.8mm`) STRICTLY under the 2004 IO1.1 Mouse!
+#    Leaves the 82-key mechanical keyboard resting directly on the 2K photoscanned honey-oak wood grain!
+fab_nor_np = load_np_rgba(os.path.join(ph_root, r"fabric_pattern_07\fabric_pattern_07_nor_gl_1k.jpg"), (512, 512))
+fab_rgh_np = load_np_rgba(os.path.join(ph_root, r"fabric_pattern_07\fabric_pattern_07_rough_1k.jpg"), (512, 512))
+py_m, px_m = np.mgrid[0:512, 0:512].astype(np.float32)
+um, vm = px_m / 511.0, py_m / 511.0
+weave_tex = tile_bilinear(fab_rgh_np[..., 0:1], 4.5, 3.8, 512, 512)[..., 0]
+# Warm vintage charcoal-graphite micro-woven cloth (`#222326`, zero plastic blue!) + subtle center mouse-glide sheen
+glide_dist = np.sqrt(((um - 0.50) / 0.34) ** 2 + ((vm - 0.50) / 0.34) ** 2)
+glide_sheen = np.exp(-(glide_dist ** 2)) * 0.032
+pad_base = np.array([0.118, 0.120, 0.126], dtype=np.float32)
+pad_rgb = pad_base * (0.86 + 0.28 * weave_tex)[..., None] + glide_sheen[..., None] * np.array([0.92, 0.90, 0.86], dtype=np.float32)
+
+# Stitched overlock dark anthracite border + subtle vintage off-white corner precision framing rule (bottom-left corner)
+edge_d = np.minimum(np.minimum(um, 1.0 - um), np.minimum(vm, 1.0 - vm))
+stitch_band = (edge_d < 0.024).astype(np.float32)
+stitch_rib = 0.82 + 0.22 * np.sin((um + vm) * 440.0)
+pad_rgb = pad_rgb * (1.0 - stitch_band[..., None]) + (np.array([0.068, 0.070, 0.075], dtype=np.float32) * stitch_rib[..., None]) * stitch_band[..., None]
+
+# Delicate vintage off-white corner crosshair / calibration framing lines (early-2000s QcK / optical pad aesthetic)
+in_frame_line = (
+    ((np.abs(edge_d - 0.048) < 0.0024) & (edge_d < 0.06))
+    | ((um > 0.075) & (um < 0.195) & (np.abs(vm - 0.092) < 0.0032))
+    | ((vm > 0.075) & (vm < 0.175) & (np.abs(um - 0.092) < 0.0032))
+    | ((np.abs(np.sqrt((um - 0.132) ** 2 + (vm - 0.128) ** 2) - 0.024) < 0.0028))
+).astype(np.float32)
+ink_col = np.array([0.74, 0.71, 0.64], dtype=np.float32)
+pad_rgb = pad_rgb * (1.0 - in_frame_line[..., None] * 0.58) + ink_col * (in_frame_line[..., None] * 0.58)
+img_mpad_diff = save_np_image("pbr_vintage_cloth_mousepad_512", np.concatenate([np.clip(pad_rgb, 0.0, 1.0), np.ones((512, 512, 1), dtype=np.float32)], axis=-1))
+
+mat_mpad_cloth = make_gltf_pbr_mat(
+    "PBR_VintageMousepadCloth",
+    roughness=0.88,
     metallic=0.0,
+    diff_img=img_mpad_diff,
     nor_img=img_mat_nor,
-    nor_strength=0.95,
+    nor_strength=0.78,
     rough_img=img_mat_rough,
 )
-desk_mat_obj = add_box("PBR_Desk_WoolMat", (0.77, 0.228, 0.0023), (0.135, -0.205, 0.00115), mat_desk_felt, bevel_width=0.0012, bevel_segs=2, uv_scale_xy=(5.5, 2.2))
+mat_mpad_rubber = make_gltf_pbr_mat(
+    "PBR_MousepadNeopreneRubber",
+    base_rgba=(0.036, 0.037, 0.040, 1.0),
+    roughness=0.94,
+    metallic=0.0,
+)
+
+def build_rounded_2layer_mousepad(name, cx, cy, z0, w=0.258, d=0.218, h_rub=0.0028, h_cloth=0.0010, corner_r=0.016, yaw_deg=-2.5):
+    bm = bmesh.new()
+    uv_lay = bm.loops.layers.uv.new("UVMap")
+    arc_n = 7
+    hw, hd = w * 0.5 - corner_r, d * 0.5 - corner_r
+    corners = [(hw, hd, 0.0), (-hw, hd, 0.5 * np.pi), (-hw, -hd, np.pi), (hw, -hd, 1.5 * np.pi)]
+    perim = []
+    for ox, oy, a0 in corners:
+        for s in range(arc_n + 1):
+            ang = a0 + (s / float(arc_n)) * (0.5 * np.pi)
+            perim.append((float(ox + np.cos(ang) * corner_r), float(oy + np.sin(ang) * corner_r)))
+    ring0 = [bm.verts.new((px, py, 0.0)) for px, py in perim]
+    ring1 = [bm.verts.new((px, py, h_rub)) for px, py in perim]
+    ring2 = [bm.verts.new((px * 0.994, py * 0.994, h_rub + h_cloth)) for px, py in perim]
+    n_p = len(perim)
+    for i in range(n_p):
+        ni = (i + 1) % n_p
+        f_rub = bm.faces.new((ring0[i], ring0[ni], ring1[ni], ring1[i]))
+        f_rub.material_index = 1
+        f_rub.smooth = True
+        f_edg = bm.faces.new((ring1[i], ring1[ni], ring2[ni], ring2[i]))
+        f_edg.material_index = 0
+        f_edg.smooth = True
+    f_top = bm.faces.new(tuple(ring2))
+    f_top.material_index = 0
+    f_top.smooth = False
+    f_bot = bm.faces.new(tuple(reversed(ring0)))
+    f_bot.material_index = 1
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        for l in f.loops:
+            co = l.vert.co
+            l[uv_lay].uv = (float(co.x / w + 0.5), float(co.y / d + 0.5))
+    bmesh.ops.triangulate(bm, faces=[f_top, f_bot])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    ob.data.materials.append(mat_mpad_cloth)
+    ob.data.materials.append(mat_mpad_rubber)
+    ob.location = (cx, cy, z0)
+    ob.rotation_euler = (0.0, 0.0, radians(yaw_deg))
+    main_col.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    return ob
+
+desk_mat_obj = build_rounded_2layer_mousepad("PBR_Desk_Mousepad", 0.395, -0.205, DESK_Z + 0.0002)
 
 mat_charcoal = make_gltf_pbr_mat("PBR_AnodizedAnthracite", base_rgba=(0.11, 0.12, 0.13, 1.0), roughness=0.42, metallic=0.18)
 cables_grp = []
 add_cyl("Desk_CableGrommet", 0.030, 0.008, (0.48, 0.34, 0.003), mat_charcoal, segs=24, group=cables_grp)
 
-# E) Hero 19" HP TCO '03 Brushed-Silver Metallic 4:3 LCD Monitor (TRUE PBR METALLIC + ZERO DUPLICATE COPLANAR GASKET!)
-mat_hp_silver = make_gltf_pbr_mat("PBR_HpBrushedSilver", base_rgba=(0.68, 0.71, 0.74, 1.0), roughness=0.30, metallic=0.46)
-mat_hp_dark_trim = make_gltf_pbr_mat("PBR_HpInnerRim", base_rgba=(0.09, 0.10, 0.11, 1.0), roughness=0.38, metallic=0.12)
-mat_led_green = make_gltf_pbr_mat("PBR_PowerLed", base_rgba=(0.30, 0.96, 0.35, 1.0), roughness=0.2, emission_rgba=(0.30, 1.0, 0.35, 1.0), emission_str=3.8)
-mat_tco_badge = make_gltf_pbr_mat("PBR_TcoBadge", base_rgba=(0.24, 0.44, 0.70, 1.0), roughness=0.28, metallic=0.15)
+# E) Hero 19" Vintage Y2K Beige Bulky CRT Computer Monitor (`Mon_Interactive` from `computer_setup.glb`)!
+#    Exact 0.600 x 0.479m recessed CRT screen aperture + watertight 3D inner shadow-mask throat + tactile power/OSD buttons + green CRT LED!
+mat_led_green = make_gltf_pbr_mat("PBR_PowerLed", base_rgba=(0.26, 0.96, 0.34, 1.0), roughness=0.2, emission_rgba=(0.28, 1.0, 0.35, 1.0), emission_str=3.6)
+mat_crt_btn = make_gltf_pbr_mat("PBR_CrtTactileBtn", base_rgba=(0.56, 0.53, 0.47, 1.0), roughness=0.42, metallic=0.02)
 
-bezel_side = 0.036
-bezel_top = 0.036
-bezel_chin = 0.050
 mon_parts = []
-mon_parts.append(add_box("Mon_BezelTop", (SCREEN_W + bezel_side * 2, 0.034, bezel_top), (0.0, 0.016, SCREEN_H * 0.5 + bezel_top * 0.5), mat_hp_silver, bevel_width=0.0035))
-mon_parts.append(add_box("Mon_BezelChin", (SCREEN_W + bezel_side * 2, 0.036, bezel_chin), (0.0, 0.016, -SCREEN_H * 0.5 - bezel_chin * 0.5), mat_hp_silver, bevel_width=0.0035))
-mon_parts.append(add_box("Mon_BezelLeft", (bezel_side, 0.034, SCREEN_H), (-SCREEN_W * 0.5 - bezel_side * 0.5, 0.016, 0.0), mat_hp_silver, bevel_width=0.0035))
-mon_parts.append(add_box("Mon_BezelRight", (bezel_side, 0.034, SCREEN_H), (SCREEN_W * 0.5 + bezel_side * 0.5, 0.016, 0.0), mat_hp_silver, bevel_width=0.0035))
-mon_parts.append(add_box("Mon_RearHousing", (SCREEN_W + 0.02, 0.044, SCREEN_H + 0.02), (0.0, 0.056, 0.0), mat_charcoal, bevel_width=0.008))
-mon_parts.append(add_cyl("Mon_HpLogoBadge", 0.011, 0.004, (0.0, -0.002, SCREEN_H * 0.5 + bezel_top * 0.5), mat_hp_dark_trim, segs=24, rot_deg=(90, 0, 0)))
-mon_parts.append(add_box("Mon_TcoSticker", (0.022, 0.003, 0.016), (SCREEN_W * 0.5 + bezel_side * 0.45, -0.002, SCREEN_H * 0.5 + bezel_top * 0.48), mat_tco_badge, bevel_width=0.001))
+if raw_crt_mon is not None:
+    raw_crt_mon.data.materials.append(mat_crt_throat)  # slot 1 for watertight inner CRT bezel throat
+    sx_m = SCREEN_W / 1.3255
+    sy_m = 0.385
+    sz_m = SCREEN_H / 1.0440
+    y_shift_m = SCREEN_Y_BL - (-0.43765 * sy_m)
+
+    bm_m = bmesh.new()
+    bm_m.from_mesh(raw_crt_mon.data)
+    # Identify open screen-aperture boundary edges BEFORE scaling so we extrude a watertight 3.2cm inner shadow throat!
+    aperture_edges = [
+        e for e in bm_m.edges
+        if e.is_boundary
+        and all(0.50 <= v.co.z <= 1.63 and v.co.y < -0.34 and abs(v.co.x) < 0.70 for v in e.verts)
+    ]
+    for v in bm_m.verts:
+        z_r = v.co.z
+        # Smoothly compress lower pedestal neck by 0.072 raw units so CRT screen center sits at comfortable eye height (0.4554m)
+        if z_r <= 0.0064:
+            z_adj = 0.0
+        elif z_r < 0.3864:
+            t_n = (z_r - 0.0064) / 0.3800
+            z_adj = t_n * (0.3800 - 0.0720)
+        else:
+            z_adj = z_r - 0.0720 - 0.0064
+        v.co.x = v.co.x * sx_m + SCREEN_X
+        v.co.y = v.co.y * sy_m + y_shift_m
+        v.co.z = z_adj * sz_m + DESK_Z
+
+    if aperture_edges:
+        res_ext = bmesh.ops.extrude_edge_only(bm_m, edges=aperture_edges)
+        ext_verts = [ele for ele in res_ext["geom"] if isinstance(ele, bmesh.types.BMVert)]
+        ext_faces = [ele for ele in res_ext["geom"] if isinstance(ele, bmesh.types.BMFace)]
+        for ev in ext_verts:
+            ev.co.y += 0.032
+        for ef in ext_faces:
+            ef.material_index = 1
+            ef.smooth = True
+    bmesh.ops.recalc_face_normals(bm_m, faces=bm_m.faces)
+    bm_m.to_mesh(raw_crt_mon.data)
+    bm_m.free()
+    for p in raw_crt_mon.data.polygons:
+        p.use_smooth = True
+    raw_crt_mon.data.update()
+    mon_parts.append(raw_crt_mon)
+
+# Physical front CRT chin tactile power switch, emerald power LED & 4 OSD/Degauss micro-buttons
+chin_z = 0.178
+chin_y = SCREEN_Y_BL - 0.044
+mon_parts.append(add_cyl("Mon_CrtPowerSwitch", 0.0078, 0.007, (0.242, chin_y, chin_z), mat_crt_btn, segs=22, rot_deg=(90, 0, 0), bevel_width=0.0014))
+mon_parts.append(add_cyl("Mon_PowerLed", 0.0028, 0.005, (0.218, chin_y - 0.001, chin_z), mat_led_green, segs=14, rot_deg=(90, 0, 0), bevel_width=0.0005))
 for bi in range(4):
-    mon_parts.append(add_box(f"Mon_OsdBtn_{bi}", (0.022, 0.006, 0.009), (0.11 + bi * 0.032, -0.0025, -SCREEN_H * 0.5 - 0.028), mat_hp_silver, bevel_width=0.0015))
-mon_parts.append(add_cyl("Mon_PowerLed", 0.0032, 0.005, (0.26, -0.0025, -SCREEN_H * 0.5 - 0.028), mat_led_green, segs=14, rot_deg=(90, 0, 0)))
+    bx = 0.095 + bi * 0.026
+    by_curve = chin_y - 0.009 * (1.0 - (bx / 0.32) ** 2)
+    mon_parts.append(add_cyl(f"Mon_CrtOsdBtn_{bi}", 0.0042, 0.006, (bx, by_curve, chin_z), mat_crt_btn, segs=16, rot_deg=(90, 0, 0), bevel_width=0.0008))
 
-tilt_mat = Euler((radians(SCREEN_TILT_DEG), 0.0, 0.0), "XYZ").to_matrix().to_4x4()
-center_vec = Vector((SCREEN_X, SCREEN_Y_BL, SCREEN_Z_BL))
-for mp in mon_parts:
-    M = tilt_mat @ mp.matrix_world
-    M.translation += center_vec
-    mp.matrix_world = M
-    bpy.ops.object.select_all(action="DESELECT")
-    mp.select_set(True)
-    bpy.context.view_layer.objects.active = mp
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-
-mon_neck = add_box("Mon_StandNeck", (0.082, 0.058, 0.17), (0.0, SCREEN_Y_BL + 0.065, 0.085), mat_charcoal, rot_deg=(-8, 0, 0), bevel_width=0.006)
-oval_base = add_cyl("Mon_OvalBase", 0.165, 0.020, (0.0, SCREEN_Y_BL + 0.03, 0.010), mat_charcoal, segs=40, bevel_width=0.004)
-oval_base.scale = (1.18, 0.74, 1.0)
-bpy.context.view_layer.objects.active = oval_base
-bpy.ops.object.transform_apply(scale=True)
-mon_parts.extend([mon_neck, oval_base])
-
-bpy.ops.object.select_all(action="DESELECT")
-for mp in mon_parts:
-    mp.select_set(True)
-bpy.context.view_layer.objects.active = mon_parts[0]
-bpy.ops.object.join()
-mon_interactive = bpy.context.view_layer.objects.active
-mon_interactive.name = "Mon_Interactive"
+mon_interactive = join_static_prop_meshes(mon_parts, "Mon_Interactive")
 
 # Sleek Two-Tone 2004 Ergonomic Optical Wheel Mouse ("IO1.1 / IntelliEye") on Wool Desk Mat + Braided Desk Cables
 def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
@@ -1289,7 +1459,7 @@ def build_2004_optical_wheel_mouse(cx, cy, surface_z, yaw_deg=8.0):
     mouse_body.rotation_euler = (0.0, 0.0, radians(yaw_deg))
     return [mouse_body, btn_l, btn_r, ob_w]
 
-mouse_hierarchy_objs = build_2004_optical_wheel_mouse(0.395, -0.205, DESK_Z + 0.0023, yaw_deg=8.0)
+mouse_hierarchy_objs = build_2004_optical_wheel_mouse(0.395, -0.205, DESK_Z + 0.0040, yaw_deg=8.0)
 
 def add_cable(name, pts, target_group=cables_grp):
     cd = bpy.data.curves.new(name, type="CURVE")
@@ -1411,11 +1581,11 @@ for m in list(st_meshes):
         bpy.data.objects.remove(m, do_unlink=True)
 
 if cup_m:
-    place_grounded([cup_m], target_x=0.36, target_y=0.27, surface_z=DESK_Z, target_dim=0.102, dim_axis="z")
+    place_grounded([cup_m], target_x=0.46, target_y=0.29, surface_z=DESK_Z, target_dim=0.102, dim_axis="z")
     pen_tilts = [(78, 12, 20), (82, -14, -35), (76, 8, 115)]
     pen_offs = [(0.008, 0.006), (-0.010, 0.004), (0.002, -0.009)]
     for idx_p, pm in enumerate(pens_keep):
-        place_grounded([pm], target_x=0.36 + pen_offs[idx_p][0], target_y=0.27 + pen_offs[idx_p][1], surface_z=DESK_Z + 0.012, target_dim=0.145, dim_axis="max", rot_deg=pen_tilts[idx_p])
+        place_grounded([pm], target_x=0.46 + pen_offs[idx_p][0], target_y=0.29 + pen_offs[idx_p][1], surface_z=DESK_Z + 0.012, target_dim=0.145, dim_axis="max", rot_deg=pen_tilts[idx_p])
     join_static_prop_meshes([cup_m] + pens_keep, "PBR_StationeryCup")
 
 # G) LEFT RED-BOX TABLETOP PROPS — 100% Real Photoscanned Poly Haven CC0 (`Camera_01` + `binder_notebook` + `round_spectacles`)!
@@ -1758,7 +1928,7 @@ frame_path = os.path.join(ph_root, r"standing_picture_frame_01\standing_picture_
 if os.path.exists(frame_path):
     frame_meshes = import_gltf_meshes(frame_path, max_faces_per_mesh=1800)
     downscale_material_textures({ms.material for fm in frame_meshes for ms in fm.material_slots if ms.material}, max_diff=512, max_aux=256)
-    place_grounded(frame_meshes, target_x=-0.42, target_y=0.24, surface_z=DESK_Z, target_dim=0.19, dim_axis="z", rot_deg=(0, 0, 22))
+    place_grounded(frame_meshes, target_x=-0.47, target_y=0.21, surface_z=DESK_Z, target_dim=0.19, dim_axis="z", rot_deg=(0, 0, 25))
     join_static_prop_meshes(frame_meshes, "PBR_PhotoFrame")
 
 multimeter_path = os.path.join(ph_root, r"retro_multimeter\retro_multimeter_1k.gltf")

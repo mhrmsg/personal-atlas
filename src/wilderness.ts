@@ -26,12 +26,12 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004lively8";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004crt1";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
-export const MONITOR_SCREEN_Y = 0.4194;
-export const MONITOR_SCREEN_Z = -0.1582;
-export const MONITOR_TILT_X = -3.05 * (Math.PI / 180);
+export const MONITOR_SCREEN_Y = 0.4554;
+export const MONITOR_SCREEN_Z = -0.1480;
+export const MONITOR_TILT_X = -3.28 * (Math.PI / 180);
 
 export function hillHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
@@ -287,8 +287,8 @@ class WoodlandPostComposer {
   blurMat: THREE.ShaderMaterial;
   compositeMat: THREE.ShaderMaterial;
 
-  constructor(maxSamples = 4) {
-    const samples = Math.min(4, Math.max(0, maxSamples));
+  constructor(maxSamples = 2) {
+    const samples = Math.min(2, Math.max(0, maxSamples));
     this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
@@ -1193,8 +1193,8 @@ class SwitchLabKeyboard3D {
     this.onSfx = onSfx;
     this.onNotice = onNotice;
 
-    // Seat flush atop the 2.3mm scanned woven-wool desk mat on the 2004 Honey-Oak Desk!
-    this.root.position.set(-0.04, 0.0023, 0.205);
+    // Seat flush directly atop the 2004 2K Honey-Oak Desk (bare wood under keyboard, dedicated cloth pad under mouse)!
+    this.root.position.set(-0.04, 0.0002, 0.205);
     this.root.rotation.set(0, 0.065, 0);
 
     // Ergonomic 6.2 deg typing wedge angle (SwitchLab stepped CNC wedge!)
@@ -1982,6 +1982,8 @@ export class WildernessStage {
   private _texturesCollected = false;
   private _compileInFlight = false;
   private _warmFrameRendered = false;
+  private _shadowDirty = true;
+  private _lastShadowUpdateAt = -9999;
 
   private width = 1280;
   private height = 720;
@@ -2214,7 +2216,7 @@ export class WildernessStage {
     this.sunLight = new THREE.DirectionalLight(0xfff5dc, 2.95);
     this.sunLight.position.set(-5.6, 6.4, -5.2);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1536, 1536);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 20.0;
     this.sunLight.shadow.camera.left = -3.8;
@@ -2785,12 +2787,12 @@ export class WildernessStage {
       }
     }
 
-    // Ground interior cord height cleanly onto the 2.3mm wool mat (z > 0.091) or honey-oak tabletop (z <= 0.091)
+    // Ground interior cord height cleanly onto the 4.0mm vintage cloth mousepad or bare honey-oak tabletop
     for (let i = 1; i < RINGS - 1; i++) {
       const pt = this.mouseCablePts[i];
       const onMat =
-        pt.z > 0.091 && pt.z < 0.319 && pt.x > -0.25 && pt.x < 0.52;
-      const floorY = (onMat ? 0.0023 : 0.0002) + RADIUS * 0.86;
+        pt.z > 0.096 && pt.z < 0.314 && pt.x > 0.266 && pt.x < 0.524;
+      const floorY = (onMat ? 0.0040 : 0.0002) + RADIUS * 0.86;
       if (i <= 3) {
         const blend = i / 4;
         pt.y = THREE.MathUtils.lerp(pt.y, floorY, blend);
@@ -2884,7 +2886,7 @@ export class WildernessStage {
       0.012,
     );
 
-    this.mouseRootObj.position.set(this.mouseCurX, 0.0023, this.mouseCurZ);
+    this.mouseRootObj.position.set(this.mouseCurX, 0.0040, this.mouseCurZ);
     this.mouseRootObj.rotation.set(0, this.mouseCurYaw, microRoll);
 
     // Left & Right primary microswitch depression (-0.95mm travel around rear transverse seam hinge)
@@ -2960,117 +2962,6 @@ export class WildernessStage {
     }
   }
 
-  private _stripMonitorCoplanarGasketFaces(mesh: THREE.Mesh): void {
-    // `Mon_Interactive` in `millennium_dreamcore_scene.glb` contains a duplicate dark inner gasket box
-    // (islands 24..47, 432 triangles in X=[-0.305,0.305], Y=[0.1746,0.6648], Z=[-0.1877,-0.1442])
-    // that overlaps coplanarly within 0.0..0.2mm against the outer silver HP bezel (islands 0..23),
-    // causing severe Z-fighting along the left and bottom monitor bezel edges.
-    // Group welded 3D islands by quantized world position and strip ONLY those redundant overlapping inner-gasket islands.
-    mesh.updateWorldMatrix(true, false);
-    const mw = mesh.matrixWorld;
-    const geo = mesh.geometry;
-    const pos = geo.getAttribute("position");
-    if (!pos) return;
-
-    const indexAttr = geo.getIndex();
-    const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(pos.count / 3);
-    // Fast 0ms exit when already stripped offline by `scripts/clean-millennium-glb.mjs` (`2544 -> 2112` tris)
-    if (triCount <= 2120) return;
-
-    const parent = new Int32Array(triCount);
-    for (let i = 0; i < triCount; i++) parent[i] = i;
-    const find = (x: number): number => {
-      let cur = x;
-      while (parent[cur] !== cur) {
-        parent[cur] = parent[parent[cur]];
-        cur = parent[cur];
-      }
-      return cur;
-    };
-
-    const posOwner = new Map<string, number>();
-    const triWorldX = new Float32Array(triCount * 3);
-    const triWorldY = new Float32Array(triCount * 3);
-    const triWorldZ = new Float32Array(triCount * 3);
-    const vTmp = new THREE.Vector3();
-
-    for (let t = 0; t < triCount; t++) {
-      for (let k = 0; k < 3; k++) {
-        const vi = indexAttr ? indexAttr.getX(t * 3 + k) : t * 3 + k;
-        vTmp.fromBufferAttribute(pos, vi).applyMatrix4(mw);
-        triWorldX[t * 3 + k] = vTmp.x;
-        triWorldY[t * 3 + k] = vTmp.y;
-        triWorldZ[t * 3 + k] = vTmp.z;
-        const key = `${Math.round(vTmp.x * 20000)},${Math.round(vTmp.y * 20000)},${Math.round(vTmp.z * 20000)}`;
-        const prev = posOwner.get(key);
-        if (prev !== undefined) {
-          const ra = find(t);
-          const rb = find(prev);
-          if (ra !== rb) parent[ra] = rb;
-        } else {
-          posOwner.set(key, t);
-        }
-      }
-    }
-
-    const bounds = new Map<
-      number,
-      { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
-    >();
-    for (let t = 0; t < triCount; t++) {
-      const r = find(t);
-      let b = bounds.get(r);
-      if (!b) {
-        b = {
-          x0: Infinity,
-          x1: -Infinity,
-          y0: Infinity,
-          y1: -Infinity,
-          z0: Infinity,
-          z1: -Infinity,
-        };
-        bounds.set(r, b);
-      }
-      for (let k = 0; k < 3; k++) {
-        const wx = triWorldX[t * 3 + k];
-        const wy = triWorldY[t * 3 + k];
-        const wz = triWorldZ[t * 3 + k];
-        if (wx < b.x0) b.x0 = wx;
-        if (wx > b.x1) b.x1 = wx;
-        if (wy < b.y0) b.y0 = wy;
-        if (wy > b.y1) b.y1 = wy;
-        if (wz < b.z0) b.z0 = wz;
-        if (wz > b.z1) b.z1 = wz;
-      }
-    }
-
-    const dropRoots = new Set<number>();
-    for (const [r, b] of bounds) {
-      if (
-        b.x0 >= -0.3055 &&
-        b.x1 <= 0.3055 &&
-        b.y0 >= 0.1740 &&
-        b.y1 <= 0.6652 &&
-        b.z0 >= -0.1885 &&
-        b.z1 <= -0.1438
-      ) {
-        dropRoots.add(r);
-      }
-    }
-    if (dropRoots.size === 0) return;
-
-    const keptIndices: number[] = [];
-    for (let t = 0; t < triCount; t++) {
-      if (dropRoots.has(find(t))) continue;
-      for (let k = 0; k < 3; k++) {
-        keptIndices.push(indexAttr ? indexAttr.getX(t * 3 + k) : t * 3 + k);
-      }
-    }
-    const nextGeo = geo.clone();
-    nextGeo.setIndex(keptIndices);
-    mesh.geometry = this._regGeo(nextGeo);
-  }
-
   private _buildRecessedLcdGlassAndSteam(): void {
     const sw = MONITOR_SCREEN_W;
     const sh = MONITOR_SCREEN_H;
@@ -3079,12 +2970,10 @@ export class WildernessStage {
     bezelGroup.rotation.set(MONITOR_TILT_X, 0, 0);
     this.scene.add(bezelGroup);
 
-    // True 3D Depth-Buffer LCD Aperture Hole-Punch (`NoBlending`, `renderOrder = 10`):
-    //   Draws AFTER all opaque 3D geometry (`Mon_Interactive` silver bezel, rear housing, trees, sky, desk & 3D AI dolls!).
-    //   - Wherever the 14mm-protruding 3D silver bezel, inner 3D bevel walls, or 3D desk dolls are CLOSER in Z-depth,
-    //     hardware depthTest FAILS and preserves their crisp 4x-MSAA opaque pixels (100% curing 3/4-angle bezel overlap!).
-    //   - Wherever the LCD glass itself is visible (closer than the monitor's rear housing/trees/sky),
-    //     hardware depthTest PASSES and writes rgba(0, 0, 0, 0), revealing the live CSS3D Windows XP screen behind the canvas!
+    // True 3D Depth-Buffer CRT Aperture Hole-Punch (`NoBlending`, `renderOrder = 10`):
+    //   Recessed 2.2mm inside the watertight 3D CRT shadow-mask throat (`PBR_CrtInnerShadowMask`) so:
+    //   - Curved front beige CRT bezels & 3D AI dolls closer in Z-depth preserve crisp MSAA edges via hardware depthTest.
+    //   - Visible CRT glass area writes rgba(0, 0, 0, 0), revealing the live CSS3D Windows XP screen behind the canvas with zero air gaps!
     this.lcdHolePunchMat = this._regMat(
       new THREE.ShaderMaterial({
         vertexShader: /* glsl */ `
@@ -3110,10 +2999,10 @@ export class WildernessStage {
       }),
     );
     this.lcdHolePunchMesh = new THREE.Mesh(
-      this._regGeo(new THREE.PlaneGeometry(sw + 0.003, sh + 0.003)),
+      this._regGeo(new THREE.PlaneGeometry(sw + 0.006, sh + 0.006)),
       this.lcdHolePunchMat,
     );
-    this.lcdHolePunchMesh.position.set(0, 0, -0.0014);
+    this.lcdHolePunchMesh.position.set(0, 0, -0.0022);
     this.lcdHolePunchMesh.renderOrder = 10;
     bezelGroup.add(this.lcdHolePunchMesh);
 
@@ -3269,7 +3158,9 @@ export class WildernessStage {
                 ? mesh.material
                 : [mesh.material];
               const isDeckOrMat =
-                nm.startsWith("Cedar_") || nm.includes("WoolMat");
+                nm.startsWith("Cedar_") ||
+                nm.includes("WoolMat") ||
+                nm.includes("Mousepad");
               mesh.receiveShadow = true;
               mesh.castShadow = !isDeckOrMat;
               mats.forEach((m) => {
@@ -3380,16 +3271,13 @@ export class WildernessStage {
           }
 
           if (nm.startsWith("Mon_")) {
-            if ((obj as THREE.Mesh).isMesh) {
-              this._stripMonitorCoplanarGasketFaces(obj as THREE.Mesh);
-            }
             this.monitorBlockers.push(obj);
             this.hotspots.push({
               mesh: obj,
               id: "monitor",
               notice: {
-                zh: "已拉近屏幕，再点一次银色外框可退回桌面视角",
-                en: "SCREEN FOCUSED · CLICK SILVER BEZEL TO STEP BACK",
+                zh: "已拉近复古 CRT 显示器，再点一次米白外框可退回桌面视角",
+                en: "RETRO CRT FOCUSED · CLICK BEIGE BEZEL TO STEP BACK",
               },
             });
           } else if (nm === "Comp_computer") {
@@ -3397,8 +3285,8 @@ export class WildernessStage {
               mesh: obj,
               id: "crt",
               notice: {
-                zh: "老式短波电台：已切换屏幕扫描线滤镜",
-                en: "SHORTWAVE RADIO: TOGGLED CRT SCANLINE FILTER",
+                zh: "千禧年旧主机：已切换 CRT 扫描线滤镜",
+                en: "Y2K RETRO PC CASE: TOGGLED CRT SCANLINE FILTER",
               },
             });
           } else if (nm.startsWith("PH_DeskLamp_")) {
@@ -3775,6 +3663,7 @@ export class WildernessStage {
 
   toggleMood(): boolean {
     this.nightMode = !this.nightMode;
+    this._shadowDirty = true;
     this.onSfx?.({ type: "tap" });
     return this.nightMode;
   }
@@ -4002,8 +3891,8 @@ export class WildernessStage {
     // Ultrawide aspect compensation (e.g. 2000x966 = 2.07:1): gently pull back & lift balanced workstation framing
     // so the front honey-oak desk edge, 3D mechanical keyboard & all 4 walking AI dolls stay 100% visible head-to-toe!
     const wideExcess = Math.max(0, Math.min(0.45, this.camera.aspect - 1.78));
-    const balZ = 1.36 + wideExcess * 0.52;
-    const balY = 0.635 + wideExcess * 0.105;
+    const balZ = 1.38 + wideExcess * 0.52;
+    const balY = 0.656 + wideExcess * 0.105;
 
     if (w <= 0.52) {
       const t1 = smooth(0.02, 0.52, w);
@@ -4012,17 +3901,17 @@ export class WildernessStage {
       baseZ = THREE.MathUtils.lerp(3.95, balZ, t1);
 
       lookX = THREE.MathUtils.lerp(-0.16, -0.01, t1);
-      lookY = THREE.MathUtils.lerp(0.28, 0.296, t1);
+      lookY = THREE.MathUtils.lerp(0.28, 0.316, t1);
       lookZ = THREE.MathUtils.lerp(-0.14, 0.03, t1);
       fov = THREE.MathUtils.lerp(43, 43, t1);
     } else {
       const t2 = smooth(0.52, 0.96, w);
       baseX = THREE.MathUtils.lerp(0.10, 0.0, t2);
-      baseY = THREE.MathUtils.lerp(balY, 0.466, t2);
-      baseZ = THREE.MathUtils.lerp(balZ, 0.748, t2);
+      baseY = THREE.MathUtils.lerp(balY, 0.498, t2);
+      baseZ = THREE.MathUtils.lerp(balZ, 0.762, t2);
 
       lookX = THREE.MathUtils.lerp(-0.01, 0.0, t2);
-      lookY = THREE.MathUtils.lerp(0.296, MONITOR_SCREEN_Y - 0.004, t2);
+      lookY = THREE.MathUtils.lerp(0.316, MONITOR_SCREEN_Y - 0.004, t2);
       lookZ = THREE.MathUtils.lerp(0.03, MONITOR_SCREEN_Z, t2);
       fov = THREE.MathUtils.lerp(43, 36, t2);
     }
@@ -4325,8 +4214,19 @@ export class WildernessStage {
   private _renderSceneNow(renderer: THREE.WebGLRenderer): void {
     const prevShadowEnabled = renderer.shadowMap.enabled;
     const prevShadowType = renderer.shadowMap.type;
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.enabled = !this.nightMode;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
+    if (
+      !this.nightMode &&
+      (this._shadowDirty || nowMs - this._lastShadowUpdateAt >= 42)
+    ) {
+      this._shadowDirty = false;
+      this._lastShadowUpdateAt = nowMs;
+      renderer.shadowMap.needsUpdate = true;
+    }
     this.composer.render(
       renderer,
       this.scene,
@@ -4337,6 +4237,7 @@ export class WildernessStage {
       this.crtBlend,
       this.nightMode,
     );
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
     renderer.shadowMap.enabled = prevShadowEnabled;
     renderer.shadowMap.type = prevShadowType;
   }
