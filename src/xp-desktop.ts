@@ -445,6 +445,8 @@ export class MillenniumXpSystem {
   private rpTimeEl: HTMLElement | null = null;
   private rpScrubber: HTMLInputElement | null = null;
   private rpPlayBtn: HTMLButtonElement | null = null;
+  private rpSpecBars = new Float32Array(40);
+  private rpSpecPeaks = new Float32Array(40);
 
   // Minesweeper 9x9 state
   private mineCells: {
@@ -1569,7 +1571,7 @@ export class MillenniumXpSystem {
         </div>
       </header>
       <div class="rp-viewport">
-        <canvas class="rp-video-canvas" width="520" height="240"></canvas>
+        <canvas class="rp-video-canvas" width="780" height="360"></canvas>
         <div class="rp-track-overlay">
           ${REAL_TRACKS.map((t, idx) => `<button type="button" class="rp-track-pill ${idx === this.rpTrackIdx ? "is-active" : ""}" data-rp-trk="${idx}">0${idx + 1}</button>`).join("")}
         </div>
@@ -1742,128 +1744,355 @@ export class MillenniumXpSystem {
     const w = this.rpCanvas.width;
     const h = this.rpCanvas.height;
     const animT = this.rpPlaying ? time : 12.4;
+    const stepDt = Math.min(0.08, Math.max(0.004, dt));
+
+    // Update 40-band physical spectrum analyzer ballistics & gravity-falling peak-hold LEDs
+    const BARS = 40;
+    let vuL = 0;
+    let vuR = 0;
+    for (let i = 0; i < BARS; i++) {
+      const f = i / BARS;
+      const bassEnv = Math.exp(-f * 2.2) * (0.55 + 0.45 * Math.sin(animT * 3.9));
+      const midHarm =
+        Math.abs(Math.sin(animT * 4.8 + i * 0.37) * Math.cos(animT * 2.6 - i * 0.19)) *
+        (0.82 - f * 0.28);
+      const airSpark = Math.abs(Math.sin(animT * 8.3 - i * 0.71)) * 0.24 * (0.3 + f);
+      const rawTarget = this.rpPlaying
+        ? Math.min(0.96, 0.10 + bassEnv * 0.42 + midHarm * 0.56 + airSpark)
+        : 0.04 + 0.02 * Math.sin(i * 0.4);
+      const prev = this.rpSpecBars[i];
+      const rate = rawTarget > prev ? 1 - Math.exp(-stepDt * 24) : 1 - Math.exp(-stepDt * 7.5);
+      const cur = prev + (rawTarget - prev) * rate;
+      this.rpSpecBars[i] = cur;
+      if (cur >= this.rpSpecPeaks[i]) {
+        this.rpSpecPeaks[i] = cur;
+      } else {
+        this.rpSpecPeaks[i] = Math.max(cur, this.rpSpecPeaks[i] - stepDt * 0.36);
+      }
+      if (i < 20) vuL += cur;
+      else vuR += cur;
+    }
+    vuL = Math.min(1, (vuL / 20) * 1.32);
+    vuR = Math.min(1, (vuR / 20) * 1.38);
+
+    const stageBot = h - 38;
 
     if (trk.mode === "timemachine") {
-      // Nostalgic 2002 "The Time Machine" Victorian Brass Chronosphere & Blue Temporal Vortex!
-      const bg = ctx.createRadialGradient(
-        w * 0.62,
-        h * 0.44,
-        12,
-        w * 0.55,
-        h * 0.5,
-        w * 0.7,
-      );
-      bg.addColorStop(0, "#d8f2ff");
-      bg.addColorStop(0.28, "#5aa7e8");
-      bg.addColorStop(0.68, "#18335e");
-      bg.addColorStop(1, "#070c18");
+      // Authentic 2004 RealPlayer 10 "Alchemy · Brass Chronosphere" 3D Astrolabe & Dual-Ribbon Visualizer!
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.42, 14, w * 0.5, h * 0.46, w * 0.68);
+      bg.addColorStop(0, "#1c4b82");
+      bg.addColorStop(0.36, "#0d2547");
+      bg.addColorStop(0.74, "#061124");
+      bg.addColorStop(1, "#030710");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Spinning brass chronosphere rings (right-background like the 2002 film frame!)
+      // Perspective 3D horizon grid & drifting parallax starfield
       ctx.save();
-      ctx.translate(w * 0.64, h * 0.46);
-      for (let r = 0; r < 3; r++) {
-        ctx.save();
-        ctx.rotate(animT * (0.65 + r * 0.35) * (r % 2 === 0 ? 1 : -1));
-        ctx.scale(1, 0.48 + r * 0.16);
-        ctx.strokeStyle =
-          r === 1 ? "rgba(182, 232, 255, 0.75)" : "rgba(218, 176, 98, 0.72)";
-        ctx.lineWidth = 5 - r;
+      ctx.strokeStyle = "rgba(86, 168, 235, 0.10)";
+      ctx.lineWidth = 1;
+      const horizonY = h * 0.54;
+      for (let gy = 1; gy <= 6; gy++) {
+        const py = horizonY + Math.pow(gy / 6, 1.75) * (stageBot - horizonY);
         ctx.beginPath();
-        ctx.arc(0, 0, 68 + r * 24, 0, Math.PI * 2);
+        ctx.moveTo(0, py);
+        ctx.lineTo(w, py);
+        ctx.stroke();
+      }
+      for (let gx = -6; gx <= 6; gx++) {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5 + gx * 26, horizonY);
+        ctx.lineTo(w * 0.5 + gx * 118, stageBot);
+        ctx.stroke();
+      }
+      for (let s = 0; s < 52; s++) {
+        const z = ((s * 0.193 + animT * 0.14) % 1.0) * 0.92 + 0.08;
+        const ang = s * 2.39996;
+        const rad = (0.12 + ((s * 37) % 100) / 100 * 0.48) / z;
+        const sx = w * 0.5 + Math.cos(ang) * rad * w * 0.44;
+        const sy = h * 0.43 + Math.sin(ang) * rad * h * 0.42;
+        if (sx > 4 && sx < w - 4 && sy > 4 && sy < stageBot - 6) {
+          const sz = Math.min(2.8, (1.15 - z) * 2.6);
+          ctx.fillStyle = `rgba(195, 234, 255, ${(1.05 - z) * 0.72})`;
+          ctx.fillRect(sx, sy, sz, sz);
+        }
+      }
+      ctx.restore();
+
+      // Stereo Dual-Channel Oscilloscope Ribbon Waveforms behind the 3D Chronosphere
+      for (let ch = 0; ch < 2; ch++) {
+        ctx.save();
+        ctx.strokeStyle = ch === 0 ? "rgba(96, 220, 255, 0.52)" : "rgba(244, 194, 102, 0.48)";
+        ctx.lineWidth = ch === 0 ? 2.0 : 1.6;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 8) {
+          const u = x / w;
+          const env = Math.sin(u * Math.PI);
+          const wave =
+            Math.sin(u * 15.0 - animT * (4.2 + ch * 0.9) + ch * 1.4) * 0.58 +
+            Math.sin(u * 31.0 + animT * (6.4 - ch * 1.1)) * 0.28 +
+            Math.cos(u * 7.0 - animT * 2.3) * 0.14;
+          const amp = (this.rpPlaying ? 16 + vuL * 26 : 3) * env;
+          const py = h * 0.44 + wave * amp + (ch === 0 ? -3 : 4);
+          if (x === 0) ctx.moveTo(x, py);
+          else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // True 3D Perspective-Projected Gimbaled Brass & Cyan Astrolabe Chronosphere!
+      const cx = w * 0.5;
+      const cy = h * 0.42;
+      const pulse = 1 + (vuL + vuR) * 0.075;
+      const coreGlow = ctx.createRadialGradient(cx, cy, 3, cx, cy, 68 * pulse);
+      coreGlow.addColorStop(0, "rgba(255, 250, 224, 0.96)");
+      coreGlow.addColorStop(0.22, "rgba(130, 222, 255, 0.78)");
+      coreGlow.addColorStop(0.55, "rgba(44, 132, 226, 0.26)");
+      coreGlow.addColorStop(1, "rgba(16, 52, 112, 0)");
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 68 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      const project3D = (px: number, py: number, pz: number, rx: number, ry: number, rz: number) => {
+        const cx1 = Math.cos(rx), sx1 = Math.sin(rx);
+        const y1 = py * cx1 - pz * sx1;
+        const z1 = py * sx1 + pz * cx1;
+        const cy1 = Math.cos(ry), sy1 = Math.sin(ry);
+        const x2 = px * cy1 + z1 * sy1;
+        const z2 = -px * sy1 + z1 * cy1;
+        const cz1 = Math.cos(rz), sz1 = Math.sin(rz);
+        const x3 = x2 * cz1 - y1 * sz1;
+        const y3 = x2 * sz1 + y1 * cz1;
+        const fov = 340 / (340 + z2);
+        return { x: cx + x3 * fov, y: cy + y3 * fov, z: z2, s: fov };
+      };
+
+      const ringConfigs = [
+        { rad: 102 * pulse, rx: 0.72 + Math.sin(animT * 0.55) * 0.28, ry: animT * 0.62, rz: 0.26, col: [236, 192, 108], w: 2.8, ticks: 36 },
+        { rad: 78 * pulse, rx: -0.58 + animT * 0.78, ry: -animT * 0.48, rz: -0.44, col: [118, 224, 255], w: 2.2, ticks: 24 },
+        { rad: 54 * pulse, rx: animT * 1.12, ry: 0.64 + Math.cos(animT * 0.7) * 0.35, rz: animT * 0.52, col: [250, 216, 142], w: 1.8, ticks: 0 },
+      ];
+
+      for (const rc of ringConfigs) {
+        const SEG = 64;
+        for (let s = 0; s < SEG; s++) {
+          const a0 = (s / SEG) * Math.PI * 2;
+          const a1 = ((s + 1) / SEG) * Math.PI * 2;
+          const p0 = project3D(Math.cos(a0) * rc.rad, Math.sin(a0) * rc.rad, 0, rc.rx, rc.ry, rc.rz);
+          const p1 = project3D(Math.cos(a1) * rc.rad, Math.sin(a1) * rc.rad, 0, rc.rx, rc.ry, rc.rz);
+          const depthAlpha = 0.28 + 0.68 * (1 - (p0.z / rc.rad + 1) * 0.5);
+          ctx.strokeStyle = `rgba(${rc.col[0]}, ${rc.col[1]}, ${rc.col[2]}, ${depthAlpha.toFixed(3)})`;
+          ctx.lineWidth = rc.w * p0.s;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        if (rc.ticks > 0) {
+          for (let t = 0; t < rc.ticks; t++) {
+            const at = (t / rc.ticks) * Math.PI * 2;
+            const inner = t % 3 === 0 ? rc.rad - 7 : rc.rad - 4;
+            const q0 = project3D(Math.cos(at) * inner, Math.sin(at) * inner, 0, rc.rx, rc.ry, rc.rz);
+            const q1 = project3D(Math.cos(at) * (rc.rad + 2), Math.sin(at) * (rc.rad + 2), 0, rc.rx, rc.ry, rc.rz);
+            const ta = 0.22 + 0.58 * (1 - (q0.z / rc.rad + 1) * 0.5);
+            ctx.strokeStyle = `rgba(${rc.col[0]}, ${rc.col[1]}, ${rc.col[2]}, ${ta.toFixed(3)})`;
+            ctx.lineWidth = t % 3 === 0 ? 1.5 : 0.9;
+            ctx.beginPath();
+            ctx.moveTo(q0.x, q0.y);
+            ctx.lineTo(q1.x, q1.y);
+            ctx.stroke();
+          }
+        }
+        // Orbiting chronosphere node jewel on each gimbal ring
+        const orbA = animT * 1.6 + rc.rad * 0.05;
+        const nodePt = project3D(Math.cos(orbA) * rc.rad, Math.sin(orbA) * rc.rad, 0, rc.rx, rc.ry, rc.rz);
+        ctx.fillStyle = `rgba(255, 248, 220, 0.92)`;
+        ctx.beginPath();
+        ctx.arc(nodePt.x, nodePt.y, 3.2 * nodePt.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (trk.mode === "spectrum") {
+      // Track 02: Frutiger Aero Luminous Aqua Glass & Iridescent Rising Bubbles Visualizer!
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#062846");
+      bg.addColorStop(0.52, "#0c5a7e");
+      bg.addColorStop(1, "#072238");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      for (let b = 0; b < 18; b++) {
+        const bx = ((b * 97 + Math.sin(animT * 0.7 + b) * 26) % (w - 40)) + 20;
+        const by = stageBot - (((animT * (26 + (b % 5) * 9) + b * 43) % (stageBot - 24)));
+        const br = 7 + (b % 5) * 4.5;
+        const g = ctx.createRadialGradient(bx - br * 0.32, by - br * 0.32, 1, bx, by, br);
+        g.addColorStop(0, "rgba(255, 255, 255, 0.72)");
+        g.addColorStop(0.45, "rgba(130, 238, 255, 0.22)");
+        g.addColorStop(0.88, "rgba(96, 255, 198, 0.30)");
+        g.addColorStop(1, "rgba(64, 210, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgba(156, 255, 214, 0.65)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 8) {
+        const u = x / w;
+        const py = h * 0.38 + Math.sin(u * 12 - animT * 4.6) * (18 + vuR * 22) * Math.sin(u * Math.PI);
+        if (x === 0) ctx.moveTo(x, py);
+        else ctx.lineTo(x, py);
+      }
+      ctx.stroke();
+    } else if (trk.mode === "matrix") {
+      // Track 03: Liminal Space VHS Phosphor-Green CRT Reticle & Stereo Lissajous Vectorscope!
+      ctx.fillStyle = "#040d08";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(62, 196, 112, 0.14)";
+      ctx.lineWidth = 1;
+      for (let gx = 48; gx < w; gx += 48) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, stageBot);
+        ctx.stroke();
+      }
+      for (let gy = 36; gy < stageBot; gy += 36) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      }
+
+      // Lissajous X-Y Harmonic Vectorscope Loop in Center
+      ctx.strokeStyle = "rgba(98, 246, 152, 0.78)";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      for (let s = 0; s <= 140; s++) {
+        const t = (s / 140) * Math.PI * 2;
+        const lx = w * 0.5 + Math.sin(t * 3 + animT * 2.4) * (88 + vuL * 34);
+        const ly = h * 0.40 + Math.sin(t * 2 - animT * 1.7 + 0.6) * (54 + vuR * 22);
+        if (s === 0) ctx.moveTo(lx, ly);
+        else ctx.lineTo(lx, ly);
+      }
+      ctx.stroke();
+    } else {
+      // Track 04: 2003 Computer Lab Sunset — Crystalline Music-Box Harmonic Mandala!
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.40, 10, w * 0.5, h * 0.46, w * 0.66);
+      bg.addColorStop(0, "#4a2c58");
+      bg.addColorStop(0.48, "#24193c");
+      bg.addColorStop(1, "#090814");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.41);
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.save();
+        ctx.rotate(animT * (layer === 0 ? 0.36 : -0.52));
+        ctx.strokeStyle = layer === 0 ? "rgba(255, 212, 128, 0.66)" : "rgba(158, 224, 255, 0.52)";
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        for (let a = 0; a <= 180; a++) {
+          const radA = (a / 180) * Math.PI * 2;
+          const petal = (layer === 0 ? 64 : 44) * (0.68 + 0.32 * Math.cos(radA * (layer === 0 ? 6 : 8))) * (1 + vuL * 0.14);
+          const px = Math.cos(radA) * petal;
+          const py = Math.sin(radA) * petal;
+          if (a === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
         ctx.stroke();
         ctx.restore();
       }
       ctx.restore();
-
-      // Diagonal gleaming metallic chronosphere strut (iconic diagonal piston behind Alexander in photo!)
-      ctx.save();
-      ctx.translate(w * 0.68, h * 0.48);
-      ctx.rotate(-0.62);
-      const strut = ctx.createLinearGradient(-16, 0, 16, 0);
-      strut.addColorStop(0, "#1d293b");
-      strut.addColorStop(0.45, "#d8e9f8");
-      strut.addColorStop(0.7, "#597392");
-      strut.addColorStop(1, "#141c28");
-      ctx.fillStyle = strut;
-      ctx.fillRect(-15, -130, 30, 240);
-      ctx.restore();
-
-      // Stylized Victorian Time Traveler silhouette looking up in awe at the time vortex!
-      ctx.save();
-      const bob = Math.sin(animT * 2.1) * 1.8;
-      // High-backed leather cockpit chair
-      ctx.fillStyle = "#11131a";
-      ctx.fillRect(w * 0.30, h * 0.34 + bob, 82, 125);
-      // Victorian coat shoulders & lapels
-      ctx.fillStyle = "#171a22";
-      ctx.beginPath();
-      ctx.moveTo(w * 0.25, h);
-      ctx.lineTo(w * 0.28, h * 0.62 + bob);
-      ctx.lineTo(w * 0.52, h * 0.64 + bob);
-      ctx.lineTo(w * 0.56, h);
-      ctx.closePath();
-      ctx.fill();
-      // White Wing Collar & Cravat Tie
-      ctx.fillStyle = "#e8f0fa";
-      ctx.beginPath();
-      ctx.moveTo(w * 0.37, h * 0.62 + bob);
-      ctx.lineTo(w * 0.44, h * 0.62 + bob);
-      ctx.lineTo(w * 0.41, h * 0.75 + bob);
-      ctx.closePath();
-      ctx.fill();
-      // Warm rim-lit traveler profile gazing toward upper-right chronosphere
-      ctx.fillStyle = "#cfa088";
-      ctx.beginPath();
-      ctx.ellipse(w * 0.40, h * 0.45 + bob, 23, 29, -0.14, 0, Math.PI * 2);
-      ctx.fill();
-      // Swept dark Victorian hair
-      ctx.fillStyle = "#1c181b";
-      ctx.beginPath();
-      ctx.arc(w * 0.385, h * 0.44 + bob, 25, Math.PI * 0.55, Math.PI * 1.72);
-      ctx.fill();
-      ctx.restore();
-    } else {
-      // Y2K RealPlayer 32-Band Glowing Spectrum & Starlight Visualizer!
-      ctx.fillStyle = "#060b14";
-      ctx.fillRect(0, 0, w, h);
-      const bars = 32;
-      const bw = (w - 48) / bars;
-      for (let i = 0; i < bars; i++) {
-        const energy = this.rpPlaying
-          ? 0.22 +
-            0.68 *
-              Math.abs(
-                Math.sin(animT * 5.2 + i * 0.42) *
-                  Math.cos(animT * 2.7 - i * 0.21),
-              )
-          : 0.08;
-        const bh = energy * (h - 54);
-        const hue =
-          trk.mode === "matrix"
-            ? 125
-            : trk.mode === "aincrad"
-              ? 190 + i * 4
-              : 85 + i * 3;
-        ctx.fillStyle = `hsl(${hue}, 86%, 56%)`;
-        ctx.fillRect(24 + i * bw, h - 30 - bh, bw - 3, bh);
-        // Peak hold cap
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(24 + i * bw, h - 35 - bh, bw - 3, 2.5);
-      }
     }
 
-    // Classic 2004 yellow-white RMVB movie subtitle at bottom
-    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-    ctx.fillRect(0, h - 26, w, 26);
-    ctx.fillStyle = "#f4f8ff";
-    ctx.font = "12px Tahoma, 'Microsoft YaHei', sans-serif";
+    // Shared 40-Band Mirrored Glassy LED Spectrum Analyzer Strip across Lower Stage
+    const padX = 28;
+    const stepW = (w - padX * 2) / BARS;
+    const barW = Math.max(4, stepW - 3.5);
+    const maxBarH = trk.mode === "timemachine" ? h * 0.27 : h * 0.34;
+    for (let i = 0; i < BARS; i++) {
+      const val = this.rpSpecBars[i];
+      const pk = this.rpSpecPeaks[i];
+      const bh = Math.max(2, val * maxBarH);
+      const ph = Math.max(bh + 2, pk * maxBarH);
+      const bx = padX + i * stepW;
+      const hue =
+        trk.mode === "matrix"
+          ? 136
+          : trk.mode === "spectrum"
+            ? 172 + (i / BARS) * 42
+            : trk.mode === "aincrad"
+              ? 34 + (i / BARS) * 38
+              : 198 + (i / BARS) * 36;
+      const alphaBar = trk.mode === "timemachine" ? 0.68 : 0.84;
+      ctx.fillStyle = `hsla(${hue}, 88%, 60%, ${alphaBar})`;
+      ctx.fillRect(bx, stageBot - bh, barW, bh);
+      // Peak-hold LED cap
+      ctx.fillStyle = trk.mode === "timemachine" ? "rgba(250, 218, 138, 0.95)" : "rgba(255, 255, 255, 0.92)";
+      ctx.fillRect(bx, stageBot - ph - 2.2, barW, 2.2);
+      // Subtle floor mirror reflection
+      ctx.fillStyle = `hsla(${hue}, 82%, 55%, 0.16)`;
+      ctx.fillRect(bx, stageBot + 2, barW, Math.min(10, bh * 0.22));
+    }
+
+    // Authentic RealPlayer 10 Top-Left Telemetry & Live Stereo VU Meter Overlay
+    ctx.save();
+    ctx.fillStyle = "rgba(5, 12, 24, 0.56)";
+    ctx.fillRect(14, 12, 248, 38);
+    ctx.strokeStyle = "rgba(130, 196, 255, 0.24)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(14.5, 12.5, 247, 37);
+    ctx.fillStyle = "rgba(182, 224, 255, 0.88)";
+    ctx.font = "11px Tahoma, 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`REALAUDIO 10 · ${trk.badge.toUpperCase()} 128 KBPS · 44.1 KHZ`, 22, 26);
+    for (let ch = 0; ch < 2; ch++) {
+      const v = ch === 0 ? vuL : vuR;
+      const vy = 33 + ch * 7;
+      ctx.fillStyle = "rgba(140, 185, 225, 0.72)";
+      ctx.font = "9px Tahoma, sans-serif";
+      ctx.fillText(ch === 0 ? "L" : "R", 22, vy + 5);
+      for (let seg = 0; seg < 18; seg++) {
+        const lit = v * 18 >= seg + 0.5;
+        ctx.fillStyle = !lit
+          ? "rgba(255,255,255,0.10)"
+          : seg >= 15
+            ? "#ff6b5b"
+            : seg >= 12
+              ? "#ffd166"
+              : "#5ef29b";
+        ctx.fillRect(32 + seg * 7.2, vy, 5.4, 4.5);
+      }
+    }
+    ctx.restore();
+
+    // Subtle CRT horizontal scanline texture across the player viewport
+    ctx.fillStyle = "rgba(0, 0, 0, 0.13)";
+    for (let sy = 0; sy < stageBot; sy += 4) {
+      ctx.fillRect(0, sy, w, 1.2);
+    }
+
+    // Classic 2004 clean subtitle bar at bottom
+    ctx.fillStyle = "rgba(3, 8, 18, 0.76)";
+    ctx.fillRect(0, stageBot, w, h - stageBot);
+    ctx.strokeStyle = "rgba(128, 192, 255, 0.18)";
+    ctx.beginPath();
+    ctx.moveTo(0, stageBot + 0.5);
+    ctx.lineTo(w, stageBot + 0.5);
+    ctx.stroke();
+    ctx.fillStyle = "#eef6ff";
+    ctx.font = "15px Tahoma, 'Microsoft YaHei', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
       this.locale === "zh" ? trk.subtitleZh : trk.subtitleEn,
       w * 0.5,
-      h - 9,
+      h - 13,
     );
   }
 

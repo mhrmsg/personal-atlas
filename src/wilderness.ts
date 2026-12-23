@@ -26,7 +26,7 @@ import type { XpMascotStage3D } from "./xp-mascots-3d";
 
 const DESK_RADIUS = 14.2;
 export const MILLENNIUM_SCENE_GLB_URL =
-  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004crt2";
+  "/assets/wilderness/millennium_dreamcore_scene.glb?v=2004crt3";
 export const MONITOR_SCREEN_W = 0.60;
 export const MONITOR_SCREEN_H = 0.479;
 export const MONITOR_SCREEN_Y = 0.4554;
@@ -2030,6 +2030,7 @@ export class WildernessStage {
   private chairSeatObj: THREE.Object3D | null = null;
   private clockSecondHand: THREE.Object3D | null = null;
   private clockMinuteHand: THREE.Object3D | null = null;
+  private lampBulbMat: THREE.MeshStandardMaterial | null = null;
 
   // Live 1:1 Physical-to-3D 2004 Optical Wheel Mouse & Dynamic Braided Cord Linkage
   private mouseRootObj: THREE.Object3D | null = null;
@@ -2233,8 +2234,8 @@ export class WildernessStage {
     this.fillDirLight.position.set(4.5, 4.2, 5.2);
     this.scene.add(this.fillDirLight);
 
-    this.deskLampLight = new THREE.PointLight(0xffb25e, 0.75, 5.5, 1.6);
-    this.deskLampLight.position.set(0.58, 0.42, -0.18);
+    this.deskLampLight = new THREE.PointLight(0xffb25e, 0.04, 5.5, 1.6);
+    this.deskLampLight.position.set(0.63, 0.44, -0.43);
     this.scene.add(this.deskLampLight);
 
     this.screenBounceLight = new THREE.PointLight(0x80c2ff, 0.48, 3.2, 1.8);
@@ -3251,6 +3252,10 @@ export class WildernessStage {
                       } else {
                         if (mLow.includes("mouseopticalcrimson")) {
                           this.mouseOpticalMat = sm;
+                        } else if (mLow.includes("desk_lamp_arm_01_light")) {
+                          this.lampBulbMat = sm;
+                          sm.emissive.setHex(0xffbe6b);
+                          sm.emissiveIntensity = 0.04;
                         }
                         sm.envMapIntensity = 0.94;
                         if (sm.map) sm.map.anisotropy = 8;
@@ -4093,10 +4098,17 @@ export class WildernessStage {
     this.hemiLight.intensity = THREE.MathUtils.lerp(1.85, 0.52, this.nightBlend);
     this.fillDirLight.intensity = THREE.MathUtils.lerp(1.35, 0.28, this.nightBlend);
     this.deskLampLight.intensity = THREE.MathUtils.lerp(
-      0.65,
-      3.25,
+      0.04,
+      3.35,
       this.nightBlend,
     );
+    if (this.lampBulbMat) {
+      this.lampBulbMat.emissiveIntensity = THREE.MathUtils.lerp(
+        0.04,
+        2.85,
+        this.nightBlend,
+      );
+    }
     this.screenBounceLight.intensity = this.monitorPowerOn
       ? THREE.MathUtils.lerp(0.45, 0.95, this.nightBlend) + this.bloomPulse * 0.4
       : 0.02;

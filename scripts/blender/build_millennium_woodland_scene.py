@@ -1527,43 +1527,18 @@ for m in list(tea_meshes):
 
 if teapot_parts:
     tp_joined = join_static_prop_meshes(teapot_parts, "PBR_PorcelainTeapot")
-    place_grounded([tp_joined], target_x=0.77, target_y=0.05, surface_z=DESK_Z, target_dim=0.195, dim_axis="max", rot_deg=(0, 0, -34))
+    place_grounded([tp_joined], target_x=0.78, target_y=0.11, surface_z=DESK_Z, target_dim=0.195, dim_axis="max", rot_deg=(0, 0, -34))
 
 if saucer_obj and teacup_obj:
-    place_grounded([saucer_obj], target_x=0.74, target_y=-0.16, surface_z=DESK_Z, target_dim=0.135, dim_axis="x")
+    place_grounded([saucer_obj], target_x=0.74, target_y=-0.15, surface_z=DESK_Z, target_dim=0.135, dim_axis="x")
     _, _, _, _, _, saucer_top = world_aabb([saucer_obj])
-    place_grounded([teacup_obj], target_x=0.74, target_y=-0.16, surface_z=saucer_top - 0.004, target_dim=0.094, dim_axis="x", rot_deg=(0, 0, 28))
+    place_grounded([teacup_obj], target_x=0.74, target_y=-0.15, surface_z=saucer_top - 0.004, target_dim=0.094, dim_axis="x", rot_deg=(0, 0, 28))
     _, _, _, _, _, cup_top = world_aabb([teacup_obj])
     join_static_prop_meshes([saucer_obj, teacup_obj], "PBR_PorcelainTeacupAndSaucer")
     mat_black_tea = make_gltf_pbr_mat("PBR_DarkEspresso", base_rgba=(0.14, 0.055, 0.018, 1.0), roughness=0.05, metallic=0.0)
-    add_cyl("PBR_TeaLiquid", 0.033, 0.003, (0.74, -0.16, cup_top - 0.010), mat_black_tea, segs=28, bevel_width=0.0)
+    add_cyl("PBR_TeaLiquid", 0.033, 0.003, (0.74, -0.15, cup_top - 0.010), mat_black_tea, segs=28, bevel_width=0.0)
 
-# 2. Photoscanned Vintage Brass Storm Hurricane Lantern (`Lantern_01`) on Right-Rear Desk Corner!
-lan_obj = import_gltf_assembled(os.path.join(ph_root, r"Lantern_01\Lantern_01_1k.gltf"), target_total_faces=4200)
-if lan_obj:
-    downscale_material_textures({ms.material for ms in lan_obj.material_slots if ms.material}, max_diff=512, max_aux=256)
-    for ms in lan_obj.material_slots:
-        if not ms.material:
-            continue
-        if "glass" in ms.material.name.lower():
-            ms.material = make_gltf_pbr_mat(
-                "PBR_LanternWarmAmberGlass",
-                base_rgba=(0.96, 0.76, 0.38, 1.0),
-                roughness=0.22,
-                metallic=0.04,
-                emission_rgba=(1.0, 0.66, 0.24, 1.0),
-                emission_str=0.62,
-            )
-        elif ms.material.node_tree:
-            for nd_l in ms.material.node_tree.nodes:
-                if nd_l.type == "BSDF_PRINCIPLED":
-                    for t_in in ("Transmission Weight", "Transmission"):
-                        if t_in in nd_l.inputs:
-                            for lk in list(nd_l.inputs[t_in].links):
-                                ms.material.node_tree.links.remove(lk)
-                            nd_l.inputs[t_in].default_value = 0.0
-    place_grounded([lan_obj], target_x=0.84, target_y=0.29, surface_z=DESK_Z, target_dim=0.285, dim_axis="z", rot_deg=(0, 0, -28))
-    lan_obj.name = "PBR_StormLantern"
+# (Removed second kerosene storm lantern `PBR_StormLantern` so only ONE grounded rear-edge-clamped study lamp sits on the desk!)
 
 # 3. Photoscanned Brushed-Tin Pen Cup & Pens (`stationery_supplies`) tucked neatly beside Right Monitor Bezel!
 before_st = set(bpy.data.objects)
@@ -1974,10 +1949,47 @@ if os.path.exists(multimeter_path):
     if mm_joined:
         place_grounded([mm_joined], target_x=-1.29, target_y=0.27, surface_z=DESK_Z, target_dim=0.215, dim_axis="max", rot_deg=(0, 0, -24))
 
+# Single Physically Rear-Edge-Clamped Vintage Forest-Sage Banker's Architect Study Lamp (`PH_DeskLamp_Arm`)!
+# Native `Z_bl == 0.0` is the exact C-clamp upper jaw contact plane (`Z_bl < 0` hangs under the 4.2cm oak tabletop overhang at `Y_bl = +0.532`)!
 lamp_meshes = import_gltf_meshes(os.path.join(ph_root, r"desk_lamp_arm_01\desk_lamp_arm_01_1k.gltf"), max_faces_per_mesh=2600)
-downscale_material_textures({ms.material for lm in lamp_meshes for ms in lm.material_slots if ms.material}, max_diff=512, max_aux=256)
-place_grounded(lamp_meshes, target_x=0.60, target_y=0.24, surface_z=DESK_Z, target_dim=0.52, dim_axis="z", rot_deg=(0, 0, -142))
-join_static_prop_meshes(lamp_meshes, "PH_DeskLamp_Arm")
+lamp_mats = {ms.material for lm in lamp_meshes for ms in lm.material_slots if ms.material}
+downscale_material_textures(lamp_mats, max_diff=512, max_aux=256)
+for lmat in lamp_mats:
+    if not lmat.node_tree:
+        continue
+    m_low_l = lmat.name.lower()
+    for nd_l in lmat.node_tree.nodes:
+        # Recolor neon traffic-cone orange enamel pixels (`R >> G, B`) into nostalgic vintage study forest-sage enamel (`#2E5646`)!
+        if nd_l.type == "TEX_IMAGE" and nd_l.image and "diff" in nd_l.image.name.lower():
+            im_l = nd_l.image
+            lw, lh = im_l.size[0], im_l.size[1]
+            l_arr = np.array(im_l.pixels[:], dtype=np.float32).reshape(lh, lw, 4)
+            r_c, g_c, b_c = l_arr[..., 0], l_arr[..., 1], l_arr[..., 2]
+            orange_mask = np.clip((r_c - np.maximum(g_c, b_c) * 1.15) / 0.22, 0.0, 1.0)
+            lum_l = 0.299 * r_c + 0.587 * g_c + 0.114 * b_c
+            sage_rgb = np.stack([lum_l * 0.42 + 0.02, lum_l * 0.74 + 0.04, lum_l * 0.60 + 0.03], axis=-1)
+            l_arr[..., :3] = l_arr[..., :3] * (1.0 - orange_mask[..., None]) + sage_rgb * orange_mask[..., None]
+            nd_l.image = save_np_image("pbr_desklamp_vintage_sage_512", l_arr, non_color=False)
+        elif nd_l.type == "BSDF_PRINCIPLED" and "light" in m_low_l:
+            # Bulb stays naturally unlit in broad daylight (Three.js illuminates it warmly in Night Mode!)
+            if "Emission Color" in nd_l.inputs:
+                nd_l.inputs["Emission Color"].default_value = (1.0, 0.82, 0.48, 1.0)
+            if "Emission Strength" in nd_l.inputs:
+                nd_l.inputs["Emission Strength"].default_value = 0.05
+
+lamp_joined = join_static_prop_meshes(lamp_meshes, "PH_DeskLamp_Arm")
+if lamp_joined:
+    sc_lamp = 0.64
+    lamp_joined.scale = (sc_lamp, sc_lamp, sc_lamp)
+    lamp_joined.rotation_mode = "XYZ"
+    # +156 deg orients C-clamp spine behind the rear tabletop edge (`Y_bl = +0.532`) biting forward (`-Y_bl`),
+    # while the articulated spring arm & vintage sage shade arch forward-left over the right study area!
+    lamp_joined.rotation_euler = (0.0, 0.0, radians(156.0))
+    lamp_joined.location = (0.68, 0.526, DESK_Z)
+    bpy.ops.object.select_all(action="DESELECT")
+    lamp_joined.select_set(True)
+    bpy.context.view_layer.objects.active = lamp_joined
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 
 clock_meshes = import_gltf_meshes(os.path.join(ph_root, r"alarm_clock_01\alarm_clock_01_1k.gltf"), max_faces_per_mesh=2200)
 downscale_material_textures({ms.material for cm in clock_meshes for ms in cm.material_slots if ms.material}, max_diff=512, max_aux=256)

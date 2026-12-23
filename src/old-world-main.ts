@@ -490,8 +490,10 @@ const GOUACHE_FRAG = /* glsl */ `
     float outAlpha = 1.0;
 
     #if KIND_ID == 0
-      // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar (2048x2048 Crisp Legends!)
-      float inkMask = 1.0 - smoothstep(0.53, 0.71, dot(texSample.rgb, vec3(0.3333)));
+      // KIND 0: Sculpted Pillow-Beveled Vintage PBT Keycaps & Hand-Painted Gouache Spacebar (4096x2048 SDF-AA Razor Legends!)
+      float legLuma = texSample.g;
+      float legAa = clamp(fwidth(legLuma) * 0.76, 0.014, 0.16);
+      float inkMask = 1.0 - smoothstep(0.58 - legAa, 0.58 + legAa, legLuma);
 
       float macroWash = fbmWarped2(vWorldPos.xz * 13.5 + vec2(2.4, -1.7));
       float washCloud = fbmWarped2(vWorldPos.xz * 34.0 + vec2(vWorldPos.y * 18.0, 3.1));
@@ -532,8 +534,8 @@ const GOUACHE_FRAG = /* glsl */ `
         capBody = mix(capBody, subOlive, 0.78);
       }
 
-      vec3 legendInk = mix(vec3(0.15, 0.22, 0.21), vec3(0.21, 0.22, 0.16), directSunPatch);
-      col = mix(capBody, legendInk, inkMask * (0.84 + 0.10 * paperMicro));
+      vec3 legendInk = mix(vec3(0.088, 0.148, 0.144), vec3(0.135, 0.142, 0.098), directSunPatch);
+      col = mix(capBody, legendInk, inkMask * (0.91 + 0.06 * paperMicro));
       col *= mix(0.35, 1.0, ao);
     #elif KIND_ID == 1
       // KIND 1: Weathered Porous Lichen-Stone Keyboard Chassis & Recessed Switch Plate (@lifelikeone mossy monolith texture!)
@@ -658,7 +660,7 @@ const GOUACHE_FRAG = /* glsl */ `
         }
       } else {
         vec3 baseAlb = texSample.rgb;
-        baseAlb = mix(baseAlb, sqrt(max(baseAlb, vec3(0.0))) * vec3(0.91, 0.94, 0.97), 0.26);
+        baseAlb = mix(baseAlb, sqrt(max(baseAlb, vec3(0.0))) * vec3(0.91, 0.94, 0.97), 0.14);
         float clothWash = fbm3(vWorldPos * 46.0);
         baseAlb *= 0.92 + 0.12 * clothWash;
 
@@ -794,6 +796,7 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   uniform float uNear;
   uniform float uFar;
   uniform float uBitePulse;
+  uniform vec2 uUnderwaterTexel;
   uniform vec2 uToeL;
   uniform vec2 uToeR;
   uniform vec2 uBobber;
@@ -927,7 +930,7 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     float waterDepth = max(0.0, (underViewZ - vWaterViewZ) * 0.62);
 
     // True Optically Refracted Underwater Gouache Ink Contours (@lifelikeone sunken keycap outlines rippling beneath waves!)
-    vec2 uPx = vec2(0.00095, 0.00145);
+    vec2 uPx = uUnderwaterTexel * 1.15;
     float udTL = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2(-1.0,  1.0), vec2(0.002), vec2(0.998))).x);
     float udTR = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2( 1.0,  1.0), vec2(0.002), vec2(0.998))).x);
     float udBL = linearizeDepth(texture2D(tUnderwaterDepth, clamp(finalUv + uPx * vec2(-1.0, -1.0), vec2(0.002), vec2(0.998))).x);
@@ -1070,43 +1073,43 @@ const COMPOSITE_FRAG = /* glsl */ `
     float anyDryNeighbor = max(dryC, max(max(dryTL, dryTR), max(dryBL, dryBR)));
 
     // 5-Tap Contrast-Adaptive Gouache Micro-Detail Sharpening (restores crisp hair strands, keycap legends, apron lace & koi scales!)
-    vec3 shN = texture2D(tScene, clamp(uv + vec2(0.0, px.y * 0.92), vec2(0.001), vec2(0.999))).rgb;
-    vec3 shS = texture2D(tScene, clamp(uv - vec2(0.0, px.y * 0.92), vec2(0.001), vec2(0.999))).rgb;
-    vec3 shE = texture2D(tScene, clamp(uv + vec2(px.x * 0.92, 0.0), vec2(0.001), vec2(0.999))).rgb;
-    vec3 shW = texture2D(tScene, clamp(uv - vec2(px.x * 0.92, 0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shN = texture2D(tScene, clamp(uv + vec2(0.0, px.y * 0.88), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shS = texture2D(tScene, clamp(uv - vec2(0.0, px.y * 0.88), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shE = texture2D(tScene, clamp(uv + vec2(px.x * 0.88, 0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 shW = texture2D(tScene, clamp(uv - vec2(px.x * 0.88, 0.0), vec2(0.001), vec2(0.999))).rgb;
     vec3 detailBoost = col - 0.25 * (shN + shS + shE + shW);
-    col = clamp(col + clamp(detailBoost * mix(0.20, 0.34, dryC), vec3(-0.065), vec3(0.065)), 0.0, 1.0);
+    col = clamp(col + clamp(detailBoost * mix(0.32, 0.48, dryC), vec3(-0.082), vec3(0.082)), 0.0, 1.0);
 
     // 4-Tap Roberts-Cross on True G-Buffer Surface Normals + Relative Eye-Depth Discontinuity!
-    vec4 naTL = texture2D(tNormalAo, uv + px * vec2(-0.85,  0.85));
-    vec4 naTR = texture2D(tNormalAo, uv + px * vec2( 0.85,  0.85));
-    vec4 naBL = texture2D(tNormalAo, uv + px * vec2(-0.85, -0.85));
-    vec4 naBR = texture2D(tNormalAo, uv + px * vec2( 0.85, -0.85));
+    vec4 naTL = texture2D(tNormalAo, uv + px * vec2(-0.75,  0.75));
+    vec4 naTR = texture2D(tNormalAo, uv + px * vec2( 0.75,  0.75));
+    vec4 naBL = texture2D(tNormalAo, uv + px * vec2(-0.75, -0.75));
+    vec4 naBR = texture2D(tNormalAo, uv + px * vec2( 0.75, -0.75));
 
     float normEdge = length(naTR.rgb - naBL.rgb) + length(naTL.rgb - naBR.rgb);
 
     float dC  = linearDepth(texture2D(tDepth, uv).x);
-    float dTL = linearDepth(texture2D(tDepth, uv + px * vec2(-1.0,  1.0)).x);
-    float dTR = linearDepth(texture2D(tDepth, uv + px * vec2( 1.0,  1.0)).x);
-    float dBL = linearDepth(texture2D(tDepth, uv + px * vec2(-1.0, -1.0)).x);
-    float dBR = linearDepth(texture2D(tDepth, uv + px * vec2( 1.0, -1.0)).x);
+    float dTL = linearDepth(texture2D(tDepth, uv + px * vec2(-0.88,  0.88)).x);
+    float dTR = linearDepth(texture2D(tDepth, uv + px * vec2( 0.88,  0.88)).x);
+    float dBL = linearDepth(texture2D(tDepth, uv + px * vec2(-0.88, -0.88)).x);
+    float dBR = linearDepth(texture2D(tDepth, uv + px * vec2( 0.88, -0.88)).x);
     float depthEdge = (abs(dTR - dBL) + abs(dTL - dBR)) / max(0.25, dC);
 
-    float nibMod = 0.72 + 0.48 * paperTooth;
+    float nibMod = 0.74 + 0.44 * paperTooth;
 
     // Delicate colored-pencil / gouache pigment contours tinted by local material hue (NEVER harsh uniform black cartoon ink!)
-    float creaseInk = smoothstep(0.28, 0.74, normEdge * nibMod) * 0.36 * dryC;
-    float silhInk   = smoothstep(0.0055, 0.0195, depthEdge * nibMod) * 0.60 * anyDryNeighbor;
+    float creaseInk = smoothstep(0.30, 0.68, normEdge * nibMod) * 0.36 * dryC;
+    float silhInk   = smoothstep(0.0056, 0.0175, depthEdge * nibMod) * 0.62 * anyDryNeighbor;
     float inkAmt    = max(creaseInk, silhInk);
 
     vec3 localPigment = col * col * vec3(0.38, 0.41, 0.34);
     vec3 inkCol = mix(localPigment, vec3(0.135, 0.168, 0.138), 0.34);
     col = mix(col, inkCol, clamp(inkAmt, 0.0, 0.74));
 
-    // High-Threshold Specular Sunlight Glint Halation (zero muddy midtone fog over keycaps or character face!)
+    // Ultra-High-Threshold Specular Water-Glint Halation ONLY (>0.975 — zero milky bloom haze over sunlit keycaps or apron!)
     vec3 glowAcc = vec3(0.0);
-    vec2 bR1 = px * 4.2;
-    vec2 bR2 = px * 9.5;
+    vec2 bR1 = px * 3.6;
+    vec2 bR2 = px * 7.8;
     vec3 s0 = texture2D(tScene, clamp(uv + vec2( bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s1 = texture2D(tScene, clamp(uv + vec2(-bR1.x,  bR1.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s2 = texture2D(tScene, clamp(uv + vec2( bR1.x, -bR1.y), vec2(0.002), vec2(0.998))).rgb;
@@ -1115,11 +1118,11 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 s5 = texture2D(tScene, clamp(uv + vec2(-bR2.x,  0.0),   vec2(0.002), vec2(0.998))).rgb;
     vec3 s6 = texture2D(tScene, clamp(uv + vec2( 0.0,    bR2.y), vec2(0.002), vec2(0.998))).rgb;
     vec3 s7 = texture2D(tScene, clamp(uv + vec2( 0.0,   -bR2.y), vec2(0.002), vec2(0.998))).rgb;
-    glowAcc += max(vec3(0.0), s0 - vec3(0.86)) + max(vec3(0.0), s1 - vec3(0.86))
-             + max(vec3(0.0), s2 - vec3(0.86)) + max(vec3(0.0), s3 - vec3(0.86));
-    glowAcc += (max(vec3(0.0), s4 - vec3(0.88)) + max(vec3(0.0), s5 - vec3(0.88))
-             +  max(vec3(0.0), s6 - vec3(0.88)) + max(vec3(0.0), s7 - vec3(0.88))) * 0.55;
-    col += (glowAcc / 6.2) * vec3(0.16, 0.14, 0.08);
+    glowAcc += max(vec3(0.0), s0 - vec3(0.975)) + max(vec3(0.0), s1 - vec3(0.975))
+             + max(vec3(0.0), s2 - vec3(0.975)) + max(vec3(0.0), s3 - vec3(0.975));
+    glowAcc += (max(vec3(0.0), s4 - vec3(0.985)) + max(vec3(0.0), s5 - vec3(0.985))
+             +  max(vec3(0.0), s6 - vec3(0.985)) + max(vec3(0.0), s7 - vec3(0.985))) * 0.50;
+    col += (glowAcc / 6.0) * vec3(0.075, 0.065, 0.038);
 
     // Subtle cold-press watercolor cotton paper tooth + Ghibli warm-sun / cool-forest split toning (clean HD clarity!)
     float lumaOut = dot(col, vec3(0.299, 0.587, 0.114));
@@ -1925,12 +1928,18 @@ class OldWorldIllustrationApp {
     });
 
     const maxSamples = Math.min(2, this.renderer.capabilities.maxSamples || 0);
+    const normalDepthTex = new THREE.DepthTexture(16, 16);
+    normalDepthTex.type = THREE.FloatType;
+    normalDepthTex.minFilter = THREE.NearestFilter;
+    normalDepthTex.magFilter = THREE.NearestFilter;
+
     this.normalAoTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       samples: 0,
       depthBuffer: true,
+      depthTexture: normalDepthTex,
     });
 
     this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
@@ -1947,7 +1956,7 @@ class OldWorldIllustrationApp {
       uniforms: {
         tScene: { value: this.sceneTarget.texture },
         tNormalAo: { value: this.normalAoTarget.texture },
-        tDepth: { value: this.underwaterTarget.depthTexture },
+        tDepth: { value: this.normalAoTarget.depthTexture },
         tNoiseLut: { value: this.noiseLutTex },
         uResolution: { value: new THREE.Vector2(1280, 720) },
         uNear: { value: this.camera.near },
@@ -2167,6 +2176,7 @@ class OldWorldIllustrationApp {
         uNear: { value: this.camera.near },
         uFar: { value: this.camera.far },
         uBitePulse: { value: 0 },
+        uUnderwaterTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
         uToeL: { value: new THREE.Vector2(-0.214, 0.242) },
         uToeR: { value: new THREE.Vector2(-0.228, 0.246) },
         uBobber: { value: new THREE.Vector2(-0.112, 0.362) },
@@ -2180,9 +2190,9 @@ class OldWorldIllustrationApp {
   }
 
   private _paintVintageKeycapAtlas(keyList: { def: KeyDef; cellIdx: number }[]): THREE.CanvasTexture {
-    // Crisp 2048x2048 High-DPI dye-sub keycap legend atlas with 16x anisotropic filtering!
+    // Power-of-two 4096x2048 High-DPI SDF-friendly dye-sub keycap legend mask with 16x anisotropic filtering!
     const canvas = document.createElement("canvas");
-    canvas.width = 2048;
+    canvas.width = 4096;
     canvas.height = 2048;
     const ctx = canvas.getContext("2d")!;
 
@@ -2191,33 +2201,9 @@ class OldWorldIllustrationApp {
     const cw = canvas.width / COLS;
     const ch = canvas.height / ROWS;
 
-    ctx.fillStyle = "#f7f3e8";
+    // Pure white 1.0 un-inked background so GOUACHE_FRAG KIND 0 receives a noise-free SDF glyph field
+    ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    const tile = document.createElement("canvas");
-    tile.width = 128;
-    tile.height = 128;
-    const tctx = tile.getContext("2d")!;
-    const imgData = tctx.createImageData(128, 128);
-    const d = imgData.data;
-    let seed = 918273;
-    for (let i = 0; i < d.length; i += 4) {
-      seed = (seed * 16807) % 2147483647;
-      const r = (seed - 1) / 2147483646;
-      if (r < 0.08) {
-        const light = r < 0.04;
-        d[i] = light ? 255 : 110;
-        d[i + 1] = light ? 252 : 104;
-        d[i + 2] = light ? 240 : 78;
-        d[i + 3] = 8;
-      }
-    }
-    tctx.putImageData(imgData, 0, 0);
-    const pat = ctx.createPattern(tile, "repeat");
-    if (pat) {
-      ctx.fillStyle = pat;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
 
     for (const item of keyList) {
       const k = item.def;
@@ -2226,50 +2212,39 @@ class OldWorldIllustrationApp {
       const x0 = col * cw;
       const y0 = row * ch;
 
-      const grad = ctx.createRadialGradient(
-        x0 + cw * 0.48,
-        y0 + ch * 0.50,
-        cw * 0.08,
-        x0 + cw * 0.50,
-        y0 + ch * 0.50,
-        cw * 0.52,
-      );
-      grad.addColorStop(0, "rgba(232,226,208,0.22)");
-      grad.addColorStop(1, "rgba(255,253,246,0.16)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(x0 + 6, y0 + 6, cw - 12, ch - 12);
-
-      ctx.fillStyle = "#f4efe2";
-      ctx.fillRect(x0 + cw * 0.80, y0 + ch * 0.80, cw * 0.20, ch * 0.20);
-
       ctx.save();
-      ctx.fillStyle = "#22271e";
+      ctx.fillStyle = "#000000";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      ctx.shadowBlur = 2.4;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      const aspectComp = 1.0 / Math.max(1.0, k.u * 0.88);
-      ctx.translate(x0 + 26, y0 + 24);
+      // Each cell is 341.33 x 256 px (4:3), so scale X by (cw / ch) / max(1, u) for true 1:1 undistorted glyphs!
+      const aspectComp = (cw / ch) / Math.max(1.0, k.u * 0.92);
+      ctx.translate(x0 + 44, y0 + 25);
       ctx.scale(aspectComp, 1.0);
 
       if (k.topLabel) {
-        ctx.font = `600 32px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.font = `700 35px "Segoe UI Variable Display", "Inter", sans-serif`;
         ctx.fillText(k.topLabel, 2, 0);
-        ctx.font = `600 38px "Segoe UI Variable Display", "Inter", sans-serif`;
-        ctx.fillText(k.mainLabel, 2, 42);
+        ctx.font = `700 42px "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.fillText(k.mainLabel, 2, 44);
       } else if (k.mainLabel) {
         const isWord = k.mainLabel.length >= 3;
-        ctx.font = `${isWord ? "600 34px" : "600 54px"} "Segoe UI Variable Display", "Inter", sans-serif`;
+        ctx.font = `${isWord ? "700 38px" : "700 58px"} "Segoe UI Variable Display", "Inter", sans-serif`;
         ctx.fillText(k.mainLabel, 2, isWord ? 10 : 4);
       }
       ctx.restore();
 
       if (k.code === "KeyF" || k.code === "KeyJ") {
-        ctx.fillStyle = "rgba(34,39,30,0.56)";
-        ctx.fillRect(x0 + cw * 0.32, y0 + ch * 0.72, cw * 0.32, 5.0);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        ctx.fillRect(x0 + cw * 0.31, y0 + ch * 0.73, cw * 0.34, 6.5);
       }
     }
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     return tex;
   }
@@ -3670,23 +3645,29 @@ class OldWorldIllustrationApp {
     const rect = this.frameEl.getBoundingClientRect();
     const w = Math.max(16, Math.round(rect.width));
     const h = Math.max(16, Math.round(rect.height));
-    const rawDpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
-    // Cap multi-pass FBO budget at 1.75M pixels (~1760x990) with zero forced supersampling so 2K/4K displays stay silky-smooth!
-    const MAX_FBO_PIXELS = 1_750_000;
-    const budgetScale = Math.sqrt(MAX_FBO_PIXELS / Math.max(1, w * h));
-    const dpr = Math.max(0.85, Math.min(rawDpr, budgetScale));
+    const rawDpr = Math.min(2.0, Math.max(1, window.devicePixelRatio || 1));
+    // Render primary sceneTarget + normalAoTarget at true native HiDPI (up to 6.2M px / 2.0x DPR) now that
+    // tNoiseLut cuts fragment ALU by >90%, while keeping refractive underwaterTarget at 0.68x for cool 60fps!
+    const MAX_SCENE_PIXELS = 6_200_000;
+    const budgetScale = Math.sqrt(MAX_SCENE_PIXELS / Math.max(1, w * h));
+    const dpr = Math.max(1.0, Math.min(rawDpr, budgetScale));
     const pw = Math.max(16, Math.round(w * dpr));
     const ph = Math.max(16, Math.round(h * dpr));
+    const uw = Math.max(16, Math.round(pw * 0.68));
+    const uh = Math.max(16, Math.round(ph * 0.68));
 
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
-    this.underwaterTarget.setSize(pw, ph);
+    this.underwaterTarget.setSize(uw, uh);
     this.normalAoTarget.setSize(pw, ph);
     this.sceneTarget.setSize(pw, ph);
     this.compositeMat.uniforms.uResolution.value.set(pw, ph);
+    if (this.waterMat) {
+      this.waterMat.uniforms.uUnderwaterTexel.value.set(1 / uw, 1 / uh);
+    }
   }
 
   private _updateCamera(dt: number): void {
