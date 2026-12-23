@@ -120,45 +120,11 @@
             </div>
           </aside>
 
-          <!-- 0ms First-Paint Nocturnal Nixie Chamber Pre-Veil (Handed off at 0ms to Steins;Gate 8-Tube Divergence Meter) -->
-          <div class="ow-boot-loader" id="ow-boot-loader" role="status" aria-live="polite">
-            <div class="ow-boot-inner">
-              <div class="ow-boot-header">
-                <span class="ow-boot-sub">DIVERGENCE METER // FG-204</span>
-                <span class="ow-boot-metric">
-                  <span id="ow-boot-pct">06</span><span class="ow-boot-unit">%</span>
-                </span>
-              </div>
-              <div class="ow-boot-track" aria-hidden="true">
-                <div class="ow-boot-bar" id="ow-boot-bar" style="transform: scaleX(0.06)"></div>
-              </div>
-              <div class="ow-boot-meta">
-                <span class="ow-boot-stage" id="ow-boot-stage">ATTRACTOR FIELD α // 正在校准世界线变动率</span>
-                <span class="ow-boot-detail" id="ow-boot-detail">0.571024</span>
-              </div>
-            </div>
-          </div>
+          <!-- 0ms First-Paint Pure Pitch-Black Cinema Darkroom Pre-Veil (Zero Progress-Bar Chrome before Divergence Meter!) -->
+          <div class="ow-boot-loader" id="ow-boot-loader" aria-hidden="true"></div>
         </div>
       </main>
     </div>
-
-    <script>
-      // Immediate 0ms pre-module heartbeat so cross-border bundle download never looks frozen
-      (function () {
-        var bar = document.getElementById("ow-boot-bar");
-        var pctEl = document.getElementById("ow-boot-pct");
-        var p = 6;
-        window.__owBootTimer = setInterval(function () {
-          if (window.__owEngineBooted || p >= 26) {
-            clearInterval(window.__owBootTimer);
-            return;
-          }
-          p += p < 16 ? 2 : 1;
-          if (bar) bar.style.transform = "scaleX(" + (p / 100).toFixed(3) + ")";
-          if (pctEl) pctEl.textContent = p < 10 ? "0" + p : String(p);
-        }, 120);
-      })();
-    </script>
 
     <button
       type="button"

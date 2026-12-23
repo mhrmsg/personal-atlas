@@ -1063,6 +1063,9 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uFar;
   uniform float uTime;
   uniform float uDisplayMode; // 0=Final, 1=Clay AO, 2=Normals, 3=Stipple Blockout, 4=Animated Diagonal Wipe!
+  uniform float uSteinerAmount; // 0..1 Canonical Steins;Gate Reading Steiner radial warp & monochrome drain
+  uniform float uSteinerInvert; // 0..1 Sharp photographic B&W negative strobe
+  uniform float uSteinerStatic; // 0..1 Analog TV snow & horizontal CRT scanline tear
 
   varying vec2 vUv;
 
@@ -1209,6 +1212,16 @@ const COMPOSITE_FRAG = /* glsl */ `
 
   void main() {
     vec2 uv = vUv;
+    if (uSteinerAmount > 0.001) {
+      // Canonical Steins;Gate Reading Steiner optic-nerve barrel warp + horizontal CRT tracking tear!
+      vec2 dc = uv - vec2(0.5);
+      float r2 = dot(dc, dc);
+      float zoomPull = 1.0 - uSteinerAmount * (0.14 + 0.36 * r2);
+      float bandIdx = floor(uv.y * 68.0);
+      float bandRnd = hash21c(vec2(bandIdx, floor(uTime * 36.0)));
+      float tearShift = step(0.80, bandRnd) * (bandRnd - 0.89) * 0.24 * uSteinerStatic;
+      uv = clamp(vec2(0.5) + dc * zoomPull + vec2(tearShift, 0.0), vec2(0.002), vec2(0.998));
+    }
     vec2 px = 1.0 / max(uResolution, vec2(64.0));
 
     float paperTooth = vnoise2c(uv * uResolution * 0.16) * 0.6 + vnoise2c(uv * uResolution * 0.42) * 0.4;
@@ -1252,6 +1265,17 @@ const COMPOSITE_FRAG = /* glsl */ `
       float mask = 1.0 - smoothstep(wipePos - 0.014, wipePos + 0.014, diag);
       float wipeLine = exp(-pow((diag - wipePos) / 0.0045, 2.0)) * (curStage == nextStage ? 0.0 : 1.0);
       outCol = mix(cBefore, cAfter, mask) + vec3(0.96, 0.93, 0.78) * wipeLine * 0.55;
+    }
+
+    if (uSteinerAmount > 0.001) {
+      // Stark 35mm B&W monochrome contrast + sharp photographic negative strobe + fine 1px analog CRT snow!
+      float lumaS = dot(outCol, vec3(0.299, 0.587, 0.114));
+      float starkMono = smoothstep(0.11, 0.87, lumaS);
+      float negMono = mix(starkMono, 1.0 - starkMono, uSteinerInvert);
+      float snow = hash21c(floor(vUv * uResolution) + floor(uTime * 30.0) * 29.7);
+      float scan = 0.91 + 0.09 * sin(vUv.y * uResolution.y * 1.5);
+      vec3 steinerRgb = vec3(clamp(negMono * scan + (snow - 0.5) * 0.28 * uSteinerStatic, 0.0, 1.0));
+      outCol = mix(outCol, steinerRgb, clamp(uSteinerAmount * 1.2, 0.0, 1.0));
     }
 
     gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
@@ -1867,6 +1891,8 @@ class OldWorldIllustrationApp {
   private lastHudPrompt = "";
   private worldlineLoader: WorldlineDivergenceLoader;
   private worldlinePresetIdx = 0;
+  private steinerZoomDelta = 0;
+  private steinerTremor = 0;
 
   private koiActors: LivingKoiActor[] = [];
   private koiWakeUniforms: THREE.Vector4[] = [
@@ -1984,6 +2010,9 @@ class OldWorldIllustrationApp {
         uFar: { value: this.camera.far },
         uTime: { value: 0 },
         uDisplayMode: { value: 0 },
+        uSteinerAmount: { value: 0 },
+        uSteinerInvert: { value: 0 },
+        uSteinerStatic: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -2002,21 +2031,28 @@ class OldWorldIllustrationApp {
     quad.frustumCulled = false;
     this.postScene.add(quad);
 
-    // Hand off 0ms HTML pre-veil immediately to the 8-Tube IN-14 Nixie Worldline Divergence Meter!
+    // Hand off 0ms pitch-black cinema pre-veil immediately to the canonical Steins;Gate 8-Tube Divergence Meter!
     (window as unknown as { __owEngineBooted?: boolean }).__owEngineBooted = true;
     const preVeil = document.getElementById("ow-boot-loader");
     preVeil?.classList.add("is-ready");
 
+    // Initial entry breaks past the 1% Alpha barrier (`0.571024` -> `1.048596` Steins Gate worldline!)
     this.worldlineLoader = new WorldlineDivergenceLoader({
       host: document.body,
-      targetDivergence: "0.571024",
-      initialDivergence: "1.048596",
-      attractorLabel: "ATTRACTOR FIELD α // OLD WORLD STREAM",
-      statusText: "正在跨越世界线 · 载入溪水与旧机械键盘场景",
-      minSpinMs: 1460,
+      targetDivergence: "1.048596",
+      initialDivergence: "0.571024",
+      minSpinMs: 1380,
+      onSteinerFrame: (st) => {
+        this.compositeMat.uniforms.uSteinerAmount.value = st.active ? st.amount : 0;
+        this.compositeMat.uniforms.uSteinerInvert.value = st.active ? st.invert : 0;
+        this.compositeMat.uniforms.uSteinerStatic.value = st.active ? st.staticAmt : 0;
+        this.steinerZoomDelta = st.active ? st.zoomDelta : 0;
+        this.steinerTremor = st.active ? st.amount : 0;
+      },
       onComplete: () => {
         const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
         if (meta) meta.content = "#eef1ec";
+        this.bitePulse = Math.max(this.bitePulse, 0.72);
       },
     });
 
@@ -3625,26 +3661,10 @@ class OldWorldIllustrationApp {
     });
 
     const worldlinePresets: WorldlinePreset[] = [
-      {
-        divergence: "1.048596",
-        attractorCode: "STEINS GATE // WORLDLINE SHIFT",
-        statusZh: "跨越收束带至 1.048596% · 晴昼林间溪光重构",
-      },
-      {
-        divergence: "0.337187",
-        attractorCode: "ATTRACTOR FIELD α // RETROGRADE",
-        statusZh: "回溯世界线 0.337187% · 旧机械轴体时间残留",
-      },
-      {
-        divergence: "1.130205",
-        attractorCode: "ATTRACTOR FIELD β // DIVERGENCE",
-        statusZh: "跳变至 β 世界线 1.130205% · 沉水键帽观测同步",
-      },
-      {
-        divergence: "0.571024",
-        attractorCode: "ATTRACTOR FIELD α // OLD WORLD STREAM",
-        statusZh: "回归基准世界线 0.571024% · 溪畔青苔旧世界",
-      },
+      { divergence: "0.571024" },
+      { divergence: "0.337187" },
+      { divergence: "1.130205" },
+      { divergence: "1.048596" },
     ];
     const btnWorldline = document.getElementById("ow-btn-worldline") as HTMLButtonElement | null;
     btnWorldline?.addEventListener("click", () => {
@@ -3697,14 +3717,16 @@ class OldWorldIllustrationApp {
     this.userElevation = THREE.MathUtils.lerp(this.userElevation, this.targetElevation, ease);
     this.zoomFactor = THREE.MathUtils.lerp(this.zoomFactor, this.targetZoom, ease);
 
-    // Exact @lifelikeone Monumental Close-Up Telephoto Framing:
-    //   Crops ESC/TAB cleanly off left margin so CTRL, SHIFT, CAPS, Exposed Switches, Moss, DeepSeek娘 & Koi fill the frame!
-    const az = -27.5 * (Math.PI / 180) + this.userAzimuth;
-    const el = 38.5 * (Math.PI / 180) + this.userElevation;
+    // Exact @lifelikeone Monumental Close-Up Telephoto Framing (+ Reading Steiner camera vertigo pulse):
+    const tremorT = performance.now() * 0.045;
+    const tremorAz = this.steinerTremor > 0.01 ? Math.sin(tremorT * 1.9) * 0.014 * this.steinerTremor : 0;
+    const tremorEl = this.steinerTremor > 0.01 ? Math.cos(tremorT * 2.3) * 0.011 * this.steinerTremor : 0;
+    const az = -27.5 * (Math.PI / 180) + this.userAzimuth + tremorAz;
+    const el = 38.5 * (Math.PI / 180) + this.userElevation + tremorEl;
 
     const aspect = this.camera.aspect;
     const baseDist = aspect > 1.25 ? 1.54 : 1.64;
-    const dist = baseDist * this.zoomFactor;
+    const dist = baseDist * Math.max(0.62, this.zoomFactor + this.steinerZoomDelta);
 
     const lookX = -0.188;
     const lookY = -0.010;

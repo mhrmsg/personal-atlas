@@ -1,62 +1,30 @@
 /* ============================================================================
-   Steins;Gate Worldline Divergence Meter (IN-14 Nixie) & Reading Steiner Veil
-   Full-Viewport Nocturnal Vacuum-Tube Chamber + Observer Spacetime Snap
+   Steins;Gate Canonical Worldline Shift & Reading Steiner Cinema Cut
+   Pure Full-Viewport 35mm Anime Frame — Zero Web Progress-Bar / HUD Chrome
    ============================================================================ */
 
 .wl-overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  z-index: 95;
   overflow: hidden;
   user-select: none;
   pointer-events: auto;
-  font-family:
-    "Segoe UI Variable Display", "HarmonyOS Sans", "Inter", -apple-system,
-    BlinkMacSystemFont, "HarmonyOS Sans SC", "PingFang SC", "Noto Sans SC",
-    "Microsoft YaHei", sans-serif;
-  transition: opacity 0.22s ease;
+  background: transparent;
 }
 
 .wl-overlay[hidden] {
   display: none !important;
 }
 
-/* End-to-end nocturnal CRT / Future Gadget Lab darkroom chamber */
-.wl-chamber {
-  position: absolute;
-  inset: 0;
-  background-color: #080706;
-  background-image:
-    radial-gradient(ellipse 56% 42% at 50% 48%, rgba(255, 108, 22, 0.16) 0%, rgba(120, 36, 4, 0.05) 48%, rgba(8, 7, 6, 0) 78%),
-    radial-gradient(circle at 50% 50%, rgba(24, 18, 14, 0.85) 0%, #060505 100%);
-  transition: opacity 0.14s linear;
+.wl-overlay[data-phase="meter"] {
+  background-color: #020202;
+  cursor: pointer;
 }
 
-/* Subtle CRT horizontal phosphor scanlines & analog film vignette */
-.wl-chamber::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 196, 132, 0.025) 0px,
-      rgba(255, 196, 132, 0.025) 1px,
-      rgba(0, 0, 0, 0.18) 2px,
-      rgba(0, 0, 0, 0.18) 3px
-    );
-  opacity: 0.75;
-}
-
-/* During Reading Steiner phase, the dark chamber drops immediately so backdrop-filter inverts the live 3D world underneath! */
-.wl-overlay[data-phase="steiner"] .wl-chamber,
-.wl-overlay[data-phase="steiner"] .wl-stage {
-  opacity: 0;
+.wl-overlay[data-phase="steiner_in"],
+.wl-overlay[data-phase="steiner_out"] {
+  background: transparent;
   pointer-events: none;
 }
 
@@ -65,173 +33,8 @@
   pointer-events: none;
 }
 
-.wl-stage {
-  position: relative;
-  z-index: 2;
-  width: min(820px, 94vw);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 20px 16px;
-  transition:
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.14s linear;
-}
-
-.wl-top-meta {
-  width: min(680px, 90vw);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  color: rgba(244, 214, 178, 0.62);
-  font-variant-numeric: tabular-nums;
-}
-
-.wl-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.wl-pip {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ff7a1f;
-  box-shadow: 0 0 8px rgba(255, 122, 31, 0.85);
-}
-
-.wl-pct-wrap {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  font-family: "Cascadia Mono", "Fira Code", ui-monospace, monospace;
-  font-size: 12px;
-  color: rgba(255, 189, 122, 0.86);
-}
-
-.wl-meter-canvas {
+.wl-cinema-canvas {
   display: block;
-  width: min(740px, 92vw);
-  height: auto;
-  aspect-ratio: 740 / 250;
-  filter: drop-shadow(0 20px 44px rgba(0, 0, 0, 0.78));
-}
-
-.wl-bottom-meta {
-  width: min(680px, 90vw);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 168, 92, 0.16);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  color: rgba(244, 219, 190, 0.72);
-  font-variant-numeric: tabular-nums;
-}
-
-.wl-status-text {
-  color: rgba(255, 232, 204, 0.88);
-}
-
-.wl-skip-hint {
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  color: rgba(244, 214, 178, 0.46);
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.wl-skip-hint:hover {
-  color: #ffb067;
-}
-
-/* ============================================================================
-   Canonical Steins;Gate "Reading Steiner" Observer Spacetime Distortion Layer
-   Inverts & shears the live 3D WebGL scene right at worldline convergence!
-   ============================================================================ */
-.wl-steiner-fx {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.wl-overlay[data-phase="steiner"] .wl-steiner-fx {
-  opacity: 1;
-}
-
-.wl-steiner-invert {
-  position: absolute;
-  inset: 0;
-  backdrop-filter: invert(1) grayscale(1) contrast(2.15);
-  -webkit-backdrop-filter: invert(1) grayscale(1) contrast(2.15);
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 140, 48, 0.08) 45%,
-    rgba(0, 0, 0, 0.36) 100%
-  );
-  opacity: 0;
-}
-
-/* Horizontal spacetime shear bands */
-.wl-steiner-slices {
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      transparent 0%,
-      transparent 11%,
-      rgba(255, 255, 255, 0.24) 11.2%,
-      rgba(0, 0, 0, 0.32) 12.1%,
-      transparent 12.4%,
-      transparent 29%,
-      rgba(255, 170, 90, 0.20) 29.3%,
-      transparent 30.2%
-    );
-  mix-blend-mode: difference;
-  opacity: 0;
-}
-
-/* Expanding chromatic spacetime shockwave ring */
-.wl-steiner-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(56vmin, 480px);
-  height: min(56vmin, 480px);
-  transform: translate(-50%, -50%) scale(0.18);
-  border-radius: 50%;
-  border: 2px solid rgba(255, 214, 156, 0.88);
-  box-shadow:
-    0 0 0 4px rgba(84, 214, 255, 0.42),
-    inset 0 0 0 4px rgba(255, 82, 48, 0.45),
-    0 0 42px rgba(255, 154, 62, 0.65);
-  opacity: 0;
-}
-
-@media (max-width: 640px) {
-  .wl-top-meta,
-  .wl-bottom-meta {
-    font-size: 12px;
-    letter-spacing: 0.06em;
-  }
-  .wl-skip-hint {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wl-steiner-fx {
-    display: none !important;
-  }
+  width: 100%;
+  height: 100%;
 }

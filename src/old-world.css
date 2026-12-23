@@ -502,22 +502,24 @@ body[data-clean="true"] .ow-restore-clean:hover {
   }
 }
 
-/* 0ms Pre-Module Nocturnal Nixie Chamber Veil (Zero White Flash before 8-Tube Divergence Meter Mounts!) */
+body[data-steiner="true"] .ow-topbar,
+body[data-steiner="true"] .ow-fishing-hud,
+body[data-steiner="true"] .ow-restore-clean {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.05s linear !important;
+}
+
+/* 0ms Pre-Module Pure Pitch-Black Cinema Darkroom Veil (Zero Progress Bar Flash before Steins;Gate Cut!) */
 .ow-boot-loader {
   position: fixed;
   inset: 0;
-  z-index: 75;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-  background-color: #080706;
-  background-image:
-    radial-gradient(ellipse 56% 42% at 50% 48%, rgba(255, 108, 22, 0.14) 0%, rgba(8, 7, 6, 0) 76%);
-  color: rgba(244, 219, 190, 0.85);
+  z-index: 85;
+  background-color: #020202;
+  pointer-events: auto;
   transition:
-    opacity 0.25s ease,
-    visibility 0.25s linear;
+    opacity 0.16s linear,
+    visibility 0.16s linear;
 }
 
 .ow-boot-loader.is-ready {
@@ -526,88 +528,11 @@ body[data-clean="true"] .ow-restore-clean:hover {
   pointer-events: none;
 }
 
-.ow-boot-inner {
-  width: min(380px, 86vw);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ow-boot-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.ow-boot-sub {
-  font-family: "Cascadia Mono", "Fira Code", ui-monospace, monospace;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  color: #ff8c38;
-}
-
-.ow-boot-metric {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-#ow-boot-pct {
-  font-size: 28px;
-  font-weight: 200;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: #ffd8ad;
-}
-
-.ow-boot-unit {
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  color: #ff8c38;
-}
-
-.ow-boot-track {
-  position: relative;
-  width: 100%;
-  height: 1px;
-  background: rgba(255, 168, 92, 0.18);
-  overflow: hidden;
-}
-
-.ow-boot-bar {
-  width: 100%;
-  height: 100%;
-  background: #ff7b1c;
-  transform-origin: left center;
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ow-boot-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  color: rgba(244, 214, 178, 0.62);
-  font-variant-numeric: tabular-nums;
-}
-
-.ow-boot-stage {
-  color: rgba(255, 232, 204, 0.86);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ow-stage-wrap,
   .ow-canvas-frame,
   .ow-topbar,
-  .ow-boot-loader,
-  .ow-boot-bar {
+  .ow-boot-loader {
     transition: none;
   }
 }
