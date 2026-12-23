@@ -119,10 +119,10 @@ export class PigmentParticles {
           vec4 particle=texture2D(uPosition,aUv);
           vLife=particle.w;vColor=color;vSeed=aSeed;
           vec4 mv=modelViewMatrix*vec4(particle.xyz,1.);
-          vDepth=-mv.z/260.;
+          vDepth=-mv.z/240.;
           gl_Position=projectionMatrix*mv;
-          float pulse=.76+.32*sin(uTime*1.7+aSeed*18.8);
-          gl_PointSize=clamp((102.*pulse)*uPixelRatio/max(-mv.z,1.),1.8,7.2);
+          float pulse=.72+.35*sin(uTime*1.9+aSeed*18.8);
+          gl_PointSize=clamp((88.*pulse)*uPixelRatio/max(-mv.z,1.),1.5,6.5);
         }`,
       fragmentShader: `varying vec3 vColor;varying float vLife;varying float vDepth;varying float vSeed;
         uniform float uOpacity;uniform float uTwilight;
@@ -133,13 +133,12 @@ export class PigmentParticles {
           if(d>.5)discard;
           float terrain=texture2D(tDepth,gl_FragCoord.xy/uResolution).b;
           if(vDepth>terrain+.002)discard;
-          float depthFade=1.-smoothstep(.18,.52,vDepth);
-          float fadeIn=smoothstep(0.,.22,vLife)*smoothstep(1.,.72,vLife);
-          float glow=pow(1.-smoothstep(.0,.5,d),1.65);
-          float alpha=glow*.52*uOpacity*fadeIn*depthFade;
-          vec3 dayPigment=mix(vec3(.68,.46,.28),vec3(.38,.52,.42),step(.52,vSeed));
+          float depthFade=1.-smoothstep(.43,.54,vDepth);
+          float fadeIn=smoothstep(0.,.2,vLife)*smoothstep(1.,.75,vLife);
+          float glow=pow(1.-smoothstep(.0,.5,d),1.8);
+          float alpha=glow*.55*uOpacity*fadeIn*depthFade;
           vec3 duskTint=mix(vec3(1.,.76,.38),vec3(.96,.62,.32),vSeed);
-          vec3 finalColor=mix(mix(vColor,dayPigment,.45),duskTint,uTwilight*.92);
+          vec3 finalColor=mix(vColor,duskTint,uTwilight*.9);
           gl_FragColor=vec4(finalColor,alpha);
           #include <colorspace_fragment>
         }`,

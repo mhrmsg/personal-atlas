@@ -111,43 +111,8 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
     box([x + dx * 0.8, 3.66, z + dz * 0.8], [0.28, 0.09, 0.4], warm, yaw);
   }
 
-  // Broad parchment base + Chartogne-Taillet rolling 15th-century cartographic horizon hills
+  // Broad parchment base + peripheral topographic framing blocks
   box([0, -0.14, 0], [188, 0.24, 172], 0);
-  const horizonGeo = new THREE.PlaneGeometry(332, 312, 104, 96);
-  horizonGeo.rotateX(-Math.PI / 2);
-  const hPos = horizonGeo.attributes.position;
-  function evalHorizonElevation(hx: number, hz: number): number {
-    const nx = Math.abs(hx) / 84;
-    const nz = Math.abs(hz) / 74;
-    const edge = Math.max(nx, nz);
-    if (edge <= 1.0) return -0.045;
-    const t = Math.min(1, (edge - 1.0) / 0.68);
-    const ramp = t * t * (3 - 2 * t);
-    const ridge1 =
-      Math.sin(hx * 0.042 + 0.65) * Math.cos(hz * 0.048 - 0.35) * 0.5 + 0.5;
-    const ridge2 =
-      Math.sin(hx * 0.076 - hz * 0.058 + 1.9) * 0.5 + 0.5;
-    const ridge3 =
-      Math.cos(hx * 0.026 + hz * 0.031 - 1.1) * 0.5 + 0.5;
-    // Saint-Thierry-style rolling Champagne massif framing the northern & western horizon behind MHR
-    const northWestArc =
-      hz < -48 || hx < -56 ? 1.48 : hz > 55 && hx > 35 ? 0.45 : 0.92;
-    const outerFade = 1 - Math.max(0, (edge - 1.62) / 0.36);
-    const rawH =
-      (4.2 + ridge1 * 10.6 + ridge2 * 5.2 + ridge3 * 3.4) *
-      ramp *
-      northWestArc *
-      Math.max(0.18, outerFade);
-    return -0.045 + rawH;
-  }
-  for (let vi = 0; vi < hPos.count; vi++) {
-    const hx = hPos.getX(vi);
-    const hz = hPos.getZ(vi);
-    hPos.setY(vi, evalHorizonElevation(hx, hz));
-  }
-  horizonGeo.computeVertexNormals();
-  const horizonMesh = new THREE.Mesh(horizonGeo, materials[0]);
-  root.add(horizonMesh);
 
   for (const x of avenues) box([x, 0.025, 0], [5.4, 0.05, 148], asphalt);
   for (const z of streets) box([0, 0.026, z], [164, 0.05, 5.4], asphalt);
@@ -300,7 +265,7 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
       const y = 1.05 + (f * (h - 0.7)) / floors;
       if (curtain) {
         box([x, y + 0.54, z], [w + 0.05, 0.085, d + 0.05], paper);
-        if ((f + Math.floor(Math.abs(x + z))) % 6 === 0) {
+        if ((f + Math.floor(Math.abs(x + z))) % 4 === 0) {
           box(
             [x, y + 0.15, z + d / 2 + 0.02],
             [w * 0.55, 0.55, 0.025],
@@ -313,13 +278,13 @@ export function createCity(materials: THREE.ShaderMaterial[]) {
             box(
               [x - w / 2 + c, y, z + side * (d / 2 + 0.016)],
               [0.48, 0.72, 0.035],
-              (f * 3 + Math.floor(c * 5) + variant) % 7 === 0 ? warm : glass,
+              (f * 3 + Math.floor(c * 5) + variant) % 4 === 0 ? warm : glass,
             );
           for (let c = 0.7; c < d - 0.4; c += 1.12)
             box(
               [x + side * (w / 2 + 0.016), y, z - d / 2 + c],
               [0.035, 0.72, 0.48],
-              (f + Math.floor(c * 4) + variant) % 8 === 0 ? warm : glass,
+              (f + Math.floor(c * 4) + variant) % 5 === 0 ? warm : glass,
             );
         }
       }
