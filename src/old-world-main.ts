@@ -3680,12 +3680,23 @@ class OldWorldIllustrationApp {
     const el = 38.5 * (Math.PI / 180) + this.userElevation;
 
     const aspect = this.camera.aspect;
-    const baseDist = aspect > 1.25 ? 1.54 : 1.64;
+    const portraitT =
+      aspect < 1.12 ? THREE.MathUtils.clamp((1.12 - aspect) / 0.66, 0, 1) : 0;
+    const targetFov = THREE.MathUtils.lerp(18.5, 29.5, portraitT);
+    if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+    const portraitDistMul =
+      aspect < 1.15
+        ? THREE.MathUtils.clamp(1.38 / Math.max(0.42, aspect), 1.0, 3.12)
+        : 1.0;
+    const baseDist = (aspect > 1.25 ? 1.54 : 1.62) * portraitDistMul;
     const dist = baseDist * Math.max(0.62, this.zoomFactor);
 
-    const lookX = -0.188;
+    const lookX = THREE.MathUtils.lerp(-0.188, -0.085, portraitT);
     const lookY = -0.010;
-    const lookZ = 0.222;
+    const lookZ = THREE.MathUtils.lerp(0.222, 0.245, portraitT);
 
     const horiz = dist * Math.cos(el);
     this.camera.position.set(

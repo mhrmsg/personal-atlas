@@ -349,6 +349,9 @@ svg {
   gap: 5px;
   transition: color 0.3s;
 }
+.effects-label {
+  font-style: normal;
+}
 .effects-button[aria-pressed="true"] {
   color: var(--rust);
 }
@@ -905,6 +908,10 @@ svg {
   padding: 2px 0;
   pointer-events: auto;
   z-index: 4;
+}
+.palace-stage-tuner,
+.palace-utility-bar {
+  display: contents;
 }
 .sao-top-link {
   display: inline-flex;
@@ -2318,42 +2325,54 @@ html[lang="en"] .index-inner nav em {
   }
 }
 @media (max-width: 700px) {
+  /* =========================================================================
+     Volume I (人间城廓) — Dedicated Mobile Editorial Airiness & Spatial Rhythm
+     ========================================================================= */
+  .experience[data-view="world"] .chapter-title {
+    top: 19%;
+    max-width: 88%;
+  }
   .experience[data-view="world"] .chapter-title h1 {
-    font-size: 96px;
+    font-size: clamp(56px, 16.5vw, 76px);
+    letter-spacing: 0.20em;
+    padding-left: 0.20em;
   }
   .experience[data-view="world"] .chapter-subtitle {
-    font-size: 20px;
-    letter-spacing: 1px;
+    font-size: 16px;
+    letter-spacing: 1.5px;
+    margin-top: 10px;
   }
   .experience::after {
-    inset: 0 0 59%;
+    inset: 0 0 58%;
     background: linear-gradient(
-      var(--paper) 20%,
-      var(--paper-tint) 65%,
+      var(--paper) 16%,
+      var(--paper-tint) 62%,
       transparent
     );
   }
   .frame-lines {
-    inset: 12px;
+    inset: 10px;
     background-size:
-      20px 1px,
-      1px 20px,
-      20px 1px,
-      1px 20px,
-      20px 1px,
-      1px 20px,
-      20px 1px,
-      1px 20px;
+      16px 1px,
+      1px 16px,
+      16px 1px,
+      1px 16px,
+      16px 1px,
+      1px 16px,
+      16px 1px,
+      1px 16px;
   }
   .hud-header {
-    top: 27px;
-    left: 7%;
-    right: 7%;
+    top: max(14px, env(safe-area-inset-top));
+    left: 5.5%;
+    right: 5.5%;
+    align-items: center;
   }
   .menu-button {
     font-size: 12px;
-    gap: 8px;
-    letter-spacing: 2px;
+    gap: 7px;
+    letter-spacing: 1.6px;
+    padding: 6px 0;
   }
   .menu-glyph {
     width: 16px;
@@ -2364,27 +2383,47 @@ html[lang="en"] .index-inner nav em {
   .menu-glyph i:last-child {
     width: 10px;
   }
+  .wordmark {
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
   .wordmark > span {
     font-size: 18px;
     letter-spacing: 6px;
     padding-left: 6px;
   }
+  /* Hide duplicate tagline inside top masthead on mobile (already displayed as the hero subtitle right below!) */
   .wordmark > small {
-    font-size: 12px;
-    letter-spacing: 1.4px;
-    margin-top: 7px;
+    display: none;
   }
   .header-right {
-    gap: 10px;
+    gap: 12px;
+    padding-top: 0;
   }
   .header-right .header-portals {
-    top: 46px;
+    top: 36px;
+    right: 0;
     gap: 10px;
+    transition: opacity 0.3s ease;
   }
   .enter-palace-top {
     font-size: 12px;
-    letter-spacing: 0.8px;
-    padding: 2px 0;
+    letter-spacing: 1px;
+    min-height: 26px;
+    padding: 0 2px;
+  }
+  /* Tuck secondary portal strip cleanly out of the way in Chapter, Map & Story-Panel views so top headlines breathe! */
+  .experience:is([data-view="chapter"], [data-view="map"], .has-panel)
+    .header-portals {
+    opacity: 0;
+    pointer-events: none;
+  }
+  html[data-realm="city"]:has(
+      .experience:is([data-view="chapter"], [data-view="map"], .has-panel)
+    )
+    #project-entry {
+    opacity: 0;
+    pointer-events: none;
   }
   html[data-realm="celestial"] #project-entry {
     top: 14px !important;
@@ -2463,113 +2502,116 @@ html[lang="en"] .index-inner nav em {
     margin-top: 20px;
   }
   .experience[data-view="chapter"] .chapter-title {
-    top: 14%;
+    top: calc(max(14px, env(safe-area-inset-top)) + 44px);
     left: 50%;
     transform: translateX(-50%);
     text-align: center;
     align-items: center;
-    max-width: 90%;
-    width: 90%;
+    max-width: 88%;
+    width: 88%;
   }
   .experience[data-view="chapter"] .chapter-title h1 {
-    font-size: 46px;
-    padding-left: 0.22em;
+    font-size: 38px;
+    line-height: 1.25;
+    padding-left: 0.18em;
+    letter-spacing: 0.18em;
     margin-top: 4px;
   }
   .experience[data-view="chapter"] .chapter-subtitle {
     font-size: 12px;
     letter-spacing: 2px;
-    margin-top: 0;
+    margin-top: 2px;
   }
   .chapter-memory {
     font-size: 12px;
-    margin-top: 10px;
+    line-height: 1.75;
+    margin-top: 8px;
+    max-width: 310px;
   }
   .chapter-actions {
     margin-top: 10px;
     justify-content: center;
     gap: 12px;
   }
+  .portal-button {
+    margin-top: 8px;
+    padding: 5px 0;
+  }
   .discover,
   .scene-action {
     margin: 0;
     padding: 3px 0;
     font-size: 12px;
-    letter-spacing: 1.6px;
+    letter-spacing: 1.4px;
   }
   .action-status {
-    margin-top: 4px;
+    margin-top: 3px;
+    min-height: 0;
     font-size: 12px;
   }
-  .world-caption {
-    left: 8%;
-    bottom: 190px;
-    gap: 10px;
-    max-width: calc(84% - 58px);
-  }
-  .world-caption p {
-    font-size: 12px;
-    line-height: 2.2;
-    letter-spacing: 0.5px;
-  }
-  .tiny-cross {
-    width: 18px;
-    height: 18px;
-  }
+  /* Open up the central 3D city stage on mobile: omit redundant bottom-left prose block & decorative compass */
+  .world-caption,
   .compass {
-    width: 40px;
-    right: 8%;
-    bottom: 218px;
+    display: none;
   }
-  .compass > span {
-    font-size: 12px;
+  .effects-label {
+    display: none;
   }
   .scene-controls {
-    right: 7.5%;
-    bottom: 172px;
-    gap: 10px;
+    right: 5.5%;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 80px);
+    gap: 8px;
+    padding: 3px 8px 3px 4px;
+    border-radius: 999px;
+    background: var(--paper-tint);
+    backdrop-filter: blur(6px);
+  }
+  .scene-controls .palette-button {
+    height: 24px;
+    padding: 0 9px;
+    gap: 6px;
+  }
+  .scene-controls button {
+    min-width: 26px;
+    height: 26px;
   }
   .hud-footer {
-    left: 7%;
-    right: 7%;
-    bottom: 27px;
+    left: 5.5%;
+    right: 5.5%;
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
   .travel-line {
-    margin-bottom: 20px;
+    margin-bottom: 12px;
   }
   .chapter-nav {
-    gap: 8px;
+    gap: 4px;
   }
   .chapter-nav button {
+    flex: 1 1 0;
+    min-width: 0;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
+    gap: 4px;
+    padding: 4px 2px 6px;
     font-size: 12px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
   }
   .chapter-nav small {
     font-size: 12px;
   }
   .chapter-nav button.is-active::after {
-    bottom: -10px;
+    bottom: -3px;
   }
   .footer-meta {
-    margin-top: 18px;
-  }
-  .interaction-hint {
-    font-size: 12px;
-    letter-spacing: 0.8px;
-  }
-  .coordinates {
-    font-size: 12px;
-    letter-spacing: 0.5px;
+    display: none;
   }
   .travel-tick {
     font-size: 12px;
     top: -15px;
   }
   .map-grid {
-    inset: 120px 7% 155px;
+    inset: 76px 5.5% 114px;
   }
   .map-grid-title {
     font-size: 12px;
@@ -2745,18 +2787,15 @@ html[lang="en"] .index-inner nav em {
 }
 @media (max-width: 600px) {
   .header-right .header-portals {
-    top: 46px;
+    top: 36px;
     gap: 9px;
   }
   html[data-realm="city"] #project-entry {
-    top: 73px;
+    top: calc(max(14px, env(safe-area-inset-top)) + 36px);
   }
   .coordinates,
   .dive-name {
     display: none;
-  }
-  .world-caption {
-    bottom: 212px;
   }
 }
 @media (max-width: 380px) {
@@ -3375,18 +3414,84 @@ html:has(.sao-menu[open]) #project-entry {
   html[data-realm="celestial"] #project-entry {
     display: none;
   }
-  .palace-top-right {
+  /* Volume II Mobile Architecture:
+     - Top Masthead (single clean row): `↖ 回城市  溪畔键盘 ↗` on left, `[🔊]  白天/夜晚  EN` on right.
+     - Bottom Thumb Stage Bar (centered hairline strip): `拉近屏幕  |  树林全景  |  桌宠`. */
+  html:not([data-sao-raid="true"]) .palace-top-right {
+    inset: 0;
+    padding: 0;
+    display: block;
+    pointer-events: none;
+  }
+  html:not([data-sao-raid="true"]) .palace-tuner-sep {
+    display: none !important;
+  }
+  html:not([data-sao-raid="true"]) .palace-utility-bar {
+    position: absolute;
+    top: max(10px, env(safe-area-inset-top));
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+  }
+  html:not([data-sao-raid="true"]) .palace-utility-bar .sao-hud-sep {
+    display: none;
+  }
+  html:not([data-sao-raid="true"]) .palace-return {
+    order: -2;
+  }
+  html:not([data-sao-raid="true"]) .palace-oldworld-link {
+    order: -1;
+    margin-right: auto;
+  }
+  html:not([data-sao-raid="true"]) .palace-stage-tuner {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 18px 20px max(14px, env(safe-area-inset-bottom));
+    background: linear-gradient(
+      0deg,
+      rgba(14, 22, 16, 0.54) 0%,
+      rgba(14, 22, 16, 0.18) 62%,
+      rgba(14, 22, 16, 0) 100%
+    );
+    border: 0;
+    backdrop-filter: none;
+    pointer-events: auto;
+    white-space: nowrap;
+  }
+  html:not([data-sao-raid="true"]) .palace-stage-tuner .sao-hud-sep {
+    display: inline-block;
+    height: 12px;
+    background: rgba(242, 245, 238, 0.28);
+  }
+  html:not([data-sao-raid="true"]) .palace-stage-tuner .sao-top-link[aria-pressed="true"] {
+    color: #ffffff;
+    border-bottom-color: rgba(242, 245, 238, 0.85);
+  }
+  html[data-sao-raid="true"] .palace-top-right {
     top: 8px;
-    right: 10px;
-    left: 10px;
+    right: 12px;
+    left: 12px;
     padding: 0;
     justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 4px 11px;
+  }
+  html[data-sao-raid="true"] .palace-utility-bar {
+    display: contents;
   }
   .sao-top-link {
-    letter-spacing: 0;
-    min-height: 26px;
+    letter-spacing: 0.04em;
+    min-height: 32px;
   }
   .sao-replay-dive {
     display: none;
@@ -3489,7 +3594,7 @@ html:has(.sao-menu[open]) #project-entry {
   }
 }
 @media (max-width: 420px) {
-  .palace-mood {
+  html[data-sao-raid="true"] .palace-mood {
     display: none;
   }
   .sao-boss-kicker {
@@ -3585,6 +3690,13 @@ html:has(.sao-menu[open]) #project-entry {
     top: 215px;
   }
   .palace-toast {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px);
+    max-width: calc(100vw - 32px);
+    padding: 5px 14px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+  html[data-sao-raid="true"] .palace-toast {
     bottom: 178px;
   }
   .sao-system-banner[data-phase="wave_transition"] .sao-banner-sub {

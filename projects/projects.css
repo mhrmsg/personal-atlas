@@ -961,32 +961,118 @@ html {
   }
 }
 @media (max-width: 600px) {
+  header,
+  main,
+  footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
   .intro {
-    padding-bottom: 35px;
+    padding-top: 18px;
+    padding-bottom: 28px;
+  }
+  .intro-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  /* Single-row touch-scrollable filter & sticky node directory strips (reclaims 50% vertical screen height!) */
+  .filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px;
+    padding: 2px 4px 20px;
+    margin-bottom: 22px;
+  }
+  .filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 6px 12px;
+  }
+  .directory {
+    padding: 8px 0;
+    margin-bottom: 24px;
+  }
+  .directory-line {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 16px;
+    padding: 2px 6px;
+  }
+  .directory-line::-webkit-scrollbar {
+    display: none;
+  }
+  .directory-line li {
+    flex-shrink: 0;
+  }
+  .directory-line a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 6px 0 6px 15px;
+    white-space: nowrap;
+  }
+  .directory-line li::before {
+    left: 2px;
+    top: 13px;
+  }
+  .server-group {
+    scroll-margin-top: 68px;
+    margin-bottom: 36px;
   }
   .server-sections {
-    padding-left: 18px;
+    padding-left: 14px;
+  }
+  .server-heading {
+    gap: 10px;
+    padding-bottom: 18px;
   }
   .server-heading::before {
-    left: -23px;
+    left: -19px;
   }
   .server-heading h2 {
-    font-size: 27px;
+    font-size: 23px;
+    line-height: 1.4;
   }
   .server-description {
     font-size: 12px;
+    line-height: 1.85;
   }
+  /* Inline editorial card index (`01 · AI GATEWAY`) reclaims +36px horizontal card measure on narrow phones! */
   .project-compact {
-    gap: 22px;
+    gap: 18px;
+    padding: 24px 0 30px;
+  }
+  .project-compact .project-copy {
+    padding-left: 0;
+  }
+  .project-compact .project-number {
+    position: static;
+    display: inline-block;
+    margin: 0 8px 0 0;
+    font-size: 18px;
+    vertical-align: baseline;
+  }
+  .project-compact .project-kind {
+    display: inline-block;
   }
   .project-card h3 {
-    font-size: 26px;
+    font-size: 22px;
+    margin: 8px 0 10px;
   }
   .project-compact .project-description {
     min-height: 0;
+    line-height: 1.95;
   }
-  .server-group {
-    margin-bottom: 38px;
+  .project-open {
+    gap: 28px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -412,11 +412,13 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
     travelStrength = wash;
 
     if (mapMode) {
-      toPos.set(1, mobile ? 146 : 126, 9);
+      toPos.set(1, mobile ? 152 : 126, 9);
       toLook.set(0, 0, 2);
     } else if (chapter === -1) {
-      toPos.set(mobile ? 60 : 56, mobile ? 62 : 50, mobile ? 92 : 80);
-      toLook.set(-2, 0, -2);
+      // On narrow portrait phones, pull slightly back & lift look.y (+4.8) so the miniature city settles
+      // gracefully into the open center-lower stage below the MHR editorial title with zero crowding!
+      toPos.set(mobile ? 68 : 56, mobile ? 72 : 50, mobile ? 104 : 80);
+      toLook.set(mobile ? -1.2 : -2, mobile ? 4.8 : 0, -2);
     } else {
       const l = locations[chapter],
         y = elevation(l.x, l.z);
@@ -427,11 +429,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions) {
         [13.8, 11.6, 20.6],
       ][chapter];
       toPos.set(
-        l.x + offsets[0] * (mobile ? 1.78 : 1),
-        y + offsets[1] * (mobile ? 1.35 : 1),
-        l.z + offsets[2] * (mobile ? 1.78 : 1),
+        l.x + offsets[0] * (mobile ? 1.88 : 1),
+        y + offsets[1] * (mobile ? 1.44 : 1),
+        l.z + offsets[2] * (mobile ? 1.88 : 1),
       );
-      toLook.set(l.x, y + (mobile ? 2.1 : 1.9), l.z);
+      toLook.set(l.x, y + (mobile ? 5.6 : 1.9), l.z);
       if (!mobile && !detail) {
         toLook.x -= 3.8;
         toLook.z += 1.8;

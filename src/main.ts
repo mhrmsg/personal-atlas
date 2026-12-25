@@ -1165,37 +1165,42 @@ function render() {
           </div>
         </div>
 
-        <!-- Shared Frameless Top-Right Editorial Bar -->
+        <!-- Shared Frameless Editorial Bar (Desktop top-right; Mobile splits cleanly into Top Masthead + Bottom Thumb Stage Tuner) -->
         <div class="palace-top-right">
-          <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("拉近屏幕", "ZOOM SCREEN")}</button>
-          <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("树林全景", "WIDE VIEW")}</button>
-          <span class="sao-hud-sep xp-desk-only"></span>
-          <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌宠", "BUDDIES")}</button>
-          <span class="sao-hud-sep xp-desk-only"></span>
-          <a class="sao-top-link xp-desk-only" href="./old-world/" style="text-decoration:none">${t("溪畔键盘", "OLD WORLD")} ↗</a>
-          <span class="sao-hud-sep xp-desk-only"></span>
+          <div class="palace-stage-tuner xp-desk-only">
+            <button class="sao-top-link xp-camera-toggle xp-desk-only" type="button" aria-pressed="false">${t("拉近屏幕", "ZOOM SCREEN")}</button>
+            <span class="sao-hud-sep xp-desk-only"></span>
+            <button class="sao-top-link xp-keyboard-focus xp-desk-only" type="button" aria-pressed="false">${t("树林全景", "WIDE VIEW")}</button>
+            <span class="sao-hud-sep xp-desk-only"></span>
+            <button class="sao-top-link xp-summon-mascots xp-desk-only" type="button">${t("桌宠", "BUDDIES")}</button>
+          </div>
+          <span class="sao-hud-sep xp-desk-only palace-tuner-sep"></span>
 
-          <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
-          <span class="sao-hud-sep sao-raid-only"></span>
-          <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("回到老桌面", "BACK TO XP")}</button>
-          <span class="sao-hud-sep sao-raid-only"></span>
+          <div class="palace-utility-bar">
+            <a class="sao-top-link palace-oldworld-link xp-desk-only" href="./old-world/" style="text-decoration:none">${t("溪畔键盘", "OLD WORLD")} ↗</a>
+            <span class="sao-hud-sep xp-desk-only"></span>
 
-          <button class="sao-top-link sao-replay-dive" type="button">${t("重播片头", "REPLAY INTRO")}</button>
-          <span class="sao-hud-sep"></span>
-          <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换背景音乐与音效", "Toggle background music & audio")}">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-              <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z"/>
-              <path class="sao-hud-audio-wave" style="opacity:${sharedSaoAudio.enabled ? "1" : "0.22"}" d="M11.2 5.4C12.2 6.6 12.2 9.4 11.2 10.6M13.2 3.8C14.9 6.0 14.9 10.0 13.2 12.2"/>
-            </svg>
-            <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("音乐", "AUDIO") : t("静音", "MUTED")}</span>
-          </button>
-          <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("夜晚", "NIGHT") : t("白天", "DAY")}</button>
-          <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回城市", "CITY")}</button>
-          <span class="sao-hud-sep"></span>
-          <button class="sao-top-link palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
+            <button class="sao-top-link sao-open-menu sao-raid-only" type="button">${t("角色菜单", "MENU")} · M</button>
+            <span class="sao-hud-sep sao-raid-only"></span>
+            <button class="sao-top-link sao-logout-xp sao-raid-only" type="button">${t("回到老桌面", "BACK TO XP")}</button>
+            <span class="sao-hud-sep sao-raid-only"></span>
+
+            <button class="sao-top-link sao-replay-dive" type="button">${t("重播片头", "REPLAY INTRO")}</button>
+            <span class="sao-hud-sep"></span>
+            <button class="sao-top-link sao-audio-toggle" type="button" aria-label="${t("切换背景音乐与音效", "Toggle background music & audio")}">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z"/>
+                <path class="sao-hud-audio-wave" style="opacity:${sharedSaoAudio.enabled ? "1" : "0.22"}" d="M11.2 5.4C12.2 6.6 12.2 9.4 11.2 10.6M13.2 3.8C14.9 6.0 14.9 10.0 13.2 12.2"/>
+              </svg>
+              <span class="sao-hud-audio-label">${sharedSaoAudio.enabled ? t("音乐", "AUDIO") : t("静音", "MUTED")}</span>
+            </button>
+            <span class="sao-hud-sep"></span>
+            <button class="sao-top-link palace-mood" type="button" aria-pressed="${wildernessSunbreak}">${wildernessSunbreak ? t("夜晚", "NIGHT") : t("白天", "DAY")}</button>
+            <span class="sao-hud-sep"></span>
+            <button class="sao-top-link palace-return" type="button"><span aria-hidden="true">↖</span> ${t("回城市", "CITY")}</button>
+            <span class="sao-hud-sep"></span>
+            <button class="sao-top-link palace-lang" type="button" aria-label="${t("Switch to English", "切换为中文")}">${t("EN", "中文")}</button>
+          </div>
         </div>
 
         <!-- Hidden SAO Raid Only: System Announcement Banner -->
@@ -1339,7 +1344,7 @@ function render() {
       <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 60 60" fill="none"><circle cx="30" cy="30" r="23" stroke="currentColor" stroke-width=".5"/><path d="M30 3v54M3 30h54" stroke="currentColor" stroke-width=".5"/><path d="m30 8 4 26-4-4-4 4 4-26Z" fill="currentColor"/><path d="m30 52-4-26 4 4 4-4-4 26Z" stroke="currentColor" stroke-width=".5"/></svg></div>
       <div class="scene-controls">
         <button class="palette-button" data-palette="${palette}" aria-label="${t("切换画卷意境", "Cycle shader mood")}"><span class="palette-dot" aria-hidden="true"></span><span class="palette-label">${paletteLabel(palette)}</span></button>
-        <button class="effects-button" aria-pressed="${effects}" aria-label="${t("切换暖光辉光", "Toggle warm lantern glow")}"><span aria-hidden="true">☼</span> ${t("暖光", "GLOW")}</button>
+        <button class="effects-button" aria-pressed="${effects}" aria-label="${t("切换暖光辉光", "Toggle warm lantern glow")}"><span aria-hidden="true">☼</span> <em class="effects-label">${t("暖光", "GLOW")}</em></button>
         <button class="motion-button" aria-pressed="${motion}" aria-label="${t(motion ? "暂停环境动态" : "开启环境动态", motion ? "Pause ambient motion" : "Play ambient motion")}">${motion ? "Ⅱ" : "▷"}</button>
         <button class="reset-button" aria-label="${t("归位视角", "Reset camera")}">⟲</button>
       </div>

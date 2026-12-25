@@ -482,13 +482,16 @@ body[data-clean="true"] .ow-restore-clean:hover {
 
 @media (max-width: 860px) {
   .ow-topbar {
-    padding: 10px 16px;
+    padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+    gap: 10px 14px;
+    flex-wrap: wrap;
   }
-  .ow-provenance {
+  .ow-provenance,
+  .ow-sep:has(+ .ow-provenance) {
     display: none;
   }
   .ow-fishing-hud {
-    padding: 10px 16px 12px;
+    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
     flex-wrap: wrap;
     gap: 8px 14px;
   }
@@ -499,6 +502,52 @@ body[data-clean="true"] .ow-restore-clean:hover {
     display: flex;
     width: 100%;
     order: 3;
+  }
+}
+
+@media (max-width: 640px) {
+  .ow-topbar {
+    padding: max(10px, env(safe-area-inset-top)) 14px 8px;
+    gap: 6px 12px;
+  }
+  .ow-top-left,
+  .ow-top-right {
+    gap: 9px;
+  }
+  /* Hide desktop square-mat toggle on narrow portrait phones so top bar never wraps into 3 crowded rows */
+  #ow-btn-frame,
+  #ow-btn-frame + .ow-sep {
+    display: none;
+  }
+  .ow-cta-clean {
+    padding: 5px 11px;
+  }
+  .ow-fishing-hud {
+    padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+    gap: 6px 12px;
+  }
+  #ow-fish-index,
+  #ow-fish-index + .ow-sep {
+    display: none;
+  }
+  .ow-fish-left {
+    width: 100%;
+    gap: 8px;
+  }
+  .ow-fish-prompt {
+    flex: 1 1 180px;
+    min-width: 0;
+    line-height: 1.45;
+  }
+  .ow-fish-action {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .ow-fish-right {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 10px;
+    opacity: 0.88;
   }
 }
 

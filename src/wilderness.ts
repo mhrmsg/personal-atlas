@@ -4330,32 +4330,49 @@ export class WildernessStage {
     let lookZ: number;
     let fov: number;
 
-    // Ultrawide aspect compensation (e.g. 2000x966 = 2.07:1): gently pull back & lift balanced workstation framing
-    // so the front honey-oak desk edge, 3D mechanical keyboard & all 4 walking AI dolls stay 100% visible head-to-toe!
+    // Aspect-responsive framing:
+    //   - Ultrawide (> 1.78): gently pull back so front honey-oak desk edge & 3D AI dolls stay visible head-to-toe.
+    //   - Mobile Portrait (< 1.10, e.g. 390x844 = 0.462): pull back & center proportionally so the 0.60m Windows XP CRT,
+    //     82-key 3D keyboard, oak tabletop props, and rolling 3D meadow hills frame completely without horizontal clipping!
     const wideExcess = Math.max(0, Math.min(0.45, this.camera.aspect - 1.78));
-    const balZ = 1.38 + wideExcess * 0.52;
-    const balY = 0.656 + wideExcess * 0.105;
+    const portraitDeficit =
+      this.camera.aspect < 1.12
+        ? Math.min(1.55, 1.12 / Math.max(0.40, this.camera.aspect) - 1.0)
+        : 0;
+    const isPortrait = portraitDeficit > 0.15;
+
+    const panoX = THREE.MathUtils.lerp(1.95, 1.05, Math.min(1, portraitDeficit * 0.72));
+    const panoY = 1.46 + portraitDeficit * 0.34;
+    const panoZ = 3.95 + portraitDeficit * 1.38;
+
+    const balX = THREE.MathUtils.lerp(0.10, 0.02, Math.min(1, portraitDeficit));
+    const balZ = 1.38 + wideExcess * 0.52 + portraitDeficit * 0.98;
+    const balY = 0.656 + wideExcess * 0.105 + portraitDeficit * 0.21;
+
+    const focusZ = 0.762 + portraitDeficit * 0.74;
+    const focusY = 0.498 + portraitDeficit * 0.042;
+    const focusFov = isPortrait ? 42 : 36;
 
     if (w <= 0.52) {
       const t1 = smooth(0.02, 0.52, w);
-      baseX = THREE.MathUtils.lerp(1.95, 0.10, t1);
-      baseY = THREE.MathUtils.lerp(1.46, balY, t1);
-      baseZ = THREE.MathUtils.lerp(3.95, balZ, t1);
+      baseX = THREE.MathUtils.lerp(panoX, balX, t1);
+      baseY = THREE.MathUtils.lerp(panoY, balY, t1);
+      baseZ = THREE.MathUtils.lerp(panoZ, balZ, t1);
 
       lookX = THREE.MathUtils.lerp(-0.16, -0.01, t1);
-      lookY = THREE.MathUtils.lerp(0.28, 0.316, t1);
+      lookY = THREE.MathUtils.lerp(0.28, isPortrait ? 0.285 : 0.316, t1);
       lookZ = THREE.MathUtils.lerp(-0.14, 0.03, t1);
-      fov = THREE.MathUtils.lerp(43, 43, t1);
+      fov = THREE.MathUtils.lerp(43, isPortrait ? 45 : 43, t1);
     } else {
       const t2 = smooth(0.52, 0.96, w);
-      baseX = THREE.MathUtils.lerp(0.10, 0.0, t2);
-      baseY = THREE.MathUtils.lerp(balY, 0.498, t2);
-      baseZ = THREE.MathUtils.lerp(balZ, 0.762, t2);
+      baseX = THREE.MathUtils.lerp(balX, 0.0, t2);
+      baseY = THREE.MathUtils.lerp(balY, focusY, t2);
+      baseZ = THREE.MathUtils.lerp(balZ, focusZ, t2);
 
       lookX = THREE.MathUtils.lerp(-0.01, 0.0, t2);
-      lookY = THREE.MathUtils.lerp(0.316, MONITOR_SCREEN_Y - 0.004, t2);
+      lookY = THREE.MathUtils.lerp(isPortrait ? 0.285 : 0.316, MONITOR_SCREEN_Y - 0.004, t2);
       lookZ = THREE.MathUtils.lerp(0.03, MONITOR_SCREEN_Z, t2);
-      fov = THREE.MathUtils.lerp(43, 36, t2);
+      fov = THREE.MathUtils.lerp(isPortrait ? 45 : 43, focusFov, t2);
     }
 
     const focusCurve = smooth(0.52, 0.96, w);

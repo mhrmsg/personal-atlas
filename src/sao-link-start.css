@@ -591,19 +591,68 @@
 }
 
 @media (max-width: 720px) {
-  .sao-rail-host {
-    right: 2.5%;
-    width: 120px;
+  .sao-overlay-bar {
+    top: max(14px, env(safe-area-inset-top));
+    right: 16px;
+    gap: 12px;
   }
+  .sao-boot-reticle {
+    width: 186px;
+    height: 186px;
+  }
+  .sao-boot-title {
+    letter-spacing: 0.36em;
+    padding-left: 0.36em;
+  }
+  /* Move 5-sense calibration rail to a balanced bottom horizontal ring strip so center dials & login card never collide! */
+  .sao-rail-host {
+    top: auto;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    left: 6%;
+    right: 6%;
+    width: auto;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    transform: none;
+  }
+  .sao-rail-item {
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 5px;
+    transform: translateY(12px);
+  }
+  .sao-rail-meta {
+    align-items: center;
+  }
+  .sao-rail-ok,
   .sao-rail-leader {
     display: none;
   }
+  .sao-rail-ring {
+    width: 36px;
+    height: 36px;
+  }
   .sao-twin-dials {
-    width: 92vw;
+    left: 50%;
+    top: 46%;
+    width: 88vw;
   }
   .sao-dial-chip {
-    min-width: 108px;
-    padding: 7px 10px;
+    min-width: 92px;
+    padding: 5px 8px;
+  }
+  .sao-chip-sense {
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    padding-left: 0.14em;
+  }
+  .sao-act-auth {
+    padding-right: 0;
+  }
+  .sao-login-card {
+    width: min(324px, 86vw);
+    padding: 18px 20px 16px;
   }
 }
 

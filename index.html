@@ -50,9 +50,13 @@
       }
       @media (max-width: 700px) {
         #project-entry {
-          top: 66px;
-          left: 7%;
+          top: calc(max(14px, env(safe-area-inset-top)) + 36px);
+          left: 5.5%;
+          min-height: 26px;
+          padding: 0 2px;
+          background: transparent;
           font-size: 12px;
+          letter-spacing: 1.1px;
         }
       }
       @media (max-height: 600px) and (min-width: 701px) {

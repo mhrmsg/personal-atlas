@@ -51,6 +51,15 @@
   visibility: hidden;
 }
 
+@media (max-width: 700px) {
+  .xp-mascot-bubble {
+    max-width: min(196px, 54vw);
+    padding: 6px 9px 7px;
+    font-size: 12px;
+    line-height: 1.38;
+  }
+}
+
 .xp-mascot-bubble strong {
   display: inline-block;
   margin-right: 5px;
